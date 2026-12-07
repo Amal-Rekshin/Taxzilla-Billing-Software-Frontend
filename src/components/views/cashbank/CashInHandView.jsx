@@ -1,0 +1,350 @@
+import { Calendar, X, Wallet } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { formatDateDisplay } from '../../../utils/dateUtils';
+import { useCurrencySymbol } from '../../../hooks/useFirmSettings';
+import accountsStorage from '../../../utils/accountsStorage';
+import { summarizeExpenseText } from '../../../utils/expenseDescription';
+import TopNavbar from '../../common/TopNavbar';
+import PageSectionHeader from '../../common/PageSectionHeader';
+
+export default function CashInHandView() {
+  const currencySymbol = useCurrencySymbol();
+  const [searchTerm, setSearchTerm] = useState('');
+  const [cashBalance, setCashBalance] = useState(0);
+  const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
+  const [history, setHistory] = useState([]);
+  const [loadState, setLoadState] = useState({ loading: true, error: null });
+  const [isSaving, setIsSaving] = useState(false);
+  const [modalError, setModalError] = useState('');
+
+  // Modal State
+  const [adjustmentType, setAdjustmentType] = useState('add'); // 'add' or 'reduce'
+  const [amount, setAmount] = useState('');
+  const [adjustmentDate, setAdjustmentDate] = useState(() => formatDateDisplay(new Date()));
+  const [description, setDescription] = useState('');
+
+  const mapSummaryEntries = (summary) =>
+    (summary?.entries || []).map((entry) => ({
+      id: entry.id,
+      type: entry.type || (entry.direction === 'OUT' ? 'Reduce Cash' : 'Add Cash'),
+      direction: entry.direction === 'OUT' ? 'OUT' : 'IN',
+      amount: Number(entry.amount || 0),
+      balanceAfter: Number(entry.balanceAfter ?? summary?.cashBalance ?? 0),
+      date: entry.date ? formatDateDisplay(entry.date) : '',
+      // Expense entries from an older backend carry the saved expense form (JSON) as their description.
+      description: summarizeExpenseText(entry.description, '') || entry.referenceNo || 'Cash Transaction',
+      referenceNo: entry.referenceNo || '',
+    }));
+
+  const loadCashSummary = useCallback(async () => {
+    setLoadState((prev) => ({ ...prev, loading: true, error: null }));
+    try {
+      const summary = await accountsStorage.getCashInHand();
+      setCashBalance(Number(summary.cashBalance || 0));
+      setHistory(mapSummaryEntries(summary));
+      setLoadState({ loading: false, error: null });
+    } catch (err) {
+      setLoadState({ loading: false, error: err?.message || 'Could not load Cash In Hand records' });
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCashSummary();
+    const handleRefresh = () => {
+      loadCashSummary();
+    };
+    window.addEventListener('taxzilla_active_firm_changed', handleRefresh);
+    window.addEventListener('taxzilla_sales_data_updated', handleRefresh);
+    return () => {
+      window.removeEventListener('taxzilla_active_firm_changed', handleRefresh);
+      window.removeEventListener('taxzilla_sales_data_updated', handleRefresh);
+    };
+  }, [loadCashSummary]);
+
+  const handleSaveAdjustment = async (e) => {
+    e.preventDefault();
+    const parsedAmount = parseFloat(amount);
+    if (isNaN(parsedAmount) || parsedAmount <= 0) {
+      setModalError('Please enter a valid positive amount.');
+      return;
+    }
+
+    setIsSaving(true);
+    setModalError('');
+    try {
+      const summary = await accountsStorage.adjustCash({
+        adjustmentType: adjustmentType === 'reduce' ? 'REDUCE' : 'ADD',
+        amount: parsedAmount,
+        date: adjustmentDate,
+        description: description || 'Cash Adjustment',
+      });
+      setCashBalance(Number(summary.cashBalance || 0));
+      setHistory(mapSummaryEntries(summary));
+      setIsAdjustModalOpen(false);
+      setAmount('');
+      setDescription('');
+    } catch (err) {
+      setModalError(err?.message || 'Failed to save cash adjustment');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const filteredHistory = history.filter((item) => {
+    if (!searchTerm.trim()) return true;
+    const q = searchTerm.toLowerCase();
+    return (
+      (item.type || '').toLowerCase().includes(q) ||
+      (item.description || '').toLowerCase().includes(q) ||
+      (item.date || '').toLowerCase().includes(q) ||
+      (item.referenceNo || '').toLowerCase().includes(q) ||
+      String(item.amount).includes(q)
+    );
+  });
+
+  return (
+    <div className="flex-1 bg-slate-50 flex flex-col font-sans overflow-hidden">
+      {/* 1. Top App Header Bar */}
+      <TopNavbar
+        searchValue={searchTerm}
+        onSearchChange={(e) => setSearchTerm(e.target.value)}
+        searchPlaceholder="Search Cash Log..."
+      />
+
+      {/* 2. Subheader Header Row ("Cash In Hand  ₹ 0") */}
+      <div className="px-3 sm:px-6 pt-3 shrink-0">
+      <PageSectionHeader
+        icon={Wallet}
+        title="Cash In Hand"
+        badge={<>
+          <span className="text-slate-300">|</span>
+          <span className="text-base font-bold text-emerald-600">
+            {currencySymbol} {cashBalance.toLocaleString('en-IN', { minimumFractionDigits: 0 })}
+          </span>
+        </>}
+        description="Track your cash balance and record cash adjustments."
+        className="shrink-0"
+      />
+      </div>
+
+      {/* 3. Main Area / Empty State Illustration (2 & 3) */}
+      <div className="flex-1 overflow-auto bg-white flex flex-col relative">
+        {loadState.error && (
+          <div role="alert" className="mx-6 mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 flex items-center justify-between">
+            <span>Could not load Cash In Hand records: {loadState.error}</span>
+            <button type="button" onClick={loadCashSummary} className="font-bold underline cursor-pointer">Retry</button>
+          </div>
+        )}
+        {loadState.loading && history.length === 0 ? (
+          <div className="flex-1 flex items-center justify-center p-12 text-xs text-slate-500" role="status">
+            Loading Cash In Hand records…
+          </div>
+        ) : history.length === 0 ? (
+          <div className="flex-1 flex flex-col items-center justify-center p-12 text-center my-auto space-y-4">
+            {/* Hands Holding Money Graphic */}
+            <div className="relative w-48 h-36 flex items-center justify-center">
+              <div className="w-40 h-32 bg-sky-100/70 rounded-full absolute" />
+              <div className="relative z-10 flex flex-col items-center">
+                {/* Green Currency Notes */}
+                <div className="flex -space-x-2 mb-1">
+                  <div className="w-8 h-14 bg-emerald-500 rounded border border-emerald-400 transform -rotate-12 shadow-xs flex items-center justify-center text-[10px] text-white font-bold">{currencySymbol}</div>
+                  <div className="w-8 h-14 bg-emerald-600 rounded border border-emerald-500 transform rotate-0 shadow-xs flex items-center justify-center text-[10px] text-white font-bold">{currencySymbol}</div>
+                  <div className="w-8 h-14 bg-emerald-500 rounded border border-emerald-400 transform rotate-12 shadow-xs flex items-center justify-center text-[10px] text-white font-bold">{currencySymbol}</div>
+                </div>
+                {/* Hands SVG shape */}
+                <div className="w-20 h-8 bg-amber-200/90 rounded-t-xl border-t-2 border-amber-300 shadow-sm flex items-center justify-center text-[10px] font-bold text-amber-800">
+                  CASH
+                </div>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-500 font-medium max-w-sm">
+              Whenever you choose payment type as cash in your invoices, that amount will be reflected in cash in hand.
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setIsAdjustModalOpen(true)}
+              className="flex items-center gap-2 bg-[#753c8d] hover:bg-[#632d78] text-white font-bold text-xs px-6 py-2.5 rounded-full shadow-md hover:shadow-lg transition-all transform active:scale-95 cursor-pointer"
+            >
+              <span>Adjust Cash</span>
+            </button>
+          </div>
+        ) : (
+          <div className="p-6 space-y-4 max-w-full mx-auto w-full">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Cash Adjustment Log</h3>
+              <button
+                type="button"
+                onClick={() => setIsAdjustModalOpen(true)}
+                className="bg-[#753c8d] hover:bg-[#632d78] text-white font-bold text-xs px-4 py-2 rounded-full shadow-xs transition cursor-pointer"
+              >
+                Adjust Cash
+              </button>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                  <tr>
+                    <th className="py-3 px-4">Date</th>
+                    <th className="py-3 px-4">Type</th>
+                    <th className="py-3 px-4">Description</th>
+                    <th className="py-3 px-4 text-right">Amount</th>
+                    <th className="py-3 px-4 text-right">Updated Cash In Hand</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredHistory.map((item) => (
+                    <tr key={item.id} className="hover:bg-slate-50/80 transition">
+                      <td className="py-3.5 px-4 font-medium text-slate-600">{item.date}</td>
+                      <td className="py-3.5 px-4">
+                        <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                          item.direction !== 'OUT' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                        }`}>
+                          {item.type}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-700">{item.description}</td>
+                      <td className={`py-3.5 px-4 text-right font-bold ${
+                        item.direction !== 'OUT' ? 'text-emerald-600' : 'text-rose-600'
+                      }`}>
+                        {item.direction !== 'OUT' ? '+' : '-'} {currencySymbol} {item.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-black text-slate-900">
+                        {currencySymbol} {item.balanceAfter.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 4. ADJUST CASH MODAL */}
+      {isAdjustModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150 font-sans">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-800">Adjust Cash</h3>
+              <button
+                type="button"
+                onClick={() => setIsAdjustModalOpen(false)}
+                className="w-6 h-6 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center hover:bg-blue-100 transition cursor-pointer"
+              >
+                <X className="w-4 h-4 stroke-[2.5]" />
+              </button>
+            </div>
+
+            {/* Form */}
+            <form onSubmit={handleSaveAdjustment} className="p-6 space-y-4 text-xs">
+              {modalError && (
+                <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700">
+                  {modalError}
+                </div>
+              )}
+              {/* Radio Group */}
+              <div className="flex items-center gap-6 font-semibold text-slate-700">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="adjType"
+                    checked={adjustmentType === 'add'}
+                    onChange={() => setAdjustmentType('add')}
+                    className="w-4 h-4 text-blue-600 focus:ring-blue-500 border-slate-300"
+                  />
+                  <span>Add Cash</span>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="adjType"
+                    checked={adjustmentType === 'reduce'}
+                    onChange={() => setAdjustmentType('reduce')}
+                    className="w-4 h-4 text-blue-600 focus:ring-blue-500 border-slate-300"
+                  />
+                  <span>Reduce Cash</span>
+                </label>
+              </div>
+
+              {/* Enter Amount */}
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Enter Amount<span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    required
+                    placeholder={`${currencySymbol} 0`}
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-blue-500"
+                  />
+                </div>
+                <span className="text-[11px] text-slate-400 mt-1 block">
+                  Updated Cash: <strong className="text-slate-700">{currencySymbol} {
+                    adjustmentType === 'add'
+                      ? cashBalance + (parseFloat(amount) || 0)
+                      : Math.max(0, cashBalance - (parseFloat(amount) || 0))
+                  }</strong>
+                </span>
+              </div>
+
+              {/* Adjustment Date */}
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Adjustment Date</label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={adjustmentDate}
+                    onChange={(e) => setAdjustmentDate(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-blue-500 pr-9"
+                  />
+                  <Calendar className="w-4 h-4 absolute right-3 top-2.5 text-blue-600" />
+                </div>
+              </div>
+
+              {/* Description */}
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Description</label>
+                <input
+                  type="text"
+                  placeholder="Enter Description"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs outline-none focus:border-blue-500"
+                />
+              </div>
+
+              {/* Footer Buttons */}
+              <div className="flex justify-end gap-3 pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalError('');
+                    setIsAdjustModalOpen(false);
+                  }}
+                  className="px-5 py-1.5 border border-slate-200 rounded-lg text-slate-600 font-semibold hover:bg-slate-50 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="px-6 py-1.5 bg-[#753c8d] hover:bg-[#632d78] disabled:opacity-60 text-white font-bold rounded-lg shadow-sm transition cursor-pointer"
+                >
+                  {isSaving ? 'Saving…' : 'Save'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,507 @@
+import {
+  Check,
+  Eye,
+  Filter,
+  Search
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ResizeHandle, useTableResize } from '../../../hooks/useTableResize';
+import { TableSortIcon, useTableSort } from '../../../hooks/useTableSort';
+import { formatDateDisplay, getLiveDatePresets, isDateInRange } from '../../../utils/dateUtils';
+import { ReportTopBarFilters } from '../../common/CommonReportFilters';
+import CommonTableColumnFilter from '../../common/CommonTableColumnFilter';
+import { printPageReport } from '../../../features/reports/actions/pageReport';
+
+export default function ManufacturingReportView() {
+  const [period, setPeriod] = useState('This Month');
+  const [fromDate, setFromDate] = useState(() => {
+    const presets = getLiveDatePresets();
+    return presets['This Month'] ? presets['This Month'].startDisplay : formatDateDisplay(new Date());
+  });
+  const [toDate, setToDate] = useState(() => {
+    const presets = getLiveDatePresets();
+    return presets['This Month'] ? presets['This Month'].endDisplay : formatDateDisplay(new Date());
+  });
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeFilterCol, setActiveFilterCol] = useState(null);
+  const [colFilters, setColFilters] = useState({});
+  const [toastMessage, setToastMessage] = useState('');
+  const [isPeriodOpen, setIsPeriodOpen] = useState(false);
+  const [selectedItemDetail, setSelectedItemDetail] = useState(null);
+
+  // Manufacturing data state - defaults to empty 
+  const [manufacturingData, setManufacturingData] = useState([]);
+
+  const showToast = (msg) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(''), 3000);
+  };
+
+  const handlePeriodSelect = (val) => {
+    setPeriod(val);
+    setIsPeriodOpen(false);
+    const presets = getLiveDatePresets();
+    const p = presets[val];
+    if (p) {
+      setFromDate(p.startDisplay);
+      setToDate(p.endDisplay);
+    }
+  };
+
+  // Filtering
+  const filteredData = useMemo(() => {
+    return manufacturingData.filter((row) => {
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const matchName = row.itemName?.toLowerCase().includes(q);
+        const matchDate = row.date?.toLowerCase().includes(q);
+        const matchBom = row.bomRef?.toLowerCase().includes(q);
+        if (!matchName && !matchDate && !matchBom) return false;
+      }
+
+      if (fromDate && toDate && !isDateInRange(row.date, fromDate, toDate)) {
+        return false;
+      }
+
+      // Column filters
+      for (const [key, filterVal] of Object.entries(colFilters)) {
+        if (!filterVal || filterVal.type === 'none') continue;
+        const val = row[key];
+        if (filterVal.type === 'text') {
+          const str = String(val ?? '').toLowerCase();
+          const target = String(filterVal.value ?? '').toLowerCase();
+          if (filterVal.op === 'equals' && str !== target) return false;
+          if (filterVal.op === 'contains' && !str.includes(target)) return false;
+        }
+        if (filterVal.type === 'number') {
+          const num = Number(val);
+          const target = Number(filterVal.value);
+          if (isNaN(num) || isNaN(target)) continue;
+          if (filterVal.op === 'equals' && num !== target) return false;
+          if (filterVal.op === 'greater' && num <= target) return false;
+          if (filterVal.op === 'less' && num >= target) return false;
+        }
+      }
+
+      return true;
+    });
+  }, [manufacturingData, searchQuery, colFilters, fromDate, toDate]);
+
+  // Sort hook - Default sorted by date descending  
+  const { sortConfig, handleSort, sortItems } = useTableSort('date', 'desc');
+  const sortedData = useMemo(() => sortItems(filteredData), [filteredData, sortItems]);
+
+  // Table Resize hook - UNBOUNDED RESIZING (No max clamp)
+  const { colWidths, handleResizeStart } = useTableResize(
+    {
+      idx: 50,
+      itemName: 320,
+      date: 180,
+      qtyManufactured: 200,
+      amount: 180,
+      details: 140,
+    },
+    'mfg_report_col_widths'
+  );
+
+  // Totals calculation
+  const totals = useMemo(() => {
+    return sortedData.reduce(
+      (acc, r) => ({
+        qty: acc.qty + (Number(r.qtyManufactured) || 0),
+        amount: acc.amount + (Number(r.amount) || 0),
+      }),
+      { qty: 0, amount: 0 }
+    );
+  }, [sortedData]);
+
+  // Excel Export
+  const handleExportExcel = () => {
+    let csv = 'Manufacturing Report\n';
+    csv += `Period: ${period} (${fromDate} To ${toDate})\n\n`;
+    csv += '#,ITEM NAME,DATE,QTY MANUFACTURED,AMOUNT,DETAILS\n';
+
+    sortedData.forEach((row, idx) => {
+      csv += `${idx + 1},"${row.itemName}","${row.date}",${row.qtyManufactured},${row.amount},"${row.bomRef || '-'}"\n`;
+    });
+
+    csv += `\nTotal Qty Manufactured: ${totals.qty},Total Amount: ₹ ${totals.amount.toFixed(2)}\n`;
+
+    const encodedUri = encodeURI('data:text/csv;charset=utf-8,' + csv);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `Manufacturing_Report_${fromDate.replace(/\//g, '-')}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast('Exported Manufacturing Report to Excel/CSV!');
+  };
+
+  // Print Report
+  const handlePrint = () => {
+    showToast('Preparing Manufacturing Report for print...');
+    printPageReport();
+  };
+
+  return (
+    <div className="flex-1 flex flex-col bg-white overflow-hidden font-sans text-slate-800">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-xl flex items-center gap-2 animate-in fade-in duration-150">
+          <Check className="w-4 h-4 text-emerald-400" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* TOP FILTERS BAR  */}
+      <ReportTopBarFilters
+        period={period}
+        onPeriodChange={handlePeriodSelect}
+        fromDate={fromDate}
+        toDate={toDate}
+        onFromDateChange={setFromDate}
+        onToDateChange={setToDate}
+        onExportExcel={handleExportExcel}
+        onPrint={handlePrint}
+      />
+
+      {/* SUB-HEADER: SEARCH BAR   */}
+      <div className="px-6 py-2.5 bg-white border-b border-slate-200 flex items-center">
+        <div className="relative w-64">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder=""
+            className="w-full pl-8 pr-3 py-1 bg-white border border-slate-300 rounded text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500"
+          />
+        </div>
+      </div>
+
+      {/* TABLE CONTAINER WITH UNBOUNDED RESIZING */}
+      <div className="flex-1 overflow-auto bg-white relative">
+        <table className="min-w-full w-max text-left text-xs border-collapse">
+          <thead className="bg-[#f8fafc] text-slate-700 font-bold sticky top-0 z-20 border-b border-slate-200 select-none">
+            <tr>
+              {/* # */}
+              <th
+                style={{
+                  width: colWidths.idx ? `${colWidths.idx}px` : undefined,
+                  minWidth: colWidths.idx ? `${colWidths.idx}px` : '50px',
+                }}
+                className="py-2.5 px-3 text-center border-r border-slate-200 text-slate-500 relative group font-semibold"
+              >
+                <span>#</span>
+                <ResizeHandle onMouseDown={(e) => handleResizeStart('idx', e, 40)} />
+              </th>
+
+              {/* ITEM NAME */}
+              <th
+                style={{
+                  width: colWidths.itemName ? `${colWidths.itemName}px` : undefined,
+                  minWidth: colWidths.itemName ? `${colWidths.itemName}px` : '200px',
+                }}
+                className="py-2.5 px-3 border-r border-slate-200 relative group"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <div
+                    onClick={() => handleSort('itemName')}
+                    className="flex items-center gap-1.5 cursor-pointer hover:text-blue-600 transition"
+                  >
+                    <span>ITEM NAME</span>
+                    <TableSortIcon columnKey="itemName" sortConfig={sortConfig} />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveFilterCol(activeFilterCol === 'itemName' ? null : 'itemName')}
+                    className={`p-1 rounded hover:bg-slate-200 transition ${colFilters.itemName ? 'text-blue-600 font-bold' : 'text-slate-400'
+                      }`}
+                  >
+                    <Filter className="w-3 h-3" />
+                  </button>
+                </div>
+                {activeFilterCol === 'itemName' && (
+                  <CommonTableColumnFilter
+                    columnKey="itemName"
+                    title="Item Name"
+                    filterType="text"
+                    currentFilter={colFilters.itemName}
+                    onApply={(f) => setColFilters({ ...colFilters, itemName: f })}
+                    onClear={() => {
+                      const next = { ...colFilters };
+                      delete next.itemName;
+                      setColFilters(next);
+                    }}
+                    onClose={() => setActiveFilterCol(null)}
+                  />
+                )}
+                <ResizeHandle onMouseDown={(e) => handleResizeStart('itemName', e, 150)} />
+              </th>
+
+              {/* DATE ↓ */}
+              <th
+                style={{
+                  width: colWidths.date ? `${colWidths.date}px` : undefined,
+                  minWidth: colWidths.date ? `${colWidths.date}px` : '140px',
+                }}
+                className="py-2.5 px-3 border-r border-slate-200 relative group"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <div
+                    onClick={() => handleSort('date')}
+                    className="flex items-center gap-1.5 cursor-pointer hover:text-blue-600 transition"
+                  >
+                    <span>DATE</span>
+                    <TableSortIcon columnKey="date" sortConfig={sortConfig} />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveFilterCol(activeFilterCol === 'date' ? null : 'date')}
+                    className={`p-1 rounded hover:bg-slate-200 transition ${colFilters.date ? 'text-blue-600 font-bold' : 'text-slate-400'
+                      }`}
+                  >
+                    <Filter className="w-3 h-3" />
+                  </button>
+                </div>
+                {activeFilterCol === 'date' && (
+                  <CommonTableColumnFilter
+                    columnKey="date"
+                    title="Date"
+                    filterType="text"
+                    currentFilter={colFilters.date}
+                    onApply={(f) => setColFilters({ ...colFilters, date: f })}
+                    onClear={() => {
+                      const next = { ...colFilters };
+                      delete next.date;
+                      setColFilters(next);
+                    }}
+                    onClose={() => setActiveFilterCol(null)}
+                  />
+                )}
+                <ResizeHandle onMouseDown={(e) => handleResizeStart('date', e, 120)} />
+              </th>
+
+              {/* QTY MANUFACTURED */}
+              <th
+                style={{
+                  width: colWidths.qtyManufactured ? `${colWidths.qtyManufactured}px` : undefined,
+                  minWidth: colWidths.qtyManufactured ? `${colWidths.qtyManufactured}px` : '160px',
+                }}
+                className="py-2.5 px-3 border-r border-slate-200 relative group"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <div
+                    onClick={() => handleSort('qtyManufactured')}
+                    className="flex items-center gap-1.5 cursor-pointer hover:text-blue-600 transition"
+                  >
+                    <span>QTY MANUFACTURED</span>
+                    <TableSortIcon columnKey="qtyManufactured" sortConfig={sortConfig} />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveFilterCol(activeFilterCol === 'qtyManufactured' ? null : 'qtyManufactured')}
+                    className={`p-1 rounded hover:bg-slate-200 transition ${colFilters.qtyManufactured ? 'text-blue-600 font-bold' : 'text-slate-400'
+                      }`}
+                  >
+                    <Filter className="w-3 h-3" />
+                  </button>
+                </div>
+                {activeFilterCol === 'qtyManufactured' && (
+                  <CommonTableColumnFilter
+                    columnKey="qtyManufactured"
+                    title="Qty Manufactured"
+                    filterType="number"
+                    currentFilter={colFilters.qtyManufactured}
+                    onApply={(f) => setColFilters({ ...colFilters, qtyManufactured: f })}
+                    onClear={() => {
+                      const next = { ...colFilters };
+                      delete next.qtyManufactured;
+                      setColFilters(next);
+                    }}
+                    onClose={() => setActiveFilterCol(null)}
+                  />
+                )}
+                <ResizeHandle onMouseDown={(e) => handleResizeStart('qtyManufactured', e, 120)} />
+              </th>
+
+              {/* AMOUNT */}
+              <th
+                style={{
+                  width: colWidths.amount ? `${colWidths.amount}px` : undefined,
+                  minWidth: colWidths.amount ? `${colWidths.amount}px` : '140px',
+                }}
+                className="py-2.5 px-3 border-r border-slate-200 relative group"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <div
+                    onClick={() => handleSort('amount')}
+                    className="flex items-center gap-1.5 cursor-pointer hover:text-blue-600 transition"
+                  >
+                    <span>AMOUNT</span>
+                    <TableSortIcon columnKey="amount" sortConfig={sortConfig} />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveFilterCol(activeFilterCol === 'amount' ? null : 'amount')}
+                    className={`p-1 rounded hover:bg-slate-200 transition ${colFilters.amount ? 'text-blue-600 font-bold' : 'text-slate-400'
+                      }`}
+                  >
+                    <Filter className="w-3 h-3" />
+                  </button>
+                </div>
+                {activeFilterCol === 'amount' && (
+                  <CommonTableColumnFilter
+                    columnKey="amount"
+                    title="Amount"
+                    filterType="number"
+                    currentFilter={colFilters.amount}
+                    onApply={(f) => setColFilters({ ...colFilters, amount: f })}
+                    onClear={() => {
+                      const next = { ...colFilters };
+                      delete next.amount;
+                      setColFilters(next);
+                    }}
+                    onClose={() => setActiveFilterCol(null)}
+                  />
+                )}
+                <ResizeHandle onMouseDown={(e) => handleResizeStart('amount', e, 110)} />
+              </th>
+
+              {/* DETAILS */}
+              <th
+                style={{
+                  width: colWidths.details ? `${colWidths.details}px` : undefined,
+                  minWidth: colWidths.details ? `${colWidths.details}px` : '100px',
+                }}
+                className="py-2.5 px-3 text-center relative group"
+              >
+                <span>DETAILS</span>
+                <ResizeHandle onMouseDown={(e) => handleResizeStart('details', e, 90)} />
+              </th>
+            </tr>
+          </thead>
+
+          <tbody className="divide-y divide-slate-100 text-slate-700">
+            {sortedData.length === 0 ? (
+              /* EMPTY STATE  */
+              <tr>
+                <td colSpan={6} className="py-28 text-center">
+                  <div className="flex flex-col items-center justify-center max-w-md mx-auto text-center px-4">
+                    {/* SVG Illustration of documents */}
+                    <div className="relative mb-5 w-24 h-24 flex items-center justify-center">
+                      <div className="w-16 h-20 bg-slate-50 border-2 border-slate-200 rounded-sm shadow-xs -rotate-6 absolute left-2 top-1" />
+                      <div className="w-16 h-20 bg-white border-2 border-slate-300 rounded-sm shadow-sm rotate-3 absolute right-2 top-2 flex flex-col p-2 space-y-1.5">
+                        <div className="w-full h-1 bg-slate-200 rounded" />
+                        <div className="w-3/4 h-1 bg-slate-200 rounded" />
+                        <div className="w-1/2 h-1 bg-blue-500 rounded mt-2" />
+                      </div>
+                    </div>
+
+                    <p className="text-slate-600 text-xs font-medium leading-relaxed">
+                      No data is available for Manufacturing Report.
+                    </p>
+                    <p className="text-slate-400 text-[11px] mt-0.5">
+                      Please try again after making relevant changes.
+                    </p>
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              sortedData.map((row, idx) => (
+                <tr key={row.id} className="hover:bg-slate-50/80 transition text-xs">
+                  <td className="py-2.5 px-3 text-center border-r border-slate-100 font-mono text-slate-600">
+                    {idx + 1}
+                  </td>
+                  <td className="py-2.5 px-3 border-r border-slate-100 font-medium text-slate-900">
+                    {row.itemName}
+                  </td>
+                  <td className="py-2.5 px-3 border-r border-slate-100 text-slate-600">
+                    {row.date}
+                  </td>
+                  <td className="py-2.5 px-3 border-r border-slate-100 text-slate-800 font-mono font-medium">
+                    {row.qtyManufactured} {row.unit || 'PCS'}
+                  </td>
+                  <td className="py-2.5 px-3 border-r border-slate-100 text-slate-900 font-mono font-bold">
+                    ₹ {row.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </td>
+                  <td className="py-2.5 px-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedItemDetail(row)}
+                      className="text-blue-600 hover:text-blue-800 text-[11px] font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>View</span>
+                    </button>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* FOOTER BAR  */}
+      <div className="px-6 py-3 border-t border-slate-200 bg-white flex items-center justify-between text-xs font-semibold text-slate-800 select-none">
+        <div>
+          <span>Total Qty Manufactured: </span>
+          <span className="font-bold">{totals.qty}</span>
+        </div>
+        <div>
+          <span>Total Amount: </span>
+          <span className="font-bold">₹ {totals.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+        </div>
+      </div>
+
+      {/* Item Detail Modal */}
+      {selectedItemDetail && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-md w-full p-6 animate-in fade-in zoom-in-95 duration-150">
+            <h3 className="text-base font-bold text-slate-900 mb-1">
+              Manufacturing Details
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">{selectedItemDetail.itemName}</p>
+
+            <div className="space-y-2 text-xs border-y border-slate-100 py-3 mb-4">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Date:</span>
+                <span className="font-medium text-slate-800">{selectedItemDetail.date}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">BOM Reference:</span>
+                <span className="font-mono text-slate-800">{selectedItemDetail.bomRef || 'Standard Recipe'}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Qty Produced:</span>
+                <span className="font-bold text-slate-900">{selectedItemDetail.qtyManufactured} {selectedItemDetail.unit}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Raw Material Consumed:</span>
+                <span className="font-mono text-slate-800">₹ {selectedItemDetail.consumedCost?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Labor / Overhead:</span>
+                <span className="font-mono text-slate-800">₹ {selectedItemDetail.laborCost?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+              </div>
+              <div className="flex justify-between border-t border-slate-100 pt-2 font-bold">
+                <span className="text-slate-900">Total Production Cost:</span>
+                <span className="text-emerald-700">₹ {selectedItemDetail.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectedItemDetail(null)}
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-medium transition cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

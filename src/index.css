@@ -1,0 +1,265 @@
+@import "tailwindcss";
+@import "@fontsource/inter";
+@import "@fontsource/roboto";
+@import "@fontsource/lato";
+@import "@fontsource/montserrat";
+@import "@fontsource/open-sans";
+
+@theme {
+  /* Brand Core Tokens */
+  --color-theme-purple: #753c8d;
+  --color-theme-purple-dark: #632d78;
+  --color-theme-purple-light: #914fa9;
+  --color-theme-purple-subtle: #f6eef9;
+
+  --color-theme-green: #85c041;
+  --color-theme-green-dark: #71a933;
+  --color-theme-green-light: #9cd757;
+  --color-theme-green-subtle: #f4faed;
+
+  /* Brand Named Palettes */
+  --color-brand-purple: #753c8d;
+  --color-brand-purple-dark: #632d78;
+  --color-brand-purple-light: #914fa9;
+  --color-brand-purple-bg: #f7effa;
+  --color-brand-purple-border: #e3cbed;
+
+  --color-brand-green: #85c041;
+  --color-brand-green-dark: #71a933;
+  --color-brand-green-light: #9cd757;
+  --color-brand-green-bg: #f4faed;
+  --color-brand-green-border: #cce9a7;
+
+  /* Overriding Tailwind Purple Palette to match Taxzilla Brand Purple #753C8D */
+  --color-purple-50: #faf4fc;
+  --color-purple-100: #f5eaf8;
+  --color-purple-200: #ebd3f2;
+  --color-purple-300: #dbafe7;
+  --color-purple-400: #c082d4;
+  --color-purple-500: #9c4fb2;
+  --color-purple-600: #753c8d;
+  --color-purple-700: #652f7b;
+  --color-purple-800: #542567;
+  --color-purple-900: #462155;
+  --color-purple-950: #2c0f38;
+
+  /* Overriding Tailwind Green Palette to match Taxzilla Brand Green #85C041 */
+  --color-green-50: #f6fbf0;
+  --color-green-100: #ecf8dd;
+  --color-green-200: #d9f2be;
+  --color-green-300: #bfe88e;
+  --color-green-400: #a2d761;
+  --color-green-500: #85c041;
+  --color-green-600: #6fa630;
+  --color-green-700: #568127;
+  --color-green-800: #466723;
+  --color-green-900: #3b5620;
+  --color-green-950: #1d300b;
+
+  /* Harmonizing Emerald Palette with Brand Green #85C041 */
+  --color-emerald-50: #f6fbf0;
+  --color-emerald-100: #ecf8dd;
+  --color-emerald-200: #d9f2be;
+  --color-emerald-300: #bfe88e;
+  --color-emerald-400: #a2d761;
+  --color-emerald-500: #85c041;
+  --color-emerald-600: #6fa630;
+  --color-emerald-700: #568127;
+  --color-emerald-800: #466723;
+  --color-emerald-900: #3b5620;
+  --color-emerald-950: #1d300b;
+
+  /* components/ui/bar-loader: `animate-barLoader` (duration is overridden per bar inline). */
+  --animate-barLoader: barLoader 1.2s ease-in-out infinite;
+
+  @keyframes barLoader {
+    0%, 100% {
+      transform: scaleY(0.1);
+      opacity: 0.2;
+    }
+    50% {
+      transform: scaleY(1);
+      opacity: 1;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-barLoader {
+    animation: none;
+    transform: scaleY(0.6);
+    opacity: 0.6;
+  }
+}
+
+:root {
+  --brand-purple: #753c8d;
+  --brand-purple-dark: #632d78;
+  --brand-purple-light: #914fa9;
+  --brand-purple-bg: #f7effa;
+  --brand-purple-border: #e3cbed;
+
+  --brand-green: #85c041;
+  --brand-green-dark: #71a933;
+  --brand-green-light: #9cd757;
+  --brand-green-bg: #f4faed;
+  --brand-green-border: #cce9a7;
+}
+
+/* Direct Brand Utility Classes */
+.bg-brand-purple {
+  background-color: #753c8d !important;
+}
+.hover\:bg-brand-purple-dark:hover {
+  background-color: #632d78 !important;
+}
+.text-brand-purple {
+  color: #753c8d !important;
+}
+.border-brand-purple {
+  border-color: #753c8d !important;
+}
+
+.bg-brand-green {
+  background-color: #85c041 !important;
+}
+.hover\:bg-brand-green-dark:hover {
+  background-color: #71a933 !important;
+}
+.text-brand-green {
+  color: #85c041 !important;
+}
+.border-brand-green {
+  border-color: #85c041 !important;
+}
+
+@layer base {
+  body {
+    background-color: #f1f5f9;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    color: #1e293b;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+/* Custom Scrollbar - Sleek, visible, brand-themed */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  transition: background-color 0.15s ease-in-out;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #753c8d; /* Taxzilla Brand Purple */
+}
+
+/* Firefox */
+* {
+  scrollbar-width: none ;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+
+/* Optional: Smooth scrolling */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Explicit class when scrollbar needs to be hidden */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Shared Reports horizontal metadata bar */
+.shared-report-info {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.shared-report-info::-webkit-scrollbar {
+  display: none;
+}
+
+.shared-report-info-item {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* ─── Global Print Styles: Clean Document / PDF Printing ─────────────────── */
+@media print {
+  /* Hide all application shells, navigation, bars, and action controls */
+  .no-print,
+  aside,
+  nav,
+  header:not(.document-header),
+  button,
+  .print-controls,
+  #app-sidebar,
+  .sidebar-container {
+    display: none !important;
+  }
+
+  /* Reset body and remove scrollbars and gray backgrounds */
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  /* Force exact color and background rendering on print/PDF export */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* If printing from inside the app with #live-print-document-preview visible */
+  #live-print-document-preview {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    min-height: auto !important;
+    transform: none !important;
+  }
+
+  /* Remove fixed heights and overflow restrictions during print */
+  #root,
+  #root > div,
+  main {
+    overflow: visible !important;
+    height: auto !important;
+    display: block !important;
+  }
+}
