@@ -1235,6 +1235,8 @@ function AddExpenseFullPage({ onClose, onSave, editData = null }) {
       phoneNo: partyPhone || '',
       partyGstin: partyGstin || '',
       stateOfSupply: stateOfSupply || '',
+      // Ledger: Input CGST + SGST (INTRA) or Input IGST (INTER); empty when the states are not known (server derives).
+      gstSupplyType: calculatedTotals.isSupplyKnown ? (calculatedTotals.isIntraState ? 'INTRA' : 'INTER') : '',
       isGst: Boolean(isGstEnabled),
       isGstEnabled: Boolean(isGstEnabled),
       reverseCharge: Boolean(reverseCharge),

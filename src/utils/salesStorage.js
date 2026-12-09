@@ -3558,6 +3558,7 @@ export const salesStorage = {
         date: updated.date ? formatDateInput(updated.date) : formatDateInput(new Date()),
         amount: Number(updated.total ?? updated.amount ?? 0),
         taxAmount: Number(updated.taxAmount ?? 0),
+        supplyType: updated.gstSupplyType === 'INTRA' || updated.gstSupplyType === 'INTER' ? updated.gstSupplyType : undefined,
         notes: JSON.stringify({
           expenseNo: updated.expenseNo || updated.docNo,
           categoryName: updated.categoryName || updated.category,
