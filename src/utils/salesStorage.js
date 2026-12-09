@@ -11,7 +11,7 @@ import partiesStorage from './partiesStorage.js';
 import { readDocumentExtras, writeDocumentExtras } from './documentExtras.js';
 import { resolveStateCode, getGstStateName } from './gstStates.js';
 import { computeDueDate } from './dueDate.js';
-import api, { authStore } from '../services/api.js';
+import api, { authStore, newIdempotencyKey } from '../services/api.js';
 import settingsStorage from './settingsStorage.js';
 import { parseDate, formatDateDisplay, formatDateInput, isDateInRange } from './dateUtils.js';
 import { ensureUniqueTabNumbers } from './tabUtils.js';
@@ -1133,6 +1133,8 @@ export function mapFrontendVoucherToBackend(voucher, partyKind) {
     number: docNumber,
     // true: the number is the on-screen preview and the server may issue the next free one instead.
     autoNumber: voucher.autoNumber === true,
+    // Idempotent create (server V33): the same reference returns the document already saved.
+    clientRef: typeof voucher.clientRef === 'string' && voucher.clientRef ? voucher.clientRef.slice(0, 64) : undefined,
     partyId,
     partyName: partyNameStr,
     date: isoDate,
@@ -2146,6 +2148,8 @@ export const salesStorage = {
       ...invoice,
       id: tempId,
       tempId,
+      // Item 10: one save reference per new document, kept across retries, so the server never saves it twice.
+      clientRef: invoice.clientRef || newIdempotencyKey(),
       total: initTotal,
       grandTotal: initTotal,
       balance: initBal,
@@ -3157,7 +3161,7 @@ export const salesStorage = {
     }
 
     const tempId = bill.id || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `pb-${Date.now()}`);
-    updatedBill = { ...bill, id: tempId };
+    updatedBill = { ...bill, id: tempId, clientRef: bill.clientRef || newIdempotencyKey() };
     inMemoryPurchaseBills = deduplicateRecords([updatedBill, ...inMemoryPurchaseBills]);
     emitSalesUpdate('purchaseBills', inMemoryPurchaseBills);
 

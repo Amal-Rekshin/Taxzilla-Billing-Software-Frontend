@@ -2014,9 +2014,10 @@ export const api = {
       const qs = new URLSearchParams(params).toString();
       return apiRequest(`/purchases/bills${qs ? `?${qs}` : ''}`);
     },
-    async createBill(data) {
+    async createBill(data, { idempotencyKey = newIdempotencyKey() } = {}) {
       return apiRequest('/purchases/bills', {
         method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
         body: JSON.stringify(data),
       });
     },
