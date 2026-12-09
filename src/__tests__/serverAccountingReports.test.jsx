@@ -78,14 +78,14 @@ describe('Trial Balance (server)', () => {
     expect(byTestId('report-basis-note')).toBeNull();
 
     // jsdom has no layout: give elements a size so the virtualiser can compute its window.
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 800, height: 360, top: 0, left: 0, right: 800, bottom: 360, x: 0, y: 0, toJSON: () => ({}) });
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(360);
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
     act(() => byTestId('tb-group-1200').click());
     await flush();
     const rows = byTestId('tb-group-rows-1200');
     expect(rows).not.toBeNull();
     // Virtualised: only a window of the 3,000 party rows is in the DOM.
+    expect(rows.textContent).toContain('Party 0000');
     expect(rows.querySelectorAll('span.truncate').length).toBeLessThan(100);
   });
 

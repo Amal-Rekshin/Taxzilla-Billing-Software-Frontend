@@ -24,6 +24,9 @@ import { ItemSelectPopup } from './MasterSelectPopup';
  * Reusable TransactionGrid Component
  * Supports Sale Invoice, Sale Order, Delivery Challan, Estimate, Proforma, and Purchase Bills
  */
+/** Item 11: the item picker lists at most this many matches; typing narrows the list. */
+const ITEM_PICKER_LIMIT = 200;
+
 export default function TransactionGrid(props) {
   // If voucherRows is passed, extract properties from it; otherwise use props directly
   const vr = props.voucherRows || {};
@@ -1395,7 +1398,8 @@ export default function TransactionGrid(props) {
 
             const liveCatalog = itemsStorage.getLiveCatalogItems?.() || [];
             const sourceItems = combinedCatalogItems && combinedCatalogItems.length > 0 ? combinedCatalogItems : (liveCatalog.length > 0 ? liveCatalog : []);
-            const itemsWithGodownStock = sourceItems.map((itm) => {
+            // Item 11: stock is worked out only for the rows shown, not for the whole catalogue on every keystroke.
+            const withGodownStock = (itm) => {
               const rawStock = itemsStorage.getProductStock(itm, currentGodown);
               const baseStock = (rawStock !== null && rawStock !== undefined && !isNaN(rawStock))
                 ? Number(rawStock)
@@ -1436,15 +1440,15 @@ export default function TransactionGrid(props) {
                 stockInGodown: liveRemaining,
                 stockColor: liveRemaining > 0 ? 'text-emerald-600' : 'text-rose-500',
               };
-            });
+            };
 
             const selectedCat = (activeRow.itemCategory || activeRow.category || 'ALL').trim();
             const hasCategoryFilter = selectedCat && selectedCat.toUpperCase() !== 'ALL';
 
             // Filter by selected category first if specified (not 'ALL')
-            let categoryFilteredItems = itemsWithGodownStock;
+            let categoryFilteredItems = sourceItems;
             if (hasCategoryFilter) {
-              categoryFilteredItems = itemsWithGodownStock.filter((itm) => {
+              categoryFilteredItems = sourceItems.filter((itm) => {
                 const itmCat = (itm.category || itm.itemCategory || '').trim().toLowerCase();
                 return itmCat === selectedCat.toLowerCase();
               });
@@ -1465,6 +1469,8 @@ export default function TransactionGrid(props) {
                 (itm.modelNo && itm.modelNo.toLowerCase().includes(q))
               );
             }
+
+            const shownItems = filteredItems.slice(0, ITEM_PICKER_LIMIT).map(withGodownStock);
 
             return (
               <div
@@ -1513,9 +1519,9 @@ export default function TransactionGrid(props) {
                         }}
                         className="text-[11px] font-bold text-sky-700 bg-transparent outline-none cursor-pointer"
                       >
-                        <option value="ALL">ALL ({itemsWithGodownStock.length})</option>
+                        <option value="ALL">ALL ({sourceItems.length})</option>
                         {(availableCategories || []).map((c) => {
-                          const count = itemsWithGodownStock.filter(
+                          const count = sourceItems.filter(
                             (itm) => (itm.category || itm.itemCategory || '').trim().toLowerCase() === c.name.trim().toLowerCase()
                           ).length;
                           return (
@@ -1541,7 +1547,7 @@ export default function TransactionGrid(props) {
                         }}
                         className="text-[11px] font-semibold text-sky-600 hover:text-sky-700 cursor-pointer bg-sky-50 hover:bg-sky-100 border border-sky-200 px-2.5 py-0.5 rounded transition whitespace-nowrap"
                       >
-                        Show All ({itemsWithGodownStock.length})
+                        Show All ({sourceItems.length})
                       </button>
                     )}
                     <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded whitespace-nowrap">
@@ -1582,9 +1588,9 @@ export default function TransactionGrid(props) {
                 </div>
 
                 <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
-                  {filteredItems.map((itm, idx) => (
+                  {shownItems.map((itm, idx) => (
                     <div
-                      key={idx}
+                      key={itm.id ?? `${itm.name}-${idx}`}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => handleSelectItem?.(activeRow.id, itm)}
                       style={{
@@ -1665,6 +1671,11 @@ export default function TransactionGrid(props) {
                       </div>
                     </div>
                   ))}
+                  {filteredItems.length > shownItems.length && (
+                    <div className="py-2 text-center text-[11px] text-slate-500" data-testid="item-picker-more">
+                      Showing the first {shownItems.length} of {filteredItems.length} items. Type a name, code or HSN to narrow the list.
+                    </div>
+                  )}
                   {filteredItems.length === 0 && (
                     <div className="py-4 text-center text-slate-400 font-medium">
                       <div>
@@ -1683,7 +1694,7 @@ export default function TransactionGrid(props) {
                             }}
                             className="px-2.5 py-1 rounded-md bg-sky-50 text-sky-700 hover:bg-sky-100 font-bold text-xs cursor-pointer transition border border-sky-200"
                           >
-                            View All Categories ({itemsWithGodownStock.length})
+                            View All Categories ({sourceItems.length})
                           </button>
                         )}
                         {itemQuery && (

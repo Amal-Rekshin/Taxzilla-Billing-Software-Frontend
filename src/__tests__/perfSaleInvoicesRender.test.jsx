@@ -103,4 +103,25 @@ describe('Sale Invoices render cost (500 invoices)', () => {
     // A keystroke must stay well under one full table render (debounced search, no per-key table rebuild).
     perKey.forEach((d) => expect(d).toBeLessThan(Math.max(initial * 0.5, 50)));
   });
+
+  it('"All" mounts invoices in batches of 200 (item 11), and Show more adds the next batch', async () => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<MemoryRouter><PreviewProvider><SaleInvoicesView onNavigateToCreateSale={vi.fn()} /></PreviewProvider></MemoryRouter>);
+    });
+    await act(async () => {});
+    const allBtn = [...container.querySelectorAll('button')].find((b) => b.textContent.trim() === 'All');
+    await act(async () => { allBtn.click(); });
+    const invoiceRows = () => container.querySelectorAll('tbody tr[title^="Double-click"]').length;
+    expect(invoiceRows()).toBe(200);
+    const more = container.querySelector('[data-testid="invoice-rows-more"]');
+    expect(more.textContent).toContain('Showing 200 of 500 invoices');
+    await act(async () => { more.querySelector('button').click(); });
+    expect(invoiceRows()).toBe(400);
+    await act(async () => { container.querySelector('[data-testid="invoice-rows-more"] button').click(); });
+    expect(invoiceRows()).toBe(500);
+    expect(container.querySelector('[data-testid="invoice-rows-more"]')).toBeNull();
+  });
 });

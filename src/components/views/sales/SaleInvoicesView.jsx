@@ -18,7 +18,7 @@ import {
   X,
   ReceiptText
 } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
 import useFirmFilter from '../../../hooks/useFirmFilter';
@@ -62,6 +62,9 @@ import { DocumentPreviewModal } from '../../../context/PreviewContext';
 import { challanOf, createDocumentPdf, openDocumentPdf, printDocument, saveBlob } from '../../../documents/documentService';
 import TopNavbar from '../../common/TopNavbar';
 import PageSectionHeader from '../../common/PageSectionHeader';
+
+/** Item 11: rows mounted per batch when a page holds many invoices ("All" or a custom range). */
+const INVOICE_ROW_BATCH = 200;
 
 const isUuid = (id) => /^[0-9a-fA-F-]{36}$/.test(String(id || ''));
 
@@ -1088,6 +1091,25 @@ export default function SaleInvoicesView({
     };
   }, [sortedItems, pageSize, currentPage, isCustomRangeActive, customRangeFrom, customRangeTo, totalItemsCount]);
 
+  // Item 11: a long page ("All" or a wide custom range) renders in batches as the user scrolls, so 13k invoices never
+  // mount at once. Totals above still cover every row of the page.
+  const pageKey = `${pageSize}|${currentPage}|${isCustomRangeActive}|${paginatedItems.length}|${paginatedItems[0]?.id ?? ''}`;
+  const [rowWindow, setRowWindow] = useState({ key: '', limit: INVOICE_ROW_BATCH });
+  const renderLimit = rowWindow.key === pageKey ? rowWindow.limit : INVOICE_ROW_BATCH;
+  const visibleRows = paginatedItems.length > renderLimit ? paginatedItems.slice(0, renderLimit) : paginatedItems;
+  const hasMoreRows = visibleRows.length < paginatedItems.length;
+  const showMoreRows = () => setRowWindow({ key: pageKey, limit: renderLimit + INVOICE_ROW_BATCH });
+  const moreRowsRef = useRef(null);
+  useEffect(() => {
+    const el = moreRowsRef.current;
+    if (!hasMoreRows || !el || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setRowWindow({ key: pageKey, limit: renderLimit + INVOICE_ROW_BATCH });
+    }, { rootMargin: '600px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMoreRows, pageKey, renderLimit]);
+
   const handleJumpPage = (e) => {
     if (e) e.preventDefault();
     const p = parseInt(jumpPageInput, 10);
@@ -1778,7 +1800,8 @@ export default function SaleInvoicesView({
                 {isLoading ? (
                   <InvoiceTableSkeletonRows count={6} />
                 ) : paginatedItems.length > 0 ? (
-                  paginatedItems.map((row, idx) => (
+                  <>
+                  {visibleRows.map((row, idx) => (
                     <tr
                       key={`${row.id != null ? row.id : 'inv'}-${idx}`}
                       onDoubleClick={() => handleViewEdit(row)}
@@ -1852,7 +1875,18 @@ export default function SaleInvoicesView({
                         />
                       </td>
                     </tr>
-                  ))
+                  ))}
+                  {hasMoreRows && (
+                    <tr ref={moreRowsRef} data-testid="invoice-rows-more">
+                      <td colSpan={10} className="py-3 text-center text-xs text-slate-500">
+                        Showing {visibleRows.length.toLocaleString('en-IN')} of {paginatedItems.length.toLocaleString('en-IN')} invoices.{' '}
+                        <button type="button" onClick={showMoreRows} className="font-semibold text-sky-700 hover:underline cursor-pointer">
+                          Show more
+                        </button>
+                      </td>
+                    </tr>
+                  )}
+                  </>
                 ) : (
                   <tr>
                     <td colSpan={10} className="py-20 text-center bg-white">
