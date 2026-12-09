@@ -14,6 +14,7 @@ import { buildGstr1JsonFromServer } from '../../../utils/gstr1Json';
 import { ReportTopBarFilters } from '../../common/CommonReportFilters';
 import CommonTableColumnFilter from '../../common/CommonTableColumnFilter';
 import { printPageReport } from '../../../features/reports/actions/pageReport';
+import { useRowWindow, MoreRowsRow } from '../../../hooks/useRowWindow';
 
 export default function Gstr1ReportView() {
   const reportAccess = useReportAccessOverride();
@@ -245,6 +246,8 @@ export default function Gstr1ReportView() {
     'asc'
   );
   const sortedSaleData = useMemo(() => sortSaleItems(filteredSaleData), [filteredSaleData, sortSaleItems]);
+  // Thousands of B2B invoices in a busy month: mount rows in batches as the user scrolls (totals use every row).
+  const saleRowWindow = useRowWindow(sortedSaleData, { batch: 150 });
 
   // Sort hook for Sale Return tab
   const { sortConfig: returnSortConfig, handleSort: handleReturnSort, sortItems: sortReturnItems } = useTableSort(
@@ -252,6 +255,7 @@ export default function Gstr1ReportView() {
     'asc'
   );
   const sortedReturnData = useMemo(() => sortReturnItems(filteredSaleReturnData), [filteredSaleReturnData, sortReturnItems]);
+  const returnRowWindow = useRowWindow(sortedReturnData, { batch: 150 });
 
   // Table Resize hook for Sale tab - UNBOUNDED RESIZING
   const { colWidths: saleColWidths, handleResizeStart: handleSaleResize } = useTableResize(
@@ -856,7 +860,8 @@ export default function Gstr1ReportView() {
                   </td>
                 </tr>
               ) : (
-                sortedSaleData.map((row) => (
+                <>
+                {saleRowWindow.visibleRows.map((row) => (
                   <tr key={row.id} className="hover:bg-slate-50/80 transition text-xs">
                     {/* GSTIN */}
                     <td className="py-2.5 px-3 border-r border-slate-100 font-mono text-slate-600">
@@ -923,7 +928,9 @@ export default function Gstr1ReportView() {
                       {row.placeOfSupply}
                     </td>
                   </tr>
-                ))
+                ))}
+                <MoreRowsRow win={saleRowWindow} colSpan={13} noun="invoices" testId="gstr1-rows-more" />
+                </>
               )}
             </tbody>
 
@@ -1372,7 +1379,8 @@ export default function Gstr1ReportView() {
                   </td>
                 </tr>
               ) : (
-                sortedReturnData.map((row) => (
+                <>
+                {returnRowWindow.visibleRows.map((row) => (
                   <tr key={row.id} className="hover:bg-slate-50/80 transition text-xs">
                     {/* GSTIN */}
                     <td className="py-2.5 px-3 border-r border-slate-100 font-mono text-slate-600">
@@ -1449,7 +1457,9 @@ export default function Gstr1ReportView() {
                       {row.placeOfSupply}
                     </td>
                   </tr>
-                ))
+                ))}
+                <MoreRowsRow win={returnRowWindow} colSpan={13} noun="returns" testId="gstr1-return-rows-more" />
+                </>
               )}
             </tbody>
 

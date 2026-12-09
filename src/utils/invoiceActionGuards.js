@@ -70,6 +70,25 @@ export const readableError = (err) => {
   return getUserFriendlyErrorMessage(raw);
 };
 
+/**
+ * Sorts rows newest first (same order as compareInvoicesNewestFirst) without re-parsing dates inside the comparator:
+ * each row's date and number sequence are read once, so 13k rows cost 13k parses instead of ~400k.
+ */
+export function sortInvoicesNewestFirst(rows, parseDate) {
+  const seqOf = (r) => {
+    const m = String(r?.docNo || r?.invoiceNo || r?.invoiceNum || '').match(/(\d+)\s*$/);
+    return m ? parseInt(m[1], 10) : 0;
+  };
+  const keyed = (Array.isArray(rows) ? rows : []).map((row, i) => ({
+    row,
+    i,
+    t: parseDate(row?.rawDate || row?.date)?.getTime() ?? 0,
+    seq: seqOf(row),
+  }));
+  keyed.sort((a, b) => (b.t - a.t) || (b.seq - a.seq) || (a.i - b.i));
+  return keyed.map((k) => k.row);
+}
+
 /** Newest first: invoice date desc, then invoice-number sequence desc. */
 export function compareInvoicesNewestFirst(a, b, parseDate) {
   const da = parseDate(a?.rawDate || a?.date)?.getTime() ?? 0;

@@ -40,7 +40,7 @@ import { encodeBankAccountMode, formatBankAccountLabel, pickAccountForMode, toPa
 import {
   actionBlockReason,
   actionState,
-  compareInvoicesNewestFirst,
+  sortInvoicesNewestFirst,
   deriveInvoiceStatus,
   displayPaymentType,
   isCancelledInvoice,
@@ -1017,7 +1017,7 @@ export default function SaleInvoicesView({
   const { sortConfig: invoiceSortConfig, handleSort: handleInvoiceSort, sortItems: sortInvoiceItems } = useTableSort();
   // Default order (no column sort chosen): newest invoice date first, then highest invoice number first
   const defaultOrderedItems = useMemo(
-    () => [...filteredItems].sort((a, b) => compareInvoicesNewestFirst(a, b, parseDate)),
+    () => sortInvoicesNewestFirst(filteredItems, parseDate),
     [filteredItems]
   );
   const sortedItems = invoiceSortConfig.key && invoiceSortConfig.direction
