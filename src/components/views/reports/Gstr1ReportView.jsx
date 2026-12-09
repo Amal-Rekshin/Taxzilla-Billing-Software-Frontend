@@ -3,16 +3,14 @@ import {
   FileJson,
   Filter
 } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import api from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
 import { useReportAccessOverride } from '../../../features/reports/ReportAccessContext';
-import useStorageVersion from '../../../hooks/useStorageVersion';
 import { ResizeHandle, useTableResize } from '../../../hooks/useTableResize';
 import { TableSortIcon, useTableSort } from '../../../hooks/useTableSort';
-import { formatDateDisplay, getLiveDatePresets, isDateInRange } from '../../../utils/dateUtils';
-import useDocumentsWithLines from '../../../utils/documentLines';
-import { buildGstr1Json } from '../../../utils/gstr1Json';
-import partiesStorage from '../../../utils/partiesStorage';
+import { formatDateDisplay, formatDateInput, getLiveDatePresets } from '../../../utils/dateUtils';
+import { buildGstr1JsonFromServer } from '../../../utils/gstr1Json';
 import { ReportTopBarFilters } from '../../common/CommonReportFilters';
 import CommonTableColumnFilter from '../../common/CommonTableColumnFilter';
 import { printPageReport } from '../../../features/reports/actions/pageReport';
@@ -87,104 +85,88 @@ export default function Gstr1ReportView() {
     }
   };
 
-  const { invoices: storedInvoices, saleReturns: storedReturns } = useDocumentsWithLines(['invoices', 'saleReturns']);
   const { activeFirm } = useAuth() || {};
-  const partiesVersion = useStorageVersion(partiesStorage);
 
-  // The GSTIN is saved on the party, not on the invoice.
-  const gstinOf = useMemo(() => {
-    const byId = new Map();
-    const byName = new Map();
-    (partiesStorage.getParties?.() || []).forEach((p) => {
-      const gstin = p.gstin || p.gstNumber || '';
-      if (!gstin) return;
-      if (p.id) byId.set(String(p.id), gstin);
-      if (p.name) byName.set(p.name.trim().toLowerCase(), gstin);
-    });
-    return (doc) => doc.gstin || byId.get(String(doc.partyId || '')) || byName.get(String(doc.partyName || doc.party || '').trim().toLowerCase()) || '';
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [partiesVersion]);
+  // Item 10: one server call (GET /reports/gstr-1, aggregated in SQL) instead of downloading every invoice with its
+  // lines. Invoices that GSTR-1 lists one by one (B2B, B2CL, exports) are rows; small B2C supplies are the per-rate,
+  // per-state totals the return files (B2CS). Totals are the server's.
+  const [gstr1, setGstr1] = useState({ loading: true, error: null, data: null });
+  const [gstr1Tick, setGstr1Tick] = useState(0);
+  const isoFrom = formatDateInput(fromDate) || undefined;
+  const isoTo = formatDateInput(toDate) || undefined;
+  useEffect(() => {
+    let active = true;
+    setGstr1((s) => ({ ...s, loading: true, error: null }));
+    api.reports.getGstr1({ fromDate: isoFrom, toDate: isoTo })
+      .then((data) => active && setGstr1({ loading: false, error: null, data }))
+      .catch((err) => active && setGstr1({ loading: false, error: err?.message || 'Could not load GSTR-1', data: null }));
+    return () => { active = false; };
+  }, [isoFrom, isoTo, gstr1Tick]);
 
-  // Live Sale Data mapped from backend
+  const monthOf = (iso) => (iso && String(iso).includes('-') ? `${String(iso).split('-')[1]}/${String(iso).split('-')[0]}` : '');
+  const rateOf = (row) => Number(row.items?.[0]?.taxRate ?? row.taxRate ?? 0);
+  const invoiceRow = (row, section) => ({
+    id: `${section}:${row.id}`,
+    section,
+    sourceId: row.id,
+    gstin: row.buyerGstin || '',
+    partyName: row.partyName || 'Cash Sale',
+    invoiceNo: row.invoiceNo || '',
+    rawDate: row.date,
+    date: row.date ? formatDateDisplay(row.date) : '',
+    monthYear: monthOf(row.date),
+    value: Number(row.invoiceValue || 0),
+    taxRate: rateOf(row),
+    cessRate: 0,
+    taxableValue: Number(row.taxableValue || 0),
+    igst: Number(row.igst || 0),
+    cgst: Number(row.cgst || 0),
+    sgst: Number(row.sgst || 0),
+    cess: Number(row.cess || 0),
+    placeOfSupply: row.placeOfSupply || '',
+    isTaxExempted: rateOf(row) === 0 && Number(row.igst || 0) + Number(row.cgst || 0) + Number(row.sgst || 0) === 0,
+  });
+
   const initialSaleData = useMemo(() => {
-    return storedInvoices.map((inv, idx) => {
-      const val = Number(inv.total ?? inv.grandTotal ?? 0);
-      const taxable = Number(inv.taxableTotal ?? val);
-      const igstAmt = Number(inv.igst ?? inv.igstTotal ?? 0);
-      const cgstAmt = Number(inv.cgst ?? inv.cgstTotal ?? 0);
-      const sgstAmt = Number(inv.sgst ?? inv.sgstTotal ?? 0);
-      const explicitTaxSum = igstAmt + cgstAmt + sgstAmt;
-      const totalTax = Number(inv.totalTax ?? (explicitTaxSum > 0 ? explicitTaxSum : Math.max(0, val - taxable)));
-      const isIgst = igstAmt > 0;
-      const inferredRate = taxable > 0 && totalTax > 0 ? Math.round((totalTax / taxable) * 10000) / 100 : 0;
-      const lineRate = Number(inv.items?.[0]?.taxRate ?? inv.lines?.[0]?.taxRate ?? 0);
-      const taxRate = Number(inv.taxRate ?? (lineRate > 0 ? lineRate : inferredRate));
-      const isoDate = inv.rawDate && String(inv.rawDate).includes('-') ? String(inv.rawDate) : (inv.date && String(inv.date).includes('-') ? String(inv.date) : '');
-      return {
-        id: inv.id || idx + 1,
-        gstin: gstinOf(inv),
-        partyName: inv.partyName || inv.party || 'Cash Sale',
-        invoiceNo: inv.invoiceNo || inv.docNo || String(inv.id || idx + 1),
-        date: inv.date || 'Today',
-        monthYear: isoDate ? `${isoDate.split('-')[1]}/${isoDate.split('-')[0]}` : '',
-        value: val,
-        taxRate: taxRate,
-        cessRate: 0,
-        taxableValue: taxable,
-        igst: explicitTaxSum > 0 ? igstAmt : (isIgst ? totalTax : 0),
-        cgst: explicitTaxSum > 0 ? cgstAmt : (!isIgst ? totalTax / 2 : 0),
-        sgst: explicitTaxSum > 0 ? sgstAmt : (!isIgst ? totalTax / 2 : 0),
-        cess: Number(inv.cessAmount ?? inv.cess ?? 0),
-        placeOfSupply: inv.placeOfSupply || inv.stateOfSupply || inv.placeOfSupplyStateCode || '',
-        isTaxExempted: taxRate === 0 && totalTax === 0,
-      };
-    });
-  }, [storedInvoices, gstinOf]);
+    const r = gstr1.data || {};
+    const rows = [
+      ...(r.b2b || []).map((x) => invoiceRow(x, 'b2b')),
+      ...(r.b2cl || []).map((x) => invoiceRow(x, 'b2cl')),
+      ...(r.exp || []).map((x) => invoiceRow(x, 'exp')),
+    ];
+    (r.b2cs || []).forEach((x, i) => rows.push({
+      id: `b2cs:${i}`,
+      section: 'b2cs',
+      aggregate: true,
+      gstin: '',
+      partyName: `B2C (small) · ${x.supplyType === 'INTER' ? 'Inter-state' : 'Intra-state'}`,
+      invoiceNo: '—',
+      date: '',
+      monthYear: '',
+      value: Number(x.taxableValue || 0) + Number(x.igst || 0) + Number(x.cgst || 0) + Number(x.sgst || 0) + Number(x.cess || 0),
+      taxRate: Number(x.taxRate || 0),
+      cessRate: 0,
+      taxableValue: Number(x.taxableValue || 0),
+      igst: Number(x.igst || 0),
+      cgst: Number(x.cgst || 0),
+      sgst: Number(x.sgst || 0),
+      cess: Number(x.cess || 0),
+      placeOfSupply: x.placeOfSupply || '',
+      isTaxExempted: Number(x.taxRate || 0) === 0,
+    }));
+    return rows;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gstr1.data]);
 
-  // Live Sale Return Data mapped from backend
-  const initialSaleReturnData = useMemo(() => {
-    return storedReturns.map((ret, idx) => {
-      const val = Number(ret.total ?? 0);
-      const taxable = Number(ret.taxableTotal ?? val);
-      const igstAmt = Number(ret.igst ?? ret.igstTotal ?? 0);
-      const cgstAmt = Number(ret.cgst ?? ret.cgstTotal ?? 0);
-      const sgstAmt = Number(ret.sgst ?? ret.sgstTotal ?? 0);
-      const explicitTaxSum = igstAmt + cgstAmt + sgstAmt;
-      const totalTax = Number(ret.totalTax ?? (explicitTaxSum > 0 ? explicitTaxSum : Math.max(0, val - taxable)));
-      const isIgst = igstAmt > 0;
-      const inferredRate = taxable > 0 && totalTax > 0 ? Math.round((totalTax / taxable) * 10000) / 100 : 0;
-      const lineRate = Number(ret.items?.[0]?.taxRate ?? ret.lines?.[0]?.taxRate ?? 0);
-      const taxRate = Number(ret.taxRate ?? (lineRate > 0 ? lineRate : inferredRate));
-      const isoDate = ret.rawDate && String(ret.rawDate).includes('-') ? String(ret.rawDate) : (ret.date && String(ret.date).includes('-') ? String(ret.date) : '');
-      return {
-        id: ret.id || idx + 101,
-        gstin: gstinOf(ret),
-        partyName: ret.partyName || ret.party || 'Cash Sale',
-        invoiceNo: ret.invoiceNo || ret.docNo || 'INV-01',
-        invoiceDate: ret.date || 'Today',
-        noteNo: ret.noteNo || ret.refNo || ret.docNo || `CN-${idx + 1}`,
-        noteDate: ret.date || 'Today',
-        monthYear: isoDate ? `${isoDate.split('-')[1]}/${isoDate.split('-')[0]}` : '',
-        value: val,
-        taxRate: taxRate,
-        cessRate: 0,
-        taxableValue: taxable,
-        igst: explicitTaxSum > 0 ? igstAmt : (isIgst ? totalTax : 0),
-        cgst: explicitTaxSum > 0 ? cgstAmt : (!isIgst ? totalTax / 2 : 0),
-        sgst: explicitTaxSum > 0 ? sgstAmt : (!isIgst ? totalTax / 2 : 0),
-        cess: Number(ret.cessAmount ?? ret.cess ?? 0),
-        placeOfSupply: ret.placeOfSupply || ret.stateOfSupply || ret.placeOfSupplyStateCode || '',
-      };
-    });
-  }, [storedReturns, gstinOf]);
+  const initialSaleReturnData = useMemo(() => (gstr1.data?.cdnr || []).map((x) => {
+    const row = invoiceRow(x, 'cdnr');
+    return { ...row, noteNo: row.invoiceNo, noteDate: row.date, invoiceDate: row.date };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [gstr1.data]);
 
   // Filtered Sale Data
   const filteredSaleData = useMemo(() => {
     return initialSaleData.filter((row) => {
-      if (fromDate && toDate && !isDateInRange(row.date || row.invoiceDate || row.createdAt, fromDate, toDate)) {
-        return false;
-      }
-
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matches =
@@ -217,15 +199,11 @@ export default function Gstr1ReportView() {
 
       return true;
     });
-  }, [initialSaleData, searchQuery, colFilters, fromDate, toDate]);
+  }, [initialSaleData, searchQuery, colFilters]); // the server already applied the date range
 
   // Filtered Sale Return Data
   const filteredSaleReturnData = useMemo(() => {
     return initialSaleReturnData.filter((row) => {
-      if (fromDate && toDate && !isDateInRange(row.invoiceDate || row.noteDate || row.date || row.createdAt, fromDate, toDate)) {
-        return false;
-      }
-
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matches =
@@ -259,7 +237,7 @@ export default function Gstr1ReportView() {
 
       return true;
     });
-  }, [initialSaleReturnData, searchQuery, colFilters, fromDate, toDate]);
+  }, [initialSaleReturnData, searchQuery, colFilters]);
 
   // Sort hook for Sale tab
   const { sortConfig: saleSortConfig, handleSort: handleSaleSort, sortItems: sortSaleItems } = useTableSort(
@@ -350,17 +328,20 @@ export default function Gstr1ReportView() {
   // JSON Export (Standard GSTR-1 Schema for GST Portal Filing)
   const handleExportJson = () => {
     const formattedFp = fromMonth.replace('/', '');
-    const ids = (rows) => new Set(rows.map((r) => String(r.id)));
-    const saleIds = ids(filteredSaleData);
-    const returnIds = ids(filteredSaleReturnData);
+    const visible = new Set([...filteredSaleData, ...filteredSaleReturnData].map((r) => String(r.id)));
+    const sectionOf = { b2b: 'b2b', b2cl: 'b2cl', exp: 'exp', cdnr: 'cdnr' };
     let gstr1Payload;
     try {
-      gstr1Payload = buildGstr1Json({
-        gstin: reportAccess?.firm?.gstin || activeFirm?.gstin || '',
+      if (!gstr1.data) throw new Error('GSTR-1 has not loaded yet. Refresh and try again.');
+      const tagged = {
+        ...gstr1.data,
+        ...Object.fromEntries(Object.keys(sectionOf).map((k) => [k, (gstr1.data[k] || []).map((x) => ({ ...x, _key: `${k}:${x.id}` }))])),
+        b2cs: (gstr1.data.b2cs || []).map((x, i) => ({ ...x, _key: `b2cs:${i}` })),
+      };
+      gstr1Payload = buildGstr1JsonFromServer(tagged, {
+        gstin: reportAccess?.firm?.gstin || activeFirm?.gstin || gstr1.data.sellerGstin || '',
         period: formattedFp,
-        invoices: storedInvoices.filter((d) => saleIds.has(String(d.id))),
-        returns: storedReturns.filter((d) => returnIds.has(String(d.id))),
-        gstinOf,
+        keep: (x) => visible.has(String(x._key)),
       });
     } catch (err) {
       showToast(err.message);
@@ -433,6 +414,8 @@ export default function Gstr1ReportView() {
         onToDateChange={handleToDateChange}
         selectedFirm={selectedFirm}
         onFirmChange={setSelectedFirm}
+        onRefresh={() => setGstr1Tick((t) => t + 1)}
+        isLoading={gstr1.loading}
         onExportExcel={handleExportExcel}
         excelTitle="Export GSTR-1 to Excel"
         onPrint={handlePrint}
@@ -860,7 +843,13 @@ export default function Gstr1ReportView() {
 
             {/* TBODY: SALE DATA */}
             <tbody className="divide-y divide-slate-100 text-slate-700">
-              {sortedSaleData.length === 0 ? (
+              {gstr1.loading || gstr1.error ? (
+                <tr>
+                  <td colSpan={13} className={`py-24 text-center font-medium ${gstr1.error ? 'text-rose-600' : 'text-slate-500'}`} role={gstr1.error ? 'alert' : 'status'} data-testid="gstr1-state">
+                    {gstr1.error ? `${gstr1.error}. Use Refresh to try again.` : 'Loading GSTR-1 from the server…'}
+                  </td>
+                </tr>
+              ) : sortedSaleData.length === 0 ? (
                 <tr>
                   <td colSpan={13} className="py-24 text-nowrap text-center text-slate-500 font-medium">
                     No transactions to show
@@ -1370,7 +1359,13 @@ export default function Gstr1ReportView() {
 
             {/* TBODY: SALE RETURN DATA */}
             <tbody className="divide-y divide-slate-100 text-slate-700">
-              {sortedReturnData.length === 0 ? (
+              {gstr1.loading || gstr1.error ? (
+                <tr>
+                  <td colSpan={15} className={`py-24 text-center font-medium ${gstr1.error ? 'text-rose-600' : 'text-slate-500'}`} role={gstr1.error ? 'alert' : 'status'} data-testid="gstr1-state">
+                    {gstr1.error ? `${gstr1.error}. Use Refresh to try again.` : 'Loading GSTR-1 from the server…'}
+                  </td>
+                </tr>
+              ) : sortedReturnData.length === 0 ? (
                 <tr>
                   <td colSpan={15} className="py-24 text-center text-slate-500 font-medium">
                     No transactions to show

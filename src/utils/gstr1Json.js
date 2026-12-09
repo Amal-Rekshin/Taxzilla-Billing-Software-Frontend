@@ -108,3 +108,63 @@ export function buildGstr1Json({ gstin, period, invoices = [], returns = [], gst
   if (issued.length) payload.doc_issue = { doc_det: issued.map(({ doc_num, doc_typ, ...r }) => ({ doc_num, doc_typ, docs: [{ num: 1, ...r }] })) };
   return payload;
 }
+
+const portalIso = (iso) => {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
+};
+
+/**
+ * Item 10: the GSTR-1 JSON from the server's GSTR-1 sections (GET /reports/gstr-1), the same figures the screen shows.
+ * `keep(row)` limits invoice / note rows to those visible after the screen's search and column filters.
+ */
+export function buildGstr1JsonFromServer(report, { gstin, period, keep = () => true } = {}) {
+  const seller = String(gstin || report?.sellerGstin || '').trim().toUpperCase();
+  if (!validGstin(seller)) throw new Error('Add your firm\'s GSTIN in Business Settings before downloading the GSTR-1 JSON.');
+  const r = report || {};
+  const splits = (row) => (row.items && row.items.length ? row.items : [row]);
+  const full = (row) => splits(row).map((g, i) => ({
+    num: i + 1,
+    itm_det: { rt: Number(g.taxRate || 0), txval: round2(g.taxableValue), iamt: round2(g.igst), camt: round2(g.cgst), samt: round2(g.sgst), csamt: round2(g.cess) },
+  }));
+  const base = (row) => ({ inum: String(row.invoiceNo || ''), idt: portalIso(row.date), val: round2(row.invoiceValue) });
+
+  const b2b = new Map();
+  (r.b2b || []).filter(keep).forEach((row) => pushTo(b2b, String(row.buyerGstin || '').toUpperCase(), {
+    ...base(row), pos: row.placeOfSupply, rchrg: row.reverseCharge || 'N', inv_typ: row.invoiceType || 'R', itms: full(row),
+  }));
+  const b2cl = new Map();
+  (r.b2cl || []).filter(keep).forEach((row) => pushTo(b2cl, row.placeOfSupply, {
+    ...base(row), itms: full(row).map(({ num, itm_det: d }) => ({ num, itm_det: { rt: d.rt, txval: d.txval, iamt: d.iamt, csamt: d.csamt } })),
+  }));
+  const exp = new Map();
+  (r.exp || []).filter(keep).forEach((row) => pushTo(exp, Number(row.igst || 0) > 0 ? 'WPAY' : 'WOPAY', {
+    ...base(row), itms: splits(row).map((g) => ({ txval: round2(g.taxableValue), rt: Number(g.taxRate || 0), iamt: round2(g.igst), csamt: round2(g.cess) })),
+  }));
+  const cdnr = new Map();
+  (r.cdnr || []).filter(keep).forEach((row) => pushTo(cdnr, String(row.buyerGstin || '').toUpperCase(), {
+    ntty: 'C', nt_num: String(row.invoiceNo || ''), nt_dt: portalIso(row.date), val: round2(row.invoiceValue),
+    pos: row.placeOfSupply, rchrg: row.reverseCharge || 'N', inv_typ: row.invoiceType || 'R', itms: full(row),
+  }));
+  const b2cs = (r.b2cs || []).filter(keep).map((row) => ({
+    sply_ty: row.supplyType, pos: row.placeOfSupply, typ: row.typ || 'OE', rt: Number(row.taxRate || 0),
+    txval: round2(row.taxableValue), iamt: round2(row.igst), camt: round2(row.cgst), samt: round2(row.sgst), csamt: round2(row.cess),
+  }));
+
+  const payload = { gstin: seller, fp: period, version: 'GSTR1_3.0.4', hash: 'hash' };
+  if (b2b.size) payload.b2b = Array.from(b2b, ([ctin, inv]) => ({ ctin, inv }));
+  if (b2cl.size) payload.b2cl = Array.from(b2cl, ([pos, inv]) => ({ pos, inv }));
+  if (exp.size) payload.exp = Array.from(exp, ([exp_typ, inv]) => ({ exp_typ, inv }));
+  if (b2cs.length) payload.b2cs = b2cs;
+  if (cdnr.size) payload.cdnr = Array.from(cdnr, ([ctin, nt]) => ({ ctin, nt }));
+  const issued = (r.docIssue || []).filter((d) => Number(d.totalCount || 0) > 0);
+  if (issued.length) {
+    payload.doc_issue = {
+      doc_det: issued.map((d) => ({
+        doc_num: d.docNum, doc_typ: d.docType,
+        docs: [{ num: 1, from: d.fromNumber, to: d.toNumber, totnum: Number(d.totalCount), canc: Number(d.cancelledCount), net_issue: Number(d.netIssued) }],
+      })),
+    };
+  }
+  return payload;
+}

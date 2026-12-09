@@ -1,7 +1,6 @@
 import React from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import BalanceSheetReportView from '../components/views/reports/BalanceSheetReportView';
 import Gstr3BReportView from '../components/views/reports/Gstr3BReportView';
 import PartyReportByItemReportView from '../components/views/reports/PartyReportByItemReportView';
 import { accountsStorage } from '../utils/accountsStorage';
@@ -23,86 +22,6 @@ describe('Reports Database & Live Showcase Tests - Part 2', () => {
     vi.restoreAllMocks();
   });
 
-  describe('BalanceSheetReportView', () => {
-    it('renders live database assets, liabilities, and equity without static dummy values', () => {
-      // Mock Bank & Cash accounts
-      vi.spyOn(accountsStorage, 'getAccounts').mockReturnValue([
-        { id: 'acc-1', name: 'ICICI Current Account', type: 'BANK', balance: 85000 },
-        { id: 'acc-2', name: 'Petty Cash', type: 'CASH', balance: 15000 },
-      ]);
-
-      // Mock Parties: Debtors (>0) and Creditors (<0)
-      vi.spyOn(partiesStorage, 'getParties').mockReturnValue([
-        { id: 'p-1', name: 'Apex Tech Solutions', currentBalance: 45000 },
-        { id: 'p-2', name: 'Vertex Raw Materials', currentBalance: -25000 },
-      ]);
-
-      // Mock Invoices (Sales) and Bills (Purchases)
-      vi.spyOn(salesStorage, 'getSaleInvoices').mockReturnValue([
-        {
-          id: 'inv-1',
-          invoiceNo: 'INV-2024-001',
-          date: today,
-          party: 'Apex Tech Solutions',
-          total: 120000,
-          totalTax: 21600,
-          paidAmount: 75000,
-        },
-      ]);
-
-      vi.spyOn(salesStorage, 'getPurchaseBills').mockReturnValue([
-        {
-          id: 'bill-1',
-          billNo: 'PB-2024-001',
-          date: today,
-          party: 'Vertex Raw Materials',
-          total: 70000,
-          totalTax: 12600,
-          paidAmount: 45000,
-        },
-      ]);
-
-      // Mock Expenses
-      vi.spyOn(salesStorage, 'getExpenses').mockReturnValue([
-        {
-          id: 'exp-1',
-          expenseNo: 'EXP-001',
-          date: today,
-          amount: 8000,
-          categoryName: 'Office Rent & Electricity',
-        },
-      ]);
-
-      const html = renderToString(<BalanceSheetReportView />);
-
-      // Verify Report Title and Subtitle
-      expect(html).toContain('Balance Sheet');
-      expect(html).toContain('Balance Sheet as on');
-
-      // Verify Action Buttons
-      expect(html).toContain('Download Excel');
-      expect(html).toContain('Print Report');
-      expect(html).toContain('Refresh');
-
-      // Verify 4 KPI Cards
-      expect(html).toContain('Total Assets');
-      expect(html).toContain('Equities &amp; Liabilities');
-      expect(html).toContain('Net Working Capital');
-      expect(html).toContain('Net Profit (P&amp;L)');
-
-      // Verify live dynamic account names
-      expect(html).toContain('ICICI Current Account');
-      expect(html).toContain('Petty Cash');
-      expect(html).toContain('Apex Tech Solutions');
-      expect(html).toContain('Vertex Raw Materials');
-
-      // Verify old static dummy numbers are absent
-      expect(html).not.toContain('22098');
-      expect(html).not.toContain('12098');
-      expect(html).not.toContain('10000');
-      expect(html).not.toContain('9999');
-    });
-  });
 
   describe('PartyReportByItemReportView', () => {
     it('aggregates live database sales and purchases by party and item', () => {

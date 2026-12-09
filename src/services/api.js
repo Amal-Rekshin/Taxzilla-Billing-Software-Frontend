@@ -2478,6 +2478,20 @@ export const api = {
       const qs = params.toString() ? `?${params.toString()}` : '';
       return apiRequest(`/reports/profit-and-loss${qs}`);
     },
+    // Item 10: accounting reports are computed by the server (ledger for verified firms; `basis` says what is covered).
+    async getTrialBalance({ asOf } = {}) {
+      return apiRequest(`/reports/trial-balance${asOf ? `?asOf=${encodeURIComponent(asOf)}` : ''}`);
+    },
+    async getBalanceSheet({ asOf } = {}) {
+      return apiRequest(`/reports/balance-sheet${asOf ? `?asOf=${encodeURIComponent(asOf)}` : ''}`);
+    },
+    async getGstr1({ fromDate, toDate } = {}) {
+      const params = new URLSearchParams();
+      if (fromDate) params.set('fromDate', fromDate);
+      if (toDate) params.set('toDate', toDate);
+      const qs = params.toString() ? `?${params.toString()}` : '';
+      return apiRequest(`/reports/gstr-1${qs}`);
+    },
   },
 
   // Immutable Audit Trail API (/api/audit)
