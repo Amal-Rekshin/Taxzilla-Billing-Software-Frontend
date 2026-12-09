@@ -17,7 +17,7 @@ import { env, resolveFrontendLink } from '../../config/env';
 // WebP re-encode of login_hero_banner.png (same 538x682 artwork with transparency): 48 KB instead of 563 KB.
 import heroBanner from '../../assets/login_hero_banner.webp';
 import api, { authStore } from '../../services/api';
-import { analyzeAndSyncAllPlacesFromSessionStorage } from '../../services/sessionOrchestrator';
+import { syncSessionInBackground } from '../../services/sessionSync';
 import { businessProfileService } from '../../utils/businessProfile';
 import { getBackendEnvUsersList } from '../../utils/envUsers';
 import TaxzillaLoader from '../loading/TaxzillaLoader';
@@ -184,7 +184,7 @@ export default function LoginPage({ onLoginSuccess }) {
     };
 
     authStore.setUser(userData);
-    analyzeAndSyncAllPlacesFromSessionStorage().catch(() => {});
+    syncSessionInBackground().catch(() => {});
     window.dispatchEvent(new CustomEvent('taxzilla_auth_changed', { detail: userData }));
 
     setSuccessToast('Signed in successfully!');

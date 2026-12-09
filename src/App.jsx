@@ -30,8 +30,9 @@ import {
   formatIdleExpirationMessage,
   getConfiguredTimeoutMinutes,
   isIdleExpiredNow,
-  markUserActivity,
 } from './utils/idleSession';
+import { recordLoginAndResolveHome } from './utils/postLogin';
+import { registerRoutePrefetch } from './utils/routePrefetch';
 
 const lazyWithRetry = (factory) =>
   lazy(async () => {
@@ -80,6 +81,16 @@ const AccountingSubView = lazyWithRetry(() => import('./components/views/Account
 const ReportsView = lazyWithRetry(() => import('./components/views/ReportsView'));
 const SyncSubView = lazyWithRetry(() => import('./components/views/SyncSubView'));
 const UtilitiesSubView = lazyWithRetry(() => import('./components/views/UtilitiesSubView'));
+
+// Item 12: hovering a menu entry starts loading that section (same modules as the lazy views above, so same chunks).
+registerRoutePrefetch(['home'], () => import('./features/dashboard/components/DashboardPage'));
+registerRoutePrefetch(['parties', 'party-details', 'loyalty-points', 'taxzilla-network', 'whatsapp-connect'], () => import('./components/views/PartiesSubView'));
+registerRoutePrefetch(['items', 'item-categories', 'item-units', 'godown-management'], () => import('./components/views/ItemsView'));
+registerRoutePrefetch(['sale', 'sale-invoices', 'estimate-quotation', 'proforma-invoice', 'payment-in', 'sale-order', 'delivery-challan', 'sale-return', 'job-work-out', 'taxzilla-pos'], () => import('./components/views/SaleSubView'));
+registerRoutePrefetch(['purchase', 'payment-out', 'expenses', 'purchase-order', 'purchase-return'], () => import('./components/views/PurchaseSubView'));
+registerRoutePrefetch(['cashBank', 'cash-in-hand', 'cheques', 'loan-accounts'], () => import('./components/views/CashBankSubView'));
+registerRoutePrefetch(['accounting', 'chart-of-accounts'], () => import('./components/views/AccountingSubView'));
+registerRoutePrefetch(['reports'], () => import('./components/views/ReportsView'));
 const ImportItemsView = lazyWithRetry(() => import('./components/views/utilities/ImportItemsView'));
 const ImportPartiesView = lazyWithRetry(() => import('./components/views/utilities/ImportPartiesView'));
 const SettingsView = lazyWithRetry(() => import('./components/views/SettingsView'));
@@ -1332,38 +1343,10 @@ export default function App() {
             element={
               <LoginPage
                 onLoginSuccess={(loggedInUser) => {
-                  const isDeveloper = loggedInUser?.accountType === 'DEVELOPER' || loggedInUser?.role === 'ROLE_DEVELOPER';
-                  const isOwner = loggedInUser?.accountType === 'OWNER' || loggedInUser?.role === 'ROLE_OWNER';
-                  const isSuperAdmin = !isDeveloper && !isOwner && (loggedInUser?.accountType === 'SUPER_ADMIN' || loggedInUser?.role === 'ROLE_SUPER_ADMIN' || loggedInUser?.roleName === 'SUPER_ADMIN');
-                  const isAdmin = !isDeveloper && !isOwner && !isSuperAdmin && (loggedInUser?.roleId === 'ROLE_ADMIN' || loggedInUser?.role === 'Admin' || loggedInUser?.accountType === 'ADMIN' || isAdminEmail(loggedInUser?.email));
-
-                  if (isDeveloper) {
-                    sessionStorage.setItem('taxzilla_just_logged_in_developer', 'true');
-                  } else if (isOwner) {
-                    sessionStorage.setItem('taxzilla_just_logged_in_owner', 'true');
-                  } else if (isSuperAdmin) {
-                    sessionStorage.setItem('taxzilla_just_logged_in_superadmin', 'true');
-                  } else if (isAdmin) {
-                    sessionStorage.setItem('taxzilla_just_logged_in_admin', 'true');
-                  } else {
-                    sessionStorage.setItem('taxzilla_just_logged_in', 'true');
-                  }
-
-                  markUserActivity();
+                  const home = recordLoginAndResolveHome(loggedInUser);
                   setIsAuthenticated(true);
                   analyzeAndSyncAllPlacesFromSessionStorage().catch(() => { });
-
-                  if (isDeveloper) {
-                    navigate('/developer/dashboard', { replace: true });
-                  } else if (isOwner) {
-                    navigate('/owner/dashboard', { replace: true });
-                  } else if (isSuperAdmin) {
-                    navigate('/super-admin/dashboard', { replace: true });
-                  } else if (isAdmin) {
-                    navigate('/admin-console', { replace: true });
-                  } else {
-                    navigate('/home', { replace: true });
-                  }
+                  navigate(home, { replace: true });
                 }}
               />
             }

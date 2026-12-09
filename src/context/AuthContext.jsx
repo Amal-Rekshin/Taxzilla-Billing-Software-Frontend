@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { MENU_KEY_MAP } from '../config/menuCatalog';
 import api, { authStore } from '../services/api';
-import { analyzeAndSyncAllPlacesFromSessionStorage } from '../services/sessionOrchestrator';
+import { syncSessionInBackground } from '../services/sessionSync';
 import { permissionForMenuKey } from '../utils/firmPermissions';
 import { isAdminEmail, isSuperAdminEmail } from '../utils/envUsers';
 import { clearLastActivity, useIdleTimeout } from '../hooks/useIdleTimeout';
@@ -107,7 +107,7 @@ export function AuthProvider({ children }) {
         }
 
         // 3. Automatically analyze all places using sessionStorage data
-        analyzeAndSyncAllPlacesFromSessionStorage().catch(() => {});
+        syncSessionInBackground().catch(() => {});
 
         return true;
       }
@@ -370,7 +370,7 @@ export function AuthProvider({ children }) {
         api.setActiveFirmId(null);
       }
     }
-    analyzeAndSyncAllPlacesFromSessionStorage().catch(() => {});
+    syncSessionInBackground().catch(() => {});
   }, []);
 
   /**

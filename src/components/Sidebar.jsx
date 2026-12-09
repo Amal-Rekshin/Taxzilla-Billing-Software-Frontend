@@ -36,6 +36,7 @@ import { authStore } from '../services/api';
 import businessProfileService from '../utils/businessProfile';
 import { isAdminEmail } from '../utils/envUsers';
 import settingsStorage from '../utils/settingsStorage';
+import { prefetchRoute } from '../utils/routePrefetch';
 
 export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: propSetActiveRoute, appSettings: propAppSettings }) {
   const navigate = useNavigate();
@@ -768,6 +769,8 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
               {/* Category / Main Item Row */}
               <button
                 type="button"
+                onPointerEnter={() => prefetchRoute(item.targetRoute || item.id)}
+                onFocus={() => prefetchRoute(item.targetRoute || item.id)}
                 onClick={() => handleCategoryClick(item)}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition-all duration-150 cursor-pointer ${isEffectiveCollapsed ? 'justify-center px-2' : ''
                   } ${isItemActive && !item.hasSub
@@ -897,6 +900,8 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
                         {/* Subitem Button */}
                         <button
                           type="button"
+                          onPointerEnter={() => prefetchRoute(sub.targetRoute || sub.id)}
+                          onFocus={() => prefetchRoute(sub.targetRoute || sub.id)}
                           onClick={() => setActiveRoute(sub.targetRoute || sub.id)}
                           className={`w-full flex items-center justify-between pl-3 pr-3 py-2 rounded-xl transition-all duration-150 cursor-pointer ml-1 ${isSubActive
                             ? 'bg-white text-slate-900 font-extrabold shadow-sm'

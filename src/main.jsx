@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
-import App from './App.jsx'
+import AppEntry from './AppEntry.jsx'
 import ErrorBoundary from './components/common/ErrorBoundary'
 import { AuthProvider } from './context/AuthContext'
 import { BackendConnectivityProvider } from './context/BackendConnectivityContext'
@@ -62,7 +62,7 @@ createRoot(document.getElementById('root')).render(isSharedReportsPortal ? (
               {/* Portal logo of the signed-in account's Super Admin hierarchy (login page stays on the default logo). */}
               <PortalBrandingProvider>
                 <NotificationProvider>
-                  <App />
+                  <AppEntry />
                 </NotificationProvider>
               </PortalBrandingProvider>
             </AuthProvider>

@@ -112,8 +112,8 @@ export default defineConfig(({ mode }) => {
           // Router
           if (id.includes('node_modules/react-router')) return 'router';
 
-          // TanStack (Query + Virtual)
-          if (id.includes('node_modules/@tanstack')) return 'tanstack';
+          // TanStack Query (first load). Virtual is left ungrouped: only lazy list/report views use it (item 12).
+          if (id.includes('node_modules/@tanstack/react-query') || id.includes('node_modules/@tanstack/query-core')) return 'tanstack';
 
           // Forms & Validation
           if (id.includes('node_modules/react-hook-form') || id.includes('node_modules/zod') || id.includes('node_modules/@hookform')) return 'forms';
