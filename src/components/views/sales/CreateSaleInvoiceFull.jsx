@@ -32,6 +32,7 @@ import salesStorage, { cleanNumber, cleanNumberStr, isMockDraftRow, sanitizeDraf
 import settingsStorage from '../../../utils/settingsStorage';
 import { computeDueDate } from '../../../utils/dueDate';
 import { defaultStateForParty, evaluateSupply } from '../../../utils/supplyCheck';
+import { splitLineGst } from '../../../utils/taxCalculationService';
 import { ensureUniqueTabNumbers, getNextUniqueTabNumber } from '../../../utils/tabUtils';
 import QuickCalculatorModal from '../../common/QuickCalculatorModal';
 import AddItemModalDialog from '../items/AddItemModalDialog';
@@ -1137,14 +1138,17 @@ function CreateSaleInvoiceFull({ onClose, onSave, editInvoiceData = null }) {
 
     let taxable, taxAmt, totalAmt;
 
+    // Same rule as the server (GstCalculator): equal CGST/SGST halves per line for an intra-state supply.
+    const isInterState = supply?.type === 'INTER';
     if (taxMode === 'With Tax') {
       const discountedGross = Math.max(0, gross - discAmt);
-      taxable = taxRate > 0 ? (discountedGross * 100) / (100 + taxRate) : discountedGross;
-      taxAmt = discountedGross - taxable;
+      const g = splitLineGst({ rate: taxRate, isInterState, inclusiveNet: discountedGross });
+      taxable = g.taxable;
+      taxAmt = g.tax;
       totalAmt = discountedGross.toFixed(2);
     } else {
       taxable = Math.max(0, gross - discAmt);
-      taxAmt = taxRate > 0 ? (taxable * taxRate) / 100 : 0;
+      taxAmt = taxRate > 0 ? splitLineGst({ taxable, rate: taxRate, isInterState }).tax : 0;
       totalAmt = (taxable + taxAmt).toFixed(2);
     }
 
@@ -1163,6 +1167,15 @@ function CreateSaleInvoiceFull({ onClose, onSave, editInvoiceData = null }) {
 
     return res;
   };
+
+  // Intra <-> inter-state changes how a line's GST is rounded (equal halves vs IGST): refresh row tax once.
+  const supplyTypeRef = useRef(supply.type);
+  useEffect(() => {
+    if (supplyTypeRef.current === supply.type) return;
+    supplyTypeRef.current = supply.type;
+    setRows((prev) => prev.map((row) => (row.qty || row.pricePerUnit ? { ...row, ...calculateRowValues(row, priceTaxType) } : row)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supply.type]);
 
   // Handle Price Tax Type Switch ('Without Tax' | 'With Tax')
   const handlePriceTaxTypeChange = (newType) => {
