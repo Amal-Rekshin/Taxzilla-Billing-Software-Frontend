@@ -849,13 +849,16 @@ export const accountsStorage = {
    * Records a repayment paid from a cash / bank account (required): the server posts Dr Loan / Cr that account and
    * lowers both balances in one transaction.
    */
-  async recordLoanRepayment(loanId, { amount, date = '', refNo = '', notes = '', paidFromAccountId = null }) {
+  async recordLoanRepayment(loanId, { amount, interestAmount = 0, date = '', refNo = '', notes = '', paidFromAccountId = null }) {
     const parsedAmount = Math.abs(parseFloat(amount) || 0);
     if (parsedAmount <= 0) throw new Error('Repayment amount must be greater than zero.');
     if (!paidFromAccountId) throw new Error('Choose the cash or bank account the repayment is paid from.');
+    const parsedInterest = Math.abs(parseFloat(interestAmount) || 0);
+    if (parsedInterest > parsedAmount) throw new Error('Interest cannot be more than the repayment amount.');
     const saved = mapBackendLoan(await api.loans.addRepayment(loanId, {
       paidFromAccountId,
       amount: parsedAmount,
+      ...(parsedInterest > 0 ? { interestAmount: parsedInterest } : {}),
       repaymentDate: formatDateInput(date || new Date()) || undefined,
       referenceNo: refNo && refNo !== '—' ? refNo : undefined,
       notes: notes || 'Loan Repayment',

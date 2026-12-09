@@ -264,6 +264,7 @@ export default function LoanAccountsView() {
     setSelectedRepaymentLoan(loan);
     setRepaymentForm({
       amount: String(loan.emiAmount || ''),
+      interestAmount: '',
       date: formatDateDisplay(new Date()),
       refNo: `EMI-${Date.now().toString().slice(-4)}`,
       notes: `Installment for ${loan.name}`,
@@ -279,6 +280,7 @@ export default function LoanAccountsView() {
     try {
       await accountsStorage.recordLoanRepayment(selectedRepaymentLoan.id, {
         amount: repaymentForm.amount,
+        interestAmount: repaymentForm.interestAmount,
         date: repaymentForm.date,
         refNo: repaymentForm.refNo,
         notes: repaymentForm.notes,
@@ -801,6 +803,23 @@ export default function LoanAccountsView() {
                   onChange={(e) => setRepaymentForm({ ...repaymentForm, amount: e.target.value })}
                   className="w-full text-base font-bold border border-slate-300 rounded-lg px-3 py-2 outline-none focus:border-emerald-600"
                 />
+              </div>
+
+              <div>
+                <label htmlFor="loan-repayment-interest" className="block text-xs font-bold text-slate-700 mb-1">
+                  Of which Interest ({currencySymbol})
+                </label>
+                <input
+                  id="loan-repayment-interest"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={repaymentForm.interestAmount ?? ''}
+                  onChange={(e) => setRepaymentForm({ ...repaymentForm, interestAmount: e.target.value })}
+                  className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 outline-none focus:border-emerald-600"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">Interest is booked as an expense; only the rest reduces the loan.</p>
               </div>
 
               <div>

@@ -66,7 +66,12 @@ describe('Loan accounts are stored on the server', () => {
     expect(syncAccounts).toHaveBeenCalled(); // the bank balance changed on the server
     await expect(accountsStorage.recordLoanRepayment(LOAN_ID, { amount: 0, paidFromAccountId: BANK })).rejects.toThrow(/greater than zero/);
     await expect(accountsStorage.recordLoanRepayment(LOAN_ID, { amount: 100 })).rejects.toThrow(/cash or bank/);
+    // Item 5: the interest part of an EMI is sent separately (an expense; only the rest reduces the loan)
+    await expect(accountsStorage.recordLoanRepayment(LOAN_ID, { amount: 100, interestAmount: 150, paidFromAccountId: BANK })).rejects.toThrow(/Interest cannot be more/);
+    expect(repay.mock.calls[0][1]).not.toHaveProperty('interestAmount');
     expect(repay).toHaveBeenCalledTimes(1);
+    await accountsStorage.recordLoanRepayment(LOAN_ID, { amount: '16000', interestAmount: '3400', paidFromAccountId: BANK });
+    expect(repay.mock.calls[1][1]).toMatchObject({ amount: 16000, interestAmount: 3400 });
 
     const reverse = vi.spyOn(api.loans, 'reverseRepayment').mockResolvedValue(backendLoan({ outstandingBalance: 434000,
       repayments: [{ id: 'r2', amount: 16000, repaymentDate: '2026-06-05', reversedAt: '2026-06-06T10:00:00Z', reversalReason: 'Bounced' }] }));
