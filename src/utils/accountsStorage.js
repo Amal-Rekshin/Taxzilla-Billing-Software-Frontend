@@ -4,6 +4,7 @@
  * and Spring Boot backend synchronization.
  */
 import { api, authStore } from '../services/api';
+import { getBootstrapSyncPromise, waitForBootstrapSync } from '../services/bootstrapSyncCoordinator';
 import { formatDateDisplay, formatDateInput } from './dateUtils';
 import { normalizeUpiId } from './upiQr';
 
@@ -155,9 +156,11 @@ let accountsCache = [];
 let transactionsCache = [];
 let loanAccountsCache = [];
 let lastAccountsSyncTime = 0;
+let hasBootstrappedAccounts = false;
 
 export function invalidateAccountsCache() {
   lastAccountsSyncTime = 0;
+  hasBootstrappedAccounts = false;
 }
 
 function initAccountsCache() {
@@ -244,16 +247,20 @@ export const accountsStorage = {
    * Fast hydration from single-request /api/bootstrap payload.
    */
   hydrateFromBootstrap(backendAccounts = []) {
-    if (!Array.isArray(backendAccounts) || backendAccounts.length === 0) return;
+    if (!Array.isArray(backendAccounts)) return;
     initAccountsCache();
     accountsCache = backendAccounts.map(mapBackendAccount);
     lastAccountsSyncTime = Date.now();
+    hasBootstrappedAccounts = true;
     broadcastUpdate();
   },
 
   async syncFromBackend() {
     initAccountsCache();
-    if (Date.now() - lastAccountsSyncTime < 10000 && accountsCache.length > 0) {
+    if (getBootstrapSyncPromise()) {
+      await waitForBootstrapSync();
+    }
+    if (Date.now() - lastAccountsSyncTime < 10000 && (hasBootstrappedAccounts || accountsCache.length > 0)) {
       return [...accountsCache];
     }
     if (!authStore.isAuthenticated?.() || !authStore.hasBusiness()) return [...accountsCache];
@@ -879,6 +886,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('taxzilla_active_firm_changed', () => {
     accountsSyncInFlight = null;
     lastAccountsSyncTime = 0;
+    hasBootstrappedAccounts = false;
     accountsCache = null;
     transactionsCache = null;
     loanAccountsCache = null;

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { resolveFrontendLink } from '../../../config/env';
 import api from '../../../services/api';
 import PageSectionHeader from '../../common/PageSectionHeader';
 
@@ -202,7 +203,7 @@ export default function DeveloperTenantsView() {
       } else if (type === 'resetPassword') {
         const res = await api.dev.tenants.resetPassword(orgId, actionReason.trim());
         if (res?.setupLink) {
-          setResetModalResult(res.setupLink);
+          setResetModalResult(resolveFrontendLink(res.setupLink));
           setFeedback(`Password reset initiated for ${actionModal.orgName}.`);
         }
       } else if (type === 'lock') {

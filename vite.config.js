@@ -47,9 +47,12 @@ export default defineConfig(({ mode }) => {
     (env.VITE_BACKEND_PORT ? `http://127.0.0.1:${env.VITE_BACKEND_PORT}` : 'http://127.0.0.1:8080');
   const spaProxy = createSpaProxy(devBackendTarget);
 
+  const isProfilerBuild = env.VITE_REACT_PROFILER === 'true';
+
   return {
   resolve: {
     dedupe: ['react', 'react-dom'],
+    ...(isProfilerBuild ? { alias: { 'react-dom/client': 'react-dom/profiling' } } : {}),
   },
   optimizeDeps: {
     // Pre-bundle core and lazily imported runtime libraries upfront so dev navigation never triggers mid-session 504 Outdated Optimize Dep reloads.

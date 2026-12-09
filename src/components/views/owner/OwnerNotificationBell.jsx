@@ -79,7 +79,7 @@ export default function OwnerNotificationBell() {
   useEffect(() => {
     fetchAll(true);
   }, [fetchAll]);
-  useVisibleInterval(() => fetchAll(false), 30_000);
+  useVisibleInterval(() => fetchAll(false), 60_000);
 
   // Close dropdown on outside click
   useEffect(() => {

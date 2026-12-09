@@ -18,6 +18,7 @@ import {
 import { useState } from 'react';
 import api from '../../../services/api';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import OwnerAdminDetailDrawer from './OwnerAdminDetailDrawer';
 
 export default function OwnerAdminOwnershipView() {
   const queryClient = useQueryClient();
@@ -34,6 +35,7 @@ export default function OwnerAdminOwnershipView() {
 
   // Selection state
   const [selectedAdminIds, setSelectedAdminIds] = useState([]);
+  const [detailAdminRow, setDetailAdminRow] = useState(null);
 
   // Modal & Step-up state
   const [reassignModalOpen, setReassignModalOpen] = useState(false);
@@ -352,18 +354,19 @@ export default function OwnerAdminOwnershipView() {
               <th className="px-4 py-3">Plan</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3">Ownership Flags</th>
+              <th className="px-4 py-3 text-right">Details</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {isLoading ? (
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
+                <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
                   Loading customer accounts...
                 </td>
               </tr>
             ) : admins.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
+                <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
                   No Admin accounts matched your filters.
                 </td>
               </tr>
@@ -374,14 +377,21 @@ export default function OwnerAdminOwnershipView() {
                 return (
                   <tr
                     key={adminId}
-                    className={`transition-colors ${
-                      isSelected ? 'bg-purple-50/60' : 'hover:bg-slate-50/70'
+                    onClick={() => setDetailAdminRow(r)}
+                    className={`cursor-pointer transition-colors ${
+                      isSelected ? 'bg-purple-50/60 hover:bg-purple-50/90' : 'hover:bg-slate-50/90'
                     }`}
                   >
-                    <td className="px-4 py-3 text-center">
+                    <td
+                      className="px-4 py-3 text-center"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         type="button"
-                        onClick={() => toggleSelectAdmin(adminId)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleSelectAdmin(adminId);
+                        }}
                         className="text-slate-400 hover:text-[#753C8D] cursor-pointer"
                       >
                         {isSelected ? (
@@ -460,6 +470,19 @@ export default function OwnerAdminOwnershipView() {
                         )}
                       </div>
                     </td>
+
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDetailAdminRow(r);
+                        }}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-[#753C8D]/40 hover:bg-purple-50/40 text-[#753C8D] text-[11px] font-bold cursor-pointer transition-colors"
+                      >
+                        View / Edit
+                      </button>
+                    </td>
                   </tr>
                 );
               })
@@ -497,6 +520,19 @@ export default function OwnerAdminOwnershipView() {
           </div>
         </div>
       </div>
+
+      {/* Detail & Edit Drawer */}
+      <OwnerAdminDetailDrawer
+        adminId={detailAdminRow?.id || detailAdminRow?.adminId || null}
+        rowSummary={detailAdminRow}
+        onClose={() => setDetailAdminRow(null)}
+        onOpenReassign={(id) => {
+          setSelectedAdminIds([id]);
+          setDetailAdminRow(null);
+          handleOpenReassignModal();
+        }}
+        onUpdated={(msg) => setFeedback(msg)}
+      />
 
       {/* Reassign Modal */}
       {reassignModalOpen && (

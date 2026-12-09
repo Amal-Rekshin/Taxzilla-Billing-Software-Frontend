@@ -20,7 +20,7 @@ export const CONNECTIVITY_STATUS = Object.freeze({
 const BACKOFF_SCHEDULE_MS = [1000, 2000, 4000, 8000, 15000];
 const MAX_BACKOFF_MS = 15000;
 const HEALTH_TIMEOUT_MS = 3500;
-const HEARTBEAT_INTERVAL_MS = 30000; // 30s background heartbeat when connected
+const HEARTBEAT_INTERVAL_MS = 60000; // 60s background heartbeat when connected
 
 class BackendConnectivityManager {
   constructor() {

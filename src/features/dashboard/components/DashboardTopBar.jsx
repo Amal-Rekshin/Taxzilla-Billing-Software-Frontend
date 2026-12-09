@@ -22,6 +22,7 @@ export function DashboardTopBar({
   onNavigate,
   hiddenWidgets = [],
   onToggleWidget,
+  onResetWidgets,
   onCustomizeClose,
   className = '',
 }) {
@@ -193,6 +194,7 @@ export function DashboardTopBar({
         <CustomizeMenu
           hiddenWidgets={hiddenWidgets}
           onToggleWidget={onToggleWidget}
+          onReset={onResetWidgets}
           onClose={onCustomizeClose}
         />
 

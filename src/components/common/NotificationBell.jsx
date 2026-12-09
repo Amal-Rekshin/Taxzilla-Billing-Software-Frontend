@@ -24,7 +24,7 @@ export default function NotificationBell({ onNavigate }) {
   useEffect(() => {
     fetchNotifications();
   }, [fetchNotifications]);
-  useVisibleInterval(fetchNotifications, 30_000);
+  useVisibleInterval(fetchNotifications, 60_000);
 
   const handleMarkAllRead = async () => {
     try {

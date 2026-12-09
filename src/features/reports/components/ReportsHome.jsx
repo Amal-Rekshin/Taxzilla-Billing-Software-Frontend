@@ -12,6 +12,7 @@ import ReportSearchInput from './ReportSearchInput';
  * Reports home. Wide containers show every category as a card with its reports listed; narrow containers show the
  * same categories as accordions. Each report opens its own page.
  */
+
 export default function ReportsHome({ categories, search, onSearchChange }) {
   const [openKeys, setOpenKeys] = useState(() => new Set());
   const filtered = filterCatalog(categories, search);

@@ -469,8 +469,8 @@ export default function DeveloperEmailManagementView() {
       {activeTab === 'monitoring' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 p-3.5 rounded-2xl border border-slate-800">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-slate-300">Filter Status:</span>
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span className="text-xs font-bold text-slate-300 mr-1 whitespace-nowrap">Filter Status:</span>
               {EMAIL_LOG_FILTERS.map((st) => (
                 <button
                   key={st}
@@ -479,7 +479,7 @@ export default function DeveloperEmailManagementView() {
                     setLogStatusFilter(st);
                     setLogPage(0);
                   }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
                     logStatusFilter === st
                       ? 'bg-[#753C8D] text-white shadow-xs'
                       : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
@@ -490,7 +490,7 @@ export default function DeveloperEmailManagementView() {
               ))}
             </div>
 
-            <div className="text-xs text-slate-400">
+            <div className="text-xs text-slate-400 whitespace-nowrap">
               Showing page {logPage + 1} ({logsTotal} total events)
             </div>
           </div>
@@ -500,13 +500,13 @@ export default function DeveloperEmailManagementView() {
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-950/70 border-b border-slate-800 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                   <tr>
-                    <th className="px-4 py-3">Timestamp</th>
-                    <th className="px-4 py-3">Feature</th>
-                    <th className="px-4 py-3">Recipient</th>
-                    <th className="px-4 py-3">Provider</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Latency / Error</th>
-                    <th className="px-4 py-3 text-right">Action</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Timestamp</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Feature</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Recipient</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Provider</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Status</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Latency / Error</th>
+                    <th className="px-4 py-3 text-right whitespace-nowrap">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80">
@@ -520,21 +520,21 @@ export default function DeveloperEmailManagementView() {
                     logs.map((lg) => {
                       return (
                         <tr key={lg.id} className="hover:bg-slate-800/40 transition">
-                          <td className="px-4 py-3 text-slate-400 font-mono text-[11px]">
+                          <td className="px-4 py-3 text-slate-400 font-mono text-[11px] whitespace-nowrap">
                             {lg.createdAt ? new Date(lg.createdAt).toLocaleString() : '-'}
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3 whitespace-nowrap">
                             <span className="font-mono text-purple-300 font-bold">{lg.featureKey}</span>
                           </td>
                           <td className="px-4 py-3 font-semibold text-white">{lg.recipient}</td>
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3 whitespace-nowrap">
                             <span className="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700/80 text-slate-300 font-mono text-[10px]">
                               {lg.provider || 'SMTP'}
                             </span>
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3 whitespace-nowrap">
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
                                 isEmailAccepted(lg.status)
                                   ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
                                   : lg.status === 'FAILED'

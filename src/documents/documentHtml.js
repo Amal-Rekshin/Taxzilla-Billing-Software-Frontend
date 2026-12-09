@@ -323,7 +323,7 @@ function bankBlock(model, config) {
 
 function signatureBlock(model, config) {
   const parts = [];
-  if (config.showReceiverSignature || model.receiver) {
+  if (config.showReceiverSignature === true || (config.showReceiverSignature !== false && model.receiver)) {
     parts.push(`<div><div class="sp"></div><p class="ln">${esc(config.receiverSignatureLabel || 'Receiver Signature')}</p></div>`);
   }
   if (config.showAuthorizedSignature !== false) {

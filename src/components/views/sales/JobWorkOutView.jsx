@@ -32,6 +32,7 @@ import DataPagination from '../../common/DataPagination';
 import { printDocument } from '../../../documents/documentService';
 import TopNavbar from '../../common/TopNavbar';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import TableSkeletonRows from '../../common/TableSkeletonRows';
 
 // Dynamic parties from centralized storage
 
@@ -49,25 +50,34 @@ export default function JobWorkOutView({ onNavigateToCreateSale, onNavigateToCre
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedChallanDetails, setSelectedChallanDetails] = useState(null);
   const [editingChallan, setEditingChallan] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
-
   // Stored Job Challans State (persisted in database, synced in salesStorage)
   const [jobChallans, setJobChallans] = useState(() => (salesStorage.getJobWorkOuts ? salesStorage.getJobWorkOuts() : []));
+  const [isLoading, setIsLoading] = useState(() => {
+    const initial = salesStorage.getJobWorkOuts ? salesStorage.getJobWorkOuts() : [];
+    return initial.length === 0;
+  });
 
   // Firm filter: the active firm (default) keeps the rows above; All Firms / another firm loads that scope from the
   // server. Rows of another firm open only after switching the active firm to it.
   const firmFilter = useFirmFilter('sales');
   const scopedChallans = useFirmScopedRecords(firmFilter.scope, [salesStorage.KEYS.JOB_WORK_OUT]);
   const visibleChallans = firmFilter.scope ? scopedChallans.records : jobChallans;
+  const isLoadingRecords = firmFilter.scope ? scopedChallans.loading : isLoading;
+  const showSkeleton = isLoadingRecords && visibleChallans.length === 0;
   const { guard: guardFirm, dialog: firmSwitchDialog } = useOtherFirmGuard();
 
   const loadJobChallans = async () => {
     try {
       setIsLoading(true);
-      const rows = await fetchAllPages((q) => api.jobWorkOut.list(q));
-      const mapped = rows.filter(Boolean).map((row) => mapBackendJobWorkToFrontend(row));
-      setJobChallans(mapped);
-      salesStorage.setJobWorkOuts(mapped);
+      if (typeof salesStorage.syncJobWorkOuts === 'function') {
+        const mapped = await salesStorage.syncJobWorkOuts();
+        setJobChallans(Array.isArray(mapped) ? mapped : []);
+      } else {
+        const rows = await fetchAllPages((q) => api.jobWorkOut.list(q));
+        const mapped = rows.filter(Boolean).map((row) => mapBackendJobWorkToFrontend(row));
+        setJobChallans(mapped);
+        salesStorage.setJobWorkOuts(mapped);
+      }
     } catch (err) {
       console.warn('[JobWorkOutView] Failed to load from database:', err);
     } finally {
@@ -485,9 +495,16 @@ export default function JobWorkOutView({ onNavigateToCreateSale, onNavigateToCre
           icon={Factory}
           title="Job Work Out (Challan)"
           badge={<>
-            <span className="bg-purple-100 text-[#753c8d] text-[10px] font-extrabold px-2 py-0.5 rounded-full">
-              {visibleChallans.length} Total
-            </span>
+            {showSkeleton ? (
+              <span
+                aria-label="Loading job work out count"
+                className="inline-block h-4 w-14 rounded-full bg-purple-100/80 animate-pulse"
+              />
+            ) : (
+              <span className="bg-purple-100 text-[#753c8d] text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                {visibleChallans.length} Total
+              </span>
+            )}
           </>}
           description="Send material out for job work and track the returning goods."
           actions={<>
@@ -506,7 +523,7 @@ export default function JobWorkOutView({ onNavigateToCreateSale, onNavigateToCre
         {/* Dedicated Responsive Search Input */}
         <div className="flex flex-wrap items-center gap-3">
           {firmSwitchDialog}
-          <FirmFilterStatus loading={firmFilter.scope ? scopedChallans.loading : false} error={firmFilter.scope ? scopedChallans.error : null} />
+          <FirmFilterStatus loading={firmFilter.scope ? scopedChallans.loading && !showSkeleton : false} error={firmFilter.scope ? scopedChallans.error : null} />
           <div className="relative flex-1 min-w-[220px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -525,7 +542,7 @@ export default function JobWorkOutView({ onNavigateToCreateSale, onNavigateToCre
 
       {/* 3. Main Content Display Area */}
       <div className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6 max-w-[1920px] w-full mx-auto">
-        {visibleChallans.length === 0 ? (
+        {!showSkeleton && visibleChallans.length === 0 ? (
           /* EMPTY STATE */
           <div className="h-full min-h-[70vh] flex flex-col items-center justify-center text-center my-auto">
             <div className="space-y-4 max-w-md flex flex-col items-center">
@@ -561,16 +578,20 @@ export default function JobWorkOutView({ onNavigateToCreateSale, onNavigateToCre
           /* SAVED JOB WORK OUT CHALLANS LIST TABLE */
           <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
             <div className="p-4 border-b border-slate-200 font-bold text-xs text-slate-800 bg-slate-50 flex items-center justify-between">
-              <span>
-                Total Job Work Out Challans: {filteredJobChallans.length} of {visibleChallans.length}
-              </span>
-              {searchTerm && (
+              {showSkeleton ? (
+                <span className="h-3.5 w-48 bg-slate-200/80 rounded animate-pulse inline-block" />
+              ) : (
+                <span>
+                  Total Job Work Out Challans: {filteredJobChallans.length} of {visibleChallans.length}
+                </span>
+              )}
+              {searchTerm && !showSkeleton && (
                 <span className="text-[11px] font-normal text-slate-500">
                   Filtering by: "{searchTerm}"
                 </span>
               )}
             </div>
-            {filteredJobChallans.length === 0 ? (
+            {!showSkeleton && filteredJobChallans.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500">
                 No job work out challans match "{searchTerm}"
               </div>
@@ -591,7 +612,10 @@ export default function JobWorkOutView({ onNavigateToCreateSale, onNavigateToCre
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {paginatedJobChallans.map((c) => (
+                    {showSkeleton ? (
+                      <TableSkeletonRows columns={8} rows={6} label="Loading job work out challans" />
+                    ) : (
+                      paginatedJobChallans.map((c) => (
                       <tr
                         key={c.id}
                         onClick={() => setSelectedChallanDetails(c)}
@@ -650,7 +674,8 @@ export default function JobWorkOutView({ onNavigateToCreateSale, onNavigateToCre
                           />
                         </td>
                       </tr>
-                    ))}
+                    ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -661,6 +686,7 @@ export default function JobWorkOutView({ onNavigateToCreateSale, onNavigateToCre
                 totalPages={totalPages}
                 pageSize={pageSize}
                 totalItems={totalItemsCount}
+                isLoading={showSkeleton}
                 onPageChange={setCurrentPage}
                 onPageSizeChange={(sz) => {
                   setPageSize(sz);

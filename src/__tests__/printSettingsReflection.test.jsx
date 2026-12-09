@@ -59,13 +59,14 @@ describe('Every saved print setting reaches the document', () => {
   });
 
   it('6. terms, signatures and footer can be shown, named and hidden', async () => {
+    expect(html()).not.toContain('Receiver Signature');
     await save({ printTerms: true, termsText: 'Pay in 7 days', showReceiverSignature: true, receiverSignatureLabel: 'Received By', signatureLabel: 'Chief Executive Signatory', footerText: 'Thank you' });
     const full = html();
     ['Terms &amp; Conditions', 'Pay in 7 days', 'Received By', 'Chief Executive Signatory', 'Thank you', 'Page 1 of 1', 'Handle with care'].forEach((t) => expect(full).toContain(t));
     await save({ printTerms: false, showReceiverSignature: false, showAuthorizedSignature: false, printFooter: false, showPageNumber: false, showTotalPages: false });
-    settingsStorage.updateSettings({ printReceivedBy: false });
     const hidden = html('est');
     ['Terms &amp; Conditions', 'Pay in 7 days', 'Received By', 'Chief Executive Signatory', 'Thank you', 'Page 1'].forEach((t) => expect(hidden).not.toContain(t));
+    expect(html('dc')).not.toContain('Receiver Signature');
   });
 
   it('7. the transaction name of Settings → Transactions is the title; a title typed for the document wins', async () => {

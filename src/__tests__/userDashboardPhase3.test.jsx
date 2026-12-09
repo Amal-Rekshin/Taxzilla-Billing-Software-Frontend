@@ -366,6 +366,31 @@ describe('User Dashboard Phase 3 Suite', () => {
       expect(container.textContent).toContain('billing@taxzilla.in');
     });
 
+    it('displays live expiring countdown instead of expired when under 24h remain', async () => {
+      const futurePeriodEnd = new Date(Date.now() + (14 * 3600 + 34 * 60 + 36) * 1000).toISOString();
+      mockWidgetData['plan-status'] = {
+        data: {
+          planName: 'Enterprise Master',
+          planCode: 'ENTERPRISE',
+          status: 'ACTIVE',
+          currentPeriodEnd: futurePeriodEnd,
+          daysRemaining: 0,
+          isExpired: false,
+          urgency: 'CRITICAL',
+          supportEmail: 'billing@taxzilla.in',
+          supportPhone: '+91 80000 12345',
+        },
+      };
+
+      await renderComponent(<PlanBanner />);
+
+      expect(container.textContent).toContain('EXPIRING');
+      expect(container.textContent).toContain('Subscription Expiring Soon');
+      expect(container.textContent).toContain('14h 34m');
+      expect(container.textContent).not.toContain('EXPIRED');
+      expect(container.textContent).not.toContain('Subscription Expired');
+    });
+
     it('displays expired alert when plan status is expired', async () => {
       mockWidgetData['plan-status'] = {
         data: {

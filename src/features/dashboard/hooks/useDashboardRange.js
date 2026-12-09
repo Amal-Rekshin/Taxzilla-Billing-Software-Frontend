@@ -207,6 +207,28 @@ export function useDashboardRange() {
     hiddenWidgets,
     toggleWidget,
     flushHiddenWidgets,
+    resetWidgets: useCallback(() => {
+      pendingHiddenRef.current = [];
+      queryClient.setQueryData(['dashboard', 'preferences'], (old) => ({
+        ...(old || {}),
+        hiddenWidgets: [],
+      }));
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+        abortControllerRef.current = null;
+      }
+      dashboardApi
+        .updatePreferences({ hiddenWidgets: [] })
+        .then((res) => {
+          pendingHiddenRef.current = null;
+          queryClient.setQueryData(['dashboard', 'preferences'], res);
+        })
+        .catch((err) => console.warn('Failed to reset dashboard preferences:', err));
+    }, [queryClient]),
     preferences,
   };
 }

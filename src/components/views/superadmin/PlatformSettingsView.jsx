@@ -37,17 +37,18 @@ const DEFAULT_PLATFORM_SETTINGS = {
     supportPhone: 'xxxx',
   },
   email: {
-    provider: 'AUTO',
+    provider: '',
     gmailClientId: '',
     gmailClientSecret: '',
     gmailRefreshToken: '',
-    host: 'smtp.gmail.com',
-    port: 587,
+    host: '',
+    port: '',
     username: '',
     password: '',
-    fromName: 'Taxzilla Billing',
+    fromName: '',
     fromAddress: '',
-    useTls: true,
+    replyToEmail: '',
+    useTls: false,
     brevoApiKey: '',
   },
   security: {
@@ -743,15 +744,15 @@ export default function PlatformSettingsView() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* SMTP Host */}
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">SMTP Host (Fallback / SMTP Mode)</label>
+                <label className="text-xs font-bold text-slate-700">SMTP Host</label>
                 <input
                   type="text"
-                  value={formData.email?.host || 'smtp.gmail.com'}
+                  value={formData.email?.host || ''}
                   onChange={(e) => handleFieldChange('email', 'host', e.target.value)}
-                  placeholder="smtp.gmail.com"
+                  placeholder="e.g. smtp.your-provider.com"
                   className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs bg-white focus:ring-2 focus:ring-purple-500 outline-none"
                 />
-                <p className="text-[11px] text-slate-400">Gmail SMTP: <code className="text-purple-600">smtp.gmail.com</code> (or <code className="text-purple-600">smtp-relay.brevo.com</code>)</p>
+                <p className="text-[11px] text-slate-400">Hostname or IP of your SMTP relay server</p>
               </div>
 
               {/* SMTP Port */}
@@ -759,36 +760,38 @@ export default function PlatformSettingsView() {
                 <label className="text-xs font-bold text-slate-700">SMTP Port</label>
                 <input
                   type="number"
-                  value={formData.email?.port || 587}
-                  onChange={(e) => handleFieldChange('email', 'port', parseInt(e.target.value) || 587)}
-                  placeholder="587"
+                  min={1}
+                  max={65535}
+                  value={formData.email?.port ?? ''}
+                  onChange={(e) => handleFieldChange('email', 'port', e.target.value ? parseInt(e.target.value, 10) : '')}
+                  placeholder="Guidance: 587 (STARTTLS) or 465 (SSL/TLS)"
                   className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs bg-white focus:ring-2 focus:ring-purple-500 outline-none"
                 />
-                <p className="text-[11px] text-slate-400">Standard TLS port: 587 (or 465 for SSL)</p>
+                <p className="text-[11px] text-slate-400">Guidance: 587 for STARTTLS, 465 for Direct SSL/TLS</p>
               </div>
 
-              {/* Username / Gmail */}
+              {/* Username */}
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">Username / Gmail Account</label>
+                <label className="text-xs font-bold text-slate-700">SMTP Username</label>
                 <input
-                  type="email"
+                  type="text"
                   value={formData.email?.username || ''}
                   onChange={(e) => handleFieldChange('email', 'username', e.target.value)}
-                  placeholder="alice@example.com"
+                  placeholder="mailer@your-domain.com"
                   className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs bg-white focus:ring-2 focus:ring-purple-500 outline-none"
                 />
-                <p className="text-[11px] text-slate-400">Your Gmail or Brevo account email</p>
+                <p className="text-[11px] text-slate-400">Your SMTP authentication username</p>
               </div>
 
               {/* Password / App Password */}
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">Gmail App Password / SMTP Key</label>
+                <label className="text-xs font-bold text-slate-700">SMTP Password / App Key</label>
                 <div className="relative">
                   <input
                     type={showEmailPassword ? 'text' : 'password'}
                     value={getSecretInputVal(formData.email?.password)}
                     onChange={(e) => handleFieldChange('email', 'password', e.target.value)}
-                    placeholder={getSecretPlaceholder(formData.email?.password, '16-char Gmail App Password')}
+                    placeholder={getSecretPlaceholder(formData.email?.password, 'Enter SMTP password or App Password')}
                     className="w-full px-3.5 py-2.5 pr-10 border border-slate-300 rounded-xl text-xs bg-white focus:ring-2 focus:ring-purple-500 outline-none"
                   />
                   <button
@@ -799,17 +802,17 @@ export default function PlatformSettingsView() {
                     {showEmailPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-                <p className="text-[11px] text-slate-400">Gmail App Password or Brevo SMTP Master Key</p>
+                <p className="text-[11px] text-slate-400">Encrypted at rest before storage</p>
               </div>
 
               {/* Sender From Name */}
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">From Name</label>
+                <label className="text-xs font-bold text-slate-700">Sender Display Name</label>
                 <input
                   type="text"
-                  value={formData.email?.fromName || 'Taxzilla Billing'}
+                  value={formData.email?.fromName || ''}
                   onChange={(e) => handleFieldChange('email', 'fromName', e.target.value)}
-                  placeholder="Taxzilla Billing"
+                  placeholder="Enter sender display name"
                   className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs bg-white focus:ring-2 focus:ring-purple-500 outline-none"
                 />
                 <p className="text-[11px] text-slate-400">Displayed sender name in recipient's inbox</p>
@@ -817,15 +820,15 @@ export default function PlatformSettingsView() {
 
               {/* Sender From Address */}
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">From Address (Gmail)</label>
+                <label className="text-xs font-bold text-slate-700">Sender Email Address</label>
                 <input
                   type="email"
                   value={formData.email?.fromAddress || ''}
                   onChange={(e) => handleFieldChange('email', 'fromAddress', e.target.value)}
-                  placeholder="alice@example.com"
+                  placeholder="sender@your-domain.com"
                   className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs bg-white focus:ring-2 focus:ring-purple-500 outline-none"
                 />
-                <p className="text-[11px] text-slate-400">Authorized sender Gmail address</p>
+                <p className="text-[11px] text-slate-400">Authorized sender email address</p>
               </div>
 
               {/* Brevo REST API Key (Optional) */}

@@ -398,8 +398,8 @@ function ApiExplorerViewBody({ isDark: propIsDark, location }) {
               Backend-Mediated (SSRF-Protected)
             </span>
         </>}
-        description="Live Spring Boot endpoint registry with interactive request runner, isolated in-memory Demo mode, immutable telemetry, and verified production safety."
-        tone="dark"
+        description="Live endpoint registry with interactive request runner, immutable telemetry, and verified production safety."
+        tone={isDark ? 'dark' : 'light'}
         actions={<>
           <button
             type="button"

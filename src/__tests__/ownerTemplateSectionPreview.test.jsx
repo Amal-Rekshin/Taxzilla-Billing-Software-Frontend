@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import React from 'react';
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OwnerInvoiceTemplatesPreview from '../components/views/owner/OwnerInvoiceTemplatesPreview';
 import OwnerPermissionTemplatesView from '../components/views/owner/OwnerPermissionTemplatesView';
-import { PRESET_TEMPLATES } from '../templates/presets';
+import api, { authStore } from '../services/api';
+import { clearPrintBundleCache } from '../utils/printConfigurationResolver';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -14,7 +16,28 @@ const queryClient = new QueryClient({
   },
 });
 
-describe('Owner & Developer Panel - Template Section Preview', () => {
+describe('Owner & Developer Panel - Invoice Preview & Print Defaults', () => {
+  let container;
+  let root;
+
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    clearPrintBundleCache();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => {
+      if (root) root.unmount();
+    });
+    container?.remove();
+    vi.restoreAllMocks();
+    clearPrintBundleCache();
+  });
+
   it('renders Permission Templates directly without duplicating Invoice Templates Preview sub-tabs', () => {
     const ownerHtml = renderToString(
       <QueryClientProvider client={queryClient}>
@@ -25,7 +48,7 @@ describe('Owner & Developer Panel - Template Section Preview', () => {
     );
 
     expect(ownerHtml).toContain('Permission Templates');
-    expect(ownerHtml).not.toContain('Invoice Templates Preview (8 Layouts)');
+    expect(ownerHtml).not.toContain('Invoice Preview &amp; Firm Print Defaults');
 
     const devHtml = renderToString(
       <QueryClientProvider client={queryClient}>
@@ -36,10 +59,10 @@ describe('Owner & Developer Panel - Template Section Preview', () => {
     );
 
     expect(devHtml).toContain('Permission Templates');
-    expect(devHtml).not.toContain('Invoice Templates Preview (8 Layouts)');
+    expect(devHtml).not.toContain('Invoice Preview &amp; Platform Print Defaults');
   });
 
-  it('renders Invoice Templates Preview when active or opened with ?tab=invoices in Owner Panel', () => {
+  it('renders Owner PrintSettingsTab with PrintSections and Live Preview when opened with ?tab=invoices in Owner Panel', () => {
     const html = renderToString(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={['/owner/templates?tab=invoices']}>
@@ -48,54 +71,146 @@ describe('Owner & Developer Panel - Template Section Preview', () => {
       </QueryClientProvider>
     );
 
-    // Verify Invoice Templates Preview content
-    expect(html).toContain('Invoice Templates Preview &amp; Verification');
-    expect(html).toContain('Select Preset');
-    expect(html).toContain('System Presets');
-    expect(html).toContain('Intra-state (CGST + SGST)');
-    expect(html).toContain('Inter-state (IGST)');
-    expect(html).toContain('Print Test');
+    expect(html).toContain('Invoice Preview &amp; Firm Print Defaults');
+    expect(html).toContain('Owner Default (All My Firms)');
+    expect(html).toContain('Reset Firm Default');
+    expect(html).toContain('Default Document Formats &amp; Standards');
+    expect(html).toContain('Live Preview:');
+    expect(html).toContain('Download PDF');
+    expect(html).toContain('Test Print');
+    expect(html).toContain('Save Settings');
   });
 
-  it('renders OwnerInvoiceTemplatesPreview directly with all 8 presets and live renderer in Developer Portal', () => {
+  it('renders Developer Platform PrintSettingsTab with dark header, PrintSections, and Live Preview in Developer Portal', () => {
     const html = renderToString(
       <MemoryRouter initialEntries={['/developer/invoice-templates']}>
         <OwnerInvoiceTemplatesPreview isDev={true} />
       </MemoryRouter>
     );
 
-    // Verify dark styling applied for Developer Portal
     expect(html).toContain('bg-slate-900');
-    expect(html).toContain('Invoice Templates Preview &amp; Verification');
-
-    // Verify all 8 presets are listed
-    PRESET_TEMPLATES.forEach((preset) => {
-      expect(html).toContain(preset.name);
-    });
-
-    // Verify live invoice renderer output
-    expect(html).toContain('universal-invoice-renderer');
-    expect(html).toContain('Taxzilla Accounts Solutions');
+    expect(html).toContain('Invoice Preview &amp; Platform Print Defaults');
+    expect(html).toContain('Platform Default (Developer)');
+    expect(html).toContain('Reset Platform Default');
+    expect(html).toContain('REGULAR PRINTER');
+    expect(html).toContain('THERMAL PRINTER');
+    expect(html).toContain('Global Defaults');
+    expect(html).toContain('Document Override');
+    expect(html).toContain('Live Preview:');
+    expect(html).toContain('document-pages');
   });
 
-  it('verifies paper geometry and font override controls are present in the inspector sidebar', () => {
-    const html = renderToString(
-      <MemoryRouter initialEntries={['/owner/invoice-templates']}>
-        <OwnerInvoiceTemplatesPreview isDev={false} />
-      </MemoryRouter>
+  it('allows Developer to edit PrintSections and save platform defaults from Invoice Preview page', async () => {
+    vi.spyOn(authStore, 'getToken').mockReturnValue('dev-token');
+    vi.spyOn(authStore, 'getUser').mockReturnValue({ id: 'dev-1', accountType: 'DEVELOPER', role: 'ROLE_DEVELOPER' });
+    vi.spyOn(api.printSettings.developer, 'getBundle').mockResolvedValue({
+      scope: 'PLATFORM',
+      regular: { global: { paperSize: 'A4' }, overrides: {} },
+      thermal: {},
+      inheritedRegular: { global: {}, overrides: {} },
+      inheritedThermal: {},
+      sources: { global: 'PLATFORM' },
+    });
+    const saveSpy = vi.spyOn(api.printSettings.developer, 'saveBulk').mockResolvedValue({
+      bundle: {
+        scope: 'PLATFORM',
+        regular: { global: { paperSize: 'Letter' }, overrides: {} },
+        thermal: {},
+        inheritedRegular: { global: {}, overrides: {} },
+        inheritedThermal: {},
+        sources: { global: 'PLATFORM' },
+      },
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/developer/invoice-templates']}>
+          <OwnerInvoiceTemplatesPreview isDev={true} />
+        </MemoryRouter>
+      );
+    });
+
+    const paperSelect = Array.from(container.querySelectorAll('select')).find((s) =>
+      Array.from(s.options).some((o) => o.value === 'Letter')
     );
+    expect(paperSelect).toBeDefined();
 
-    expect(html).toContain('Paper Geometry:');
-    expect(html).toContain('A4');
-    expect(html).toContain('A5');
-    expect(html).toContain('THERMAL_80MM');
-    expect(html).toContain('THERMAL_58MM');
+    await act(async () => {
+      paperSelect.value = 'Letter';
+      paperSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
 
-    expect(html).toContain('Typography Font:');
-    expect(html).toContain('Inter');
-    expect(html).toContain('Roboto');
-    expect(html).toContain('Lato');
-    expect(html).toContain('Montserrat');
-    expect(html).toContain('Open Sans');
+    const saveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Save Settings')
+    );
+    expect(saveBtn).toBeDefined();
+    expect(saveBtn.disabled).toBe(false);
+
+    await act(async () => {
+      saveBtn.click();
+    });
+
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+    const payload = saveSpy.mock.calls[0][0];
+    expect(JSON.parse(payload.global.configJson).paperSize).toBe('Letter');
+  });
+
+  it('allows Owner to manage firm/owner defaults and save from Owner Invoice Preview page', async () => {
+    vi.spyOn(authStore, 'getToken').mockReturnValue('owner-token');
+    vi.spyOn(authStore, 'getUser').mockReturnValue({ id: 'owner-1', accountType: 'OWNER', role: 'ROLE_OWNER' });
+    vi.spyOn(api.printSettings.owner, 'getFirms').mockResolvedValue([
+      { id: 'firm-1', name: 'Alpha Corp', organizationName: 'Org A', hasFirmOverride: false },
+    ]);
+    vi.spyOn(api.printSettings.owner, 'getBundle').mockResolvedValue({
+      scope: 'OWNER',
+      regular: { global: { paperSize: 'A4' }, overrides: {} },
+      thermal: {},
+      inheritedRegular: { global: { paperSize: 'A4' }, overrides: {} },
+      inheritedThermal: {},
+      sources: { global: 'PLATFORM' },
+    });
+    const saveSpy = vi.spyOn(api.printSettings.owner, 'saveBulk').mockResolvedValue({
+      bundle: {
+        scope: 'OWNER',
+        regular: { global: { paperSize: 'A5' }, overrides: {} },
+        thermal: {},
+        inheritedRegular: { global: { paperSize: 'A4' }, overrides: {} },
+        inheritedThermal: {},
+        sources: { global: 'OWNER' },
+      },
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/owner/invoice-templates']}>
+          <OwnerInvoiceTemplatesPreview isDev={false} />
+        </MemoryRouter>
+      );
+    });
+
+    expect(container.textContent).toContain('Alpha Corp');
+    expect(container.textContent).toContain('Owner Default (All My Firms)');
+
+    const paperSelect = Array.from(container.querySelectorAll('select')).find((s) =>
+      Array.from(s.options).some((o) => o.value === 'A5')
+    );
+    expect(paperSelect).toBeDefined();
+
+    await act(async () => {
+      paperSelect.value = 'A5';
+      paperSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    const saveBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Save Settings')
+    );
+    expect(saveBtn.disabled).toBe(false);
+
+    await act(async () => {
+      saveBtn.click();
+    });
+
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(saveSpy.mock.calls[0][0].global.configJson).paperSize).toBe('A5');
   });
 });

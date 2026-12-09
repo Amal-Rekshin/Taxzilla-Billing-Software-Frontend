@@ -13,6 +13,7 @@ import {
   Mail,
   Network,
   Plus,
+  Printer,
   RefreshCw,
   Scale,
   Send,
@@ -25,27 +26,32 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import api from '../../../services/api';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import PrintSettingsTab from '../settings/PrintSettingsTab';
+import '../settings/ui/settings-ui.css';
 import OwnerEmailManagementView from './OwnerEmailManagementView';
 
-export default function OwnerSettingsView() {
+export default function OwnerSettingsView({ initialTab = null }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
 
-  const [activeTab, setActiveTab] = useState('email'); // 'email' | 'defaults' | 'legal' | 'ip-allowlist'
+  const [activeTab, setActiveTab] = useState(() => {
+    if (initialTab) return initialTab;
+    try {
+      const q = new URLSearchParams(window.location.search).get('tab');
+      if (q && ['email', 'defaults', 'legal', 'ip-allowlist', 'print'].includes(q.toLowerCase())) {
+        return q.toLowerCase();
+      }
+    } catch {}
+    return 'email';
+  }); // 'email' | 'defaults' | 'legal' | 'ip-allowlist' | 'print'
+
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
-  // Test Email state
-  const [testEmailTo, setTestEmailTo] = useState('');
-  const [testEmailSending, setTestEmailSending] = useState(false);
-  const [testEmailResult, setTestEmailResult] = useState(null);
-
   // Secret visibility toggles
-  const [showSecrets, setShowSecrets] = useState({
-    smtpPassword: false,
-    brevoKey: false,
-    gmailSecret: false,
-    gmailRefresh: false,
-  });
+  const [showSecrets, setShowSecrets] = useState({});
 
   // Step-Up Modal state
   const [stepUpOpen, setStepUpOpen] = useState(false);
@@ -57,22 +63,6 @@ export default function OwnerSettingsView() {
   // Add IP Modal state
   const [addIpOpen, setAddIpOpen] = useState(false);
   const [ipForm, setIpForm] = useState({ cidr: '', label: '' });
-
-  // Form states per group
-  const [emailForm, setEmailForm] = useState({
-    provider: '',
-    host: 'smtp.gmail.com',
-    port: 587,
-    username: '',
-    password: '',
-    fromName: 'Taxzilla Accounts Solution',
-    fromAddress: '',
-    useTls: true,
-    brevoApiKey: '',
-    gmailClientId: '',
-    gmailClientSecret: '',
-    gmailRefreshToken: '',
-  });
 
   const [defaultsForm, setDefaultsForm] = useState({
     maxFirms: 1,
@@ -98,29 +88,6 @@ export default function OwnerSettingsView() {
   // Populate forms when data loads
   useEffect(() => {
     if (settingsData) {
-      if (settingsData.email) {
-        setEmailForm((prev) => {
-          const emailData = { ...settingsData.email };
-          if (!emailData.host || emailData.host.includes('taxzilla.in')) {
-            emailData.host = 'smtp.gmail.com';
-          }
-          if (!emailData.username || emailData.username.includes('taxzilla.in') || emailData.username.includes('support@taxzilla')) {
-            emailData.username = '';
-          }
-          if (!emailData.fromAddress || emailData.fromAddress.includes('taxzilla.in') || emailData.fromAddress.includes('no-reply@taxzilla')) {
-            emailData.fromAddress = '';
-          }
-          return {
-            ...prev,
-            ...emailData,
-            // Keep secret fields empty in state so leaving them untouched preserves existing backend secrets
-            password: '',
-            brevoApiKey: '',
-            gmailClientSecret: '',
-            gmailRefreshToken: '',
-          };
-        });
-      }
       if (settingsData.defaults) {
         setDefaultsForm((prev) => ({ ...prev, ...settingsData.defaults }));
       }
@@ -240,48 +207,6 @@ export default function OwnerSettingsView() {
     setStepUpOpen(true);
   };
 
-  const handleSendTestEmail = async () => {
-    const fallbackEmail = emailForm.fromAddress || emailForm.username || emailForm.fromEmail || emailForm.smtpUser || (user?.email && !user.email.endsWith('@example.com') ? user.email : '');
-    const targetEmail = testEmailTo.trim() || fallbackEmail;
-    if (!targetEmail || targetEmail.endsWith('@example.com')) {
-      setTestEmailResult({
-        success: false,
-        message: "Please enter a valid recipient email address (e.g. alice@example.com). Placeholder addresses cannot receive mail.",
-      });
-      return;
-    }
-    setTestEmailSending(true);
-    setTestEmailResult(null);
-    try {
-      const res = await api.owner.settings.testEmail(targetEmail);
-      setTestEmailResult({
-        success: true,
-        message: res?.message || `Test email dispatched successfully to ${targetEmail}!`,
-        engine: res?.provider || emailForm.provider,
-      });
-    } catch (err) {
-      setTestEmailResult({
-        success: false,
-        message: err?.message || 'Failed to dispatch test email. Check your provider credentials.',
-      });
-    } finally {
-      setTestEmailSending(false);
-    }
-  };
-
-  // Readiness statuses
-  const isGmailReady =
-    Boolean(settingsData?.email?.gmailClientId || emailForm.gmailClientId) &&
-    (isSecretSet('email', 'gmailClientSecret') || Boolean(emailForm.gmailClientSecret)) &&
-    (isSecretSet('email', 'gmailRefreshToken') || Boolean(emailForm.gmailRefreshToken));
-
-  const isBrevoReady =
-    isSecretSet('email', 'brevoApiKey') || Boolean(emailForm.brevoApiKey);
-
-  const isSmtpReady =
-    Boolean(emailForm.host) &&
-    (isSecretSet('email', 'password') || Boolean(emailForm.password));
-
   return (
     <div className="mx-auto space-y-6">
       {/* Header */}
@@ -313,6 +238,7 @@ export default function OwnerSettingsView() {
       <div className="flex items-center gap-2 border-b border-slate-200 overflow-x-auto">
         {[
           { id: 'email', label: 'Email Delivery', icon: Mail },
+          { id: 'print', label: 'Print', icon: Printer },
           { id: 'defaults', label: 'Organization Defaults', icon: Building },
           { id: 'legal', label: 'Legal & Compliance', icon: Scale },
           { id: 'ip-allowlist', label: 'Owner IP Allowlist', icon: Network },
@@ -341,430 +267,17 @@ export default function OwnerSettingsView() {
       {activeTab === 'email' && (
         <OwnerEmailManagementView />
       )}
-      {false && activeTab === 'email_legacy' && (
-        <div className="space-y-6">
-          {/* Top Engine Readiness Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-bold uppercase text-slate-400">Gmail OAuth API</div>
-                <div className="text-xs font-bold text-slate-800 mt-0.5">Google Cloud REST</div>
-              </div>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                  isGmailReady
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-amber-100 text-amber-800'
-                }`}
-              >
-                {isGmailReady ? 'Configured' : 'Credentials Needed'}
-              </span>
-            </div>
 
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-bold uppercase text-slate-400">Brevo Transactional</div>
-                <div className="text-xs font-bold text-slate-800 mt-0.5">REST API v3</div>
-              </div>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                  isBrevoReady
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-slate-100 text-slate-600'
-                }`}
-              >
-                {isBrevoReady ? 'Configured' : 'No Key'}
-              </span>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-bold uppercase text-slate-400">Direct SMTP Relay</div>
-                <div className="text-xs font-bold text-slate-800 mt-0.5">Host: {emailForm.host || 'smtp.gmail.com'}</div>
-              </div>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                  isSmtpReady
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-slate-100 text-slate-600'
-                }`}
-              >
-                {isSmtpReady ? 'Configured' : 'Not Set'}
-              </span>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">SMTP & Provider Configuration</h2>
-                <p className="text-xs text-slate-500">Configure SMTP, Brevo, or Gmail API email delivery for account lifecycle events.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleSaveGroup('email', emailForm)}
-                className="px-4 py-2 rounded-xl bg-[#753C8D] hover:bg-[#633377] text-white font-bold text-xs shadow-xs cursor-pointer transition"
-              >
-                Save Delivery Settings
-              </button>
-            </div>
-
-            {/* Delivery Restriction Policy Banner */}
-            <div className="p-3.5 rounded-xl bg-purple-50/70 border border-purple-200 text-xs text-purple-900 flex items-center gap-2.5">
-              <Shield className="w-4 h-4 text-[#753C8D] shrink-0" />
-              <span>
-                <strong>Account Scope Restriction:</strong> External mail services (Gmail API / SMTP Relay) are strictly used for <strong>Account Creation</strong> (invitations, setup passwords) and <strong>Password/Access Resets</strong>. Announcements and general alerts remain within the in-app notification center.
-              </span>
-            </div>
-
-            {/* Provider Strategy Selector */}
-            <div className="space-y-4">
-              <div className="max-w-md">
-                <label className="block font-bold text-slate-700 mb-1 text-xs">Provider Strategy</label>
-                <select
-                  value={emailForm.provider}
-                  onChange={(e) => setEmailForm({ ...emailForm, provider: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-                >
-                  <option value="AUTO">AUTO (Automatic Failover: Brevo → SMTP → Log)</option>
-                  <option value="GMAIL_API">Gmail OAuth API Only</option>
-                  <option value="BREVO">Brevo API Only</option>
-                  <option value="SMTP">Direct SMTP Only</option>
-                </select>
-              </div>
-
-              {/* Strategy Explanation Banner */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-start gap-2.5">
-                <Info className="w-4 h-4 text-[#753C8D] shrink-0 mt-0.5" />
-                <div>
-                  {emailForm.provider === 'GMAIL_API' && (
-                    <span>
-                      <strong>Gmail OAuth 2.0 API Mode:</strong> Sends outgoing transactional emails via Google Cloud Console Gmail REST API (<code className="text-purple-700">https://www.googleapis.com/auth/gmail.send</code>). Requires Client ID, Client Secret, and Refresh Token.
-                    </span>
-                  )}
-                  {emailForm.provider === 'BREVO' && (
-                    <span>
-                      <strong>Brevo API Mode:</strong> Dispatches high-volume transactional notifications via Brevo API v3 (<code className="text-purple-700">https://api.brevo.com/v3/smtp/email</code>).
-                    </span>
-                  )}
-                  {emailForm.provider === 'SMTP' && (
-                    <span>
-                      <strong>Direct SMTP Mode:</strong> Sends via standard SMTP server (e.g. Gmail SMTP, Amazon SES, or custom MTA) using credentials and TLS/STARTTLS.
-                    </span>
-                  )}
-                  {emailForm.provider === 'AUTO' && (
-                    <span>
-                      <strong>Automatic Failover Mode:</strong> The platform attempts delivery via Brevo first, falls back to direct SMTP, then to Gmail OAuth, and records to system outbox if all external providers fail.
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* 1. Gmail OAuth API Fields (Shown when GMAIL_API or AUTO) */}
-              {(emailForm.provider === 'GMAIL_API' || emailForm.provider === 'AUTO') && (
-                <div className="p-4 rounded-xl border border-purple-100 bg-purple-50/30 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="font-bold text-xs text-purple-950 flex items-center gap-2">
-                      <Key className="w-4 h-4 text-[#753C8D]" />
-                      Google Console Gmail API Credentials
-                    </div>
-                    {isGmailReady && (
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full flex items-center gap-1">
-                        <Check className="w-3 h-3" /> Ready
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">Gmail Client ID</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. 123456789-abc.apps.googleusercontent.com"
-                        value={emailForm.gmailClientId || ''}
-                        onChange={(e) => setEmailForm({ ...emailForm, gmailClientId: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between">
-                        <span>Gmail Client Secret</span>
-                        {isSecretSet('email', 'gmailClientSecret') && (
-                          <span className="text-emerald-600 text-[10px]">(Configured)</span>
-                        )}
-                      </label>
-                      <div className="relative">
-                        <input
-                          type={showSecrets.gmailSecret ? 'text' : 'password'}
-                          placeholder={isSecretSet('email', 'gmailClientSecret') ? '••••••••••••••••' : 'GOCSPX-...'}
-                          value={emailForm.gmailClientSecret}
-                          onChange={(e) => setEmailForm({ ...emailForm, gmailClientSecret: e.target.value })}
-                          className="w-full pl-3 pr-8 py-2 rounded-xl border border-slate-200 text-xs font-mono focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowSecrets((s) => ({ ...s, gmailSecret: !s.gmailSecret }))}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                        >
-                          {showSecrets.gmailSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between">
-                        <span>Gmail Refresh Token</span>
-                        {isSecretSet('email', 'gmailRefreshToken') && (
-                          <span className="text-emerald-600 text-[10px]">(Configured)</span>
-                        )}
-                      </label>
-                      <div className="relative">
-                        <input
-                          type={showSecrets.gmailRefresh ? 'text' : 'password'}
-                          placeholder={isSecretSet('email', 'gmailRefreshToken') ? '••••••••••••••••' : '1//0g...'}
-                          value={emailForm.gmailRefreshToken}
-                          onChange={(e) => setEmailForm({ ...emailForm, gmailRefreshToken: e.target.value })}
-                          className="w-full pl-3 pr-8 py-2 rounded-xl border border-slate-200 text-xs font-mono focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowSecrets((s) => ({ ...s, gmailRefresh: !s.gmailRefresh }))}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                        >
-                          {showSecrets.gmailRefresh ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* 2. Brevo API Key (Shown when BREVO or AUTO) */}
-              {(emailForm.provider === 'BREVO' || emailForm.provider === 'AUTO') && (
-                <div className="p-4 rounded-xl border border-blue-100 bg-blue-50/20 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="font-bold text-xs text-blue-950 flex items-center gap-2">
-                      <Mail className="w-4 h-4 text-blue-600" />
-                      Brevo Transactional API
-                    </div>
-                    {isBrevoReady && (
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full flex items-center gap-1">
-                        <Check className="w-3 h-3" /> Ready
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="max-w-md text-xs">
-                    <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between">
-                      <span>Brevo API Key (v3)</span>
-                      {isSecretSet('email', 'brevoApiKey') && (
-                        <span className="text-emerald-600 text-[10px]">(Configured)</span>
-                      )}
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showSecrets.brevoKey ? 'text' : 'password'}
-                        placeholder={isSecretSet('email', 'brevoApiKey') ? '••••••••••••••••' : 'xkeysib-...'}
-                        value={emailForm.brevoApiKey}
-                        onChange={(e) => setEmailForm({ ...emailForm, brevoApiKey: e.target.value })}
-                        className="w-full pl-3 pr-8 py-2 rounded-xl border border-slate-200 text-xs font-mono focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowSecrets((s) => ({ ...s, brevoKey: !s.brevoKey }))}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                      >
-                        {showSecrets.brevoKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* 3. SMTP Fields (Shown when SMTP or AUTO) */}
-              {(emailForm.provider === 'SMTP' || emailForm.provider === 'AUTO') && (
-                <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="font-bold text-xs text-slate-800 flex items-center gap-2">
-                      <Server className="w-4 h-4 text-slate-600" />
-                      Standard SMTP Relay Configuration
-                    </div>
-                    {isSmtpReady && (
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full flex items-center gap-1">
-                        <Check className="w-3 h-3" /> Ready
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">SMTP Host</label>
-                      <input
-                        type="text"
-                        value={emailForm.host}
-                        onChange={(e) => setEmailForm({ ...emailForm, host: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">SMTP Port</label>
-                      <input
-                        type="number"
-                        value={emailForm.port}
-                        onChange={(e) => setEmailForm({ ...emailForm, port: parseInt(e.target.value, 10) || 587 })}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">SMTP Username</label>
-                      <input
-                        type="text"
-                        value={emailForm.username}
-                        onChange={(e) => setEmailForm({ ...emailForm, username: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between">
-                        <span>SMTP Password</span>
-                        {isSecretSet('email', 'password') && (
-                          <span className="text-emerald-600 text-[10px]">(Configured)</span>
-                        )}
-                      </label>
-                      <div className="relative">
-                        <input
-                          type={showSecrets.smtpPassword ? 'text' : 'password'}
-                          placeholder={isSecretSet('email', 'password') ? '••••••••••••••••' : 'Enter password'}
-                          value={emailForm.password}
-                          onChange={(e) => setEmailForm({ ...emailForm, password: e.target.value })}
-                          className="w-full pl-3 pr-8 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowSecrets((s) => ({ ...s, smtpPassword: !s.smtpPassword }))}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                        >
-                          {showSecrets.smtpPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 pt-1">
-                    <input
-                      type="checkbox"
-                      id="useTlsCheckbox"
-                      checked={emailForm.useTls !== false}
-                      onChange={(e) => setEmailForm({ ...emailForm, useTls: e.target.checked })}
-                      className="rounded border-slate-300 text-[#753C8D] focus:ring-[#753C8D]"
-                    />
-                    <label htmlFor="useTlsCheckbox" className="text-xs text-slate-700 font-medium">
-                      Enable TLS / STARTTLS Encryption (Recommended)
-                    </label>
-                  </div>
-                </div>
-              )}
-
-              {/* 4. Common Outgoing Identity (From Name and From Address) */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs pt-2 border-t border-slate-100">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">From Name</label>
-                  <input
-                    type="text"
-                    value={emailForm.fromName}
-                    onChange={(e) => setEmailForm({ ...emailForm, fromName: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">From Email Address</label>
-                  <input
-                    type="email"
-                    value={emailForm.fromAddress}
-                    onChange={(e) => setEmailForm({ ...emailForm, fromAddress: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Test Email Card */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Send className="w-4 h-4 text-[#753C8D]" />
-                  Dispatch Test Email
-                </h3>
-                <p className="text-xs text-slate-500">Verify end-to-end SMTP and delivery by sending a live test email.</p>
-              </div>
-
-              {/* {user?.email && (
-                <button
-                  type="button"
-                  onClick={() => setTestEmailTo(user.email)}
-                  className="text-xs text-[#753C8D] hover:underline font-semibold cursor-pointer"
-                >
-                  Use My Email ({user.email})
-                </button>
-              )} */}
-            </div>
-
-            <div className="flex items-center gap-3 max-w-lg">
-              <input
-                type="email"
-                placeholder="Recipient email address (e.g. owner@example.com)"
-                value={testEmailTo}
-                onChange={(e) => setTestEmailTo(e.target.value)}
-                className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-              />
-              <button
-                type="button"
-                disabled={testEmailSending || !testEmailTo.trim()}
-                onClick={handleSendTestEmail}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs disabled:opacity-50 cursor-pointer transition flex items-center gap-1.5"
-              >
-                {testEmailSending ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Sending...</span>
-                  </>
-                ) : (
-                  <span>Test Email</span>
-                )}
-              </button>
-            </div>
-
-            {testEmailResult && (
-              <div
-                className={`p-3.5 rounded-xl text-xs flex items-center gap-2.5 animate-in fade-in duration-150 ${
-                  testEmailResult.success
-                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                    : 'bg-rose-50 text-rose-800 border border-rose-200'
-                }`}
-              >
-                {testEmailResult.success ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-                ) : (
-                  <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
-                )}
-                <div>
-                  <div className="font-semibold">{testEmailResult.message}</div>
-                  {testEmailResult.engine && (
-                    <div className="text-[11px] text-emerald-700 font-mono mt-0.5">
-                      Engine: {testEmailResult.engine}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
+      {/* Tab: Print Settings (Level 2 Owner & Firm Defaults) */}
+      {activeTab === 'print' && (
+        <div className="tz-settings rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5 text-slate-900">
+          <PrintSettingsTab
+            roleScope="OWNER"
+            showNotification={(msg) => {
+              setFeedback({ type: 'success', message: msg });
+              setTimeout(() => setFeedback({ type: '', message: '' }), 5000);
+            }}
+          />
         </div>
       )}
 

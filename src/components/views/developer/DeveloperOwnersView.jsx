@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Ban, Check, CheckCircle2, Copy, ExternalLink, Eye, EyeOff, KeyRound, LogOut, Mail, RefreshCw, ShieldCheck, UserPlus, X, Crown } from 'lucide-react';
 import { useState } from 'react';
+import { resolveFrontendLink } from '../../../config/env';
 import api from '../../../services/api';
 import { BACKEND_ENV_USERS } from '../../../utils/envUsers';
 import { formatPhoneInput, getPhoneMaxLength, isValidPhone } from '../../../utils/validationUtils';
@@ -116,7 +117,7 @@ export default function DeveloperOwnersView() {
       setFeedbackModal({
         title: 'Password Reset Setup Link',
         message: `A setup link has been generated for ${owner.name} (${owner.email}):`,
-        link: res?.setupLink ? `${window.location.origin}${res.setupLink}` : null,
+        link: res?.setupLink ? resolveFrontendLink(res.setupLink) : null,
       });
     } catch (err) {
       setFeedbackModal({
@@ -280,12 +281,12 @@ export default function DeveloperOwnersView() {
                     <label className="block text-[11px] font-bold text-slate-300">Activation / Setup Link</label>
                     <div className="flex items-center gap-2">
                       <code className="block flex-1 p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-purple-300 break-all select-all font-mono">
-                        {window.location.origin}{createResult.setupLink}
+                        {resolveFrontendLink(createResult.setupLink)}
                       </code>
                       <button
                         type="button"
                         onClick={() => {
-                          navigator.clipboard.writeText(`${window.location.origin}${createResult.setupLink}`);
+                          navigator.clipboard.writeText(resolveFrontendLink(createResult.setupLink));
                           setCopiedLink(true);
                           setTimeout(() => setCopiedLink(false), 2000);
                         }}
@@ -297,7 +298,7 @@ export default function DeveloperOwnersView() {
                     </div>
                     <div className="flex items-center gap-2">
                       <a
-                        href={`${window.location.origin}${createResult.setupLink}`}
+                        href={resolveFrontendLink(createResult.setupLink)}
                         target="_blank"
                         rel="noreferrer"
                         className="flex-1 py-2 px-3 rounded-xl bg-[#753C8D]/25 hover:bg-[#753C8D]/40 text-purple-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition border border-[#753C8D]/40"

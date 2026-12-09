@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { env } from '../../config/env';
+import { env, resolveFrontendLink } from '../../config/env';
 // WebP re-encode of login_hero_banner.png (same 538x682 artwork with transparency): 48 KB instead of 563 KB.
 import heroBanner from '../../assets/login_hero_banner.webp';
 import api, { authStore } from '../../services/api';
@@ -553,8 +553,9 @@ export default function LoginPage({ onLoginSuccess }) {
                         <button
                           type="button"
                           onClick={() => {
-                            if (navigator.clipboard && generatedResetReq.resetUrl) {
-                              navigator.clipboard.writeText(generatedResetReq.resetUrl);
+                            const resetHref = resolveFrontendLink(generatedResetReq.resetUrl, `/reset-password?token=${generatedResetReq.token}`);
+                            if (navigator.clipboard && resetHref) {
+                              navigator.clipboard.writeText(resetHref);
                               setCopiedResetLink(true);
                               setTimeout(() => setCopiedResetLink(false), 2500);
                             }

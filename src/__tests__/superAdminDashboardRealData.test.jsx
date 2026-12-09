@@ -32,6 +32,7 @@ describe('Super Admin dashboard shows only backend data', () => {
   let root;
 
   beforeEach(() => {
+    window.localStorage?.clear();
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -114,5 +115,54 @@ describe('Super Admin dashboard shows only backend data', () => {
     const pill = container.querySelector('[data-testid="platform-status-pill"]');
     expect(pill.dataset.status).toBe('UNKNOWN');
     expect(pill.textContent).not.toContain('operational');
+  });
+
+  it('renders Customize buttons for Platform Executive Overview and Hierarchy Business Overview and toggles widgets', async () => {
+    vi.spyOn(api.super.dashboard, 'get').mockResolvedValue({
+      kpis: { activeAdmins: 2, suspendedAdmins: 0, expiredAdmins: 0, expiring14d: 1, expiring7d: 0, totalUsers: 5, totalFirms: 3, sales30d: 945, invoicesToday: 0 },
+      topAdmins: [],
+      expiringAdmins: [],
+    });
+    vi.spyOn(api.super.dashboard, 'getTrend').mockResolvedValue([]);
+
+    await render(<SuperAdminDashboardView />);
+
+    const customizeButtons = Array.from(container.querySelectorAll('button')).filter((b) =>
+      b.textContent.includes('Customize')
+    );
+    expect(customizeButtons).toHaveLength(2);
+    expect(container.textContent).toContain('30-Day GMV');
+    expect(container.textContent).toContain('Total Sales');
+
+    // Toggle a Super Admin KPI via first Customize button
+    await act(async () => {
+      customizeButtons[0].click();
+    });
+    const gmvLabel = Array.from(container.querySelectorAll('label')).find((l) => l.textContent.includes('30-Day GMV'));
+    expect(gmvLabel).toBeDefined();
+    await act(async () => {
+      gmvLabel.click();
+    });
+    expect(container.textContent).not.toContain('₹945');
+    expect(container.textContent).toContain('1 hidden');
+    // Close first Customize popover before asserting card label removal
+    await act(async () => {
+      customizeButtons[0].click();
+    });
+    expect(container.textContent).not.toContain('30-Day GMV');
+
+    // Toggle a Hierarchy widget via second Customize button
+    await act(async () => {
+      customizeButtons[1].click();
+    });
+    const totalSalesLabel = Array.from(container.querySelectorAll('label')).find((l) => l.textContent.includes('Total Sales'));
+    expect(totalSalesLabel).toBeDefined();
+    await act(async () => {
+      totalSalesLabel.click();
+    });
+    await act(async () => {
+      customizeButtons[1].click();
+    });
+    expect(container.textContent).not.toContain('Total Sales');
   });
 });

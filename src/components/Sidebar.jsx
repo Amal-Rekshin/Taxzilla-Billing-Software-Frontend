@@ -353,7 +353,7 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
           { id: 'sale-return', label: 'Sale Return/ Credit Note', hasPlus: true },
           { id: 'taxzilla-pos', label: 'Taxzilla POS' },
           { id: 'job-work-out', label: 'Job Work Out (Challan)', hasPlus: true },
-          { id: 'gst-model-documents', label: 'GST Model Documents' },
+          // { id: 'gst-model-documents', label: 'GST Model Documents' },
           { id: 'sales-graph', label: 'Sales Graph' },
         ]
       },

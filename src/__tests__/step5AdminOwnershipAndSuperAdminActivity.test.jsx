@@ -397,4 +397,124 @@ describe('Step 5: Admin Ownership and Super Admin Activity', () => {
     root.unmount();
     container.remove();
   });
+
+  it('clicking an Admin row opens the detail drawer with all details and allows editing and updating', async () => {
+    vi.spyOn(api.owner.admins, 'list').mockResolvedValue({
+      content: [sampleAdmins[0]],
+      totalElements: 1,
+      totalPages: 1,
+      page: 0,
+      size: 15,
+    });
+    vi.spyOn(api.owner.superAdmins, 'list').mockResolvedValue(sampleSuperAdmins);
+    const getSpy = vi.spyOn(api.owner.admins, 'get').mockResolvedValue({
+      ...sampleAdmins[0],
+      phone: '9876543210',
+      organizationId: 'org-1',
+      orgCode: 'ORG-ACME-01',
+      orgStatus: 'ACTIVE',
+      planTier: 'GROWTH',
+      maxFirms: 2,
+      maxUsers: 10,
+      effectiveMaxFirms: 2,
+      effectiveMaxUsers: 10,
+      menuLocked: false,
+      writesDisabled: false,
+      firms: [{ id: 'f-1', name: 'Acme Main Branch', gstin: '33AAAAA0000A1Z5', stateCode: '33', status: 'ACTIVE' }],
+      users: [{ id: 'admin-1', name: 'Alice Admin', email: 'alice@acme.in', accountType: 'ADMIN', status: 'ACTIVE' }],
+      recentActivity: [{ id: 'act-1', action: 'ADMIN_CREATED', actorRole: 'SUPER_ADMIN', reason: 'Onboarded' }],
+    });
+    const updateSpy = vi.spyOn(api.owner.admins, 'update').mockResolvedValue({
+      ...sampleAdmins[0],
+      name: 'Alice Updated',
+      businessName: 'Acme Corp Global',
+      status: 'ACTIVE',
+      phone: '9876543210',
+      organizationId: 'org-1',
+      orgCode: 'ORG-ACME-01',
+      maxFirms: 5,
+    });
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <QueryClientProvider client={queryClient}>
+            <OwnerAdminOwnershipView />
+          </QueryClientProvider>
+        </MemoryRouter>
+      );
+      await flushPromises();
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    // Click row to open detail drawer
+    const row = container.querySelector('tbody tr');
+    expect(row).toBeDefined();
+    await act(async () => {
+      row.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await flushPromises();
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(getSpy).toHaveBeenCalledWith('admin-1');
+    expect(container.textContent).toContain('ORG-ACME-01');
+    expect(container.textContent).toContain('Admin Account Details');
+    expect(container.textContent).toContain('Organization, Plan & Controls');
+
+    // Switch to Firms & Users tab
+    const entitiesTab = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Firms & Users')
+    );
+    await act(async () => {
+      entitiesTab.click();
+      await flushPromises();
+    });
+    expect(container.textContent).toContain('Acme Main Branch');
+
+    // Click Edit & Update button
+    const editBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Edit & Update')
+    );
+    expect(editBtn).toBeDefined();
+    await act(async () => {
+      editBtn.click();
+      await flushPromises();
+    });
+
+    const nameInput = container.querySelector('#edit-admin-name');
+    const bizInput = container.querySelector('#edit-business-name');
+    expect(nameInput).toBeDefined();
+    expect(bizInput).toBeDefined();
+
+    await act(async () => {
+      changeInput(nameInput, 'Alice Updated');
+      changeInput(bizInput, 'Acme Corp Global');
+    });
+
+    const editForm = container.querySelector('[data-testid="owner-admin-detail-drawer"] form');
+    await act(async () => {
+      editForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await flushPromises();
+    });
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      'admin-1',
+      expect.objectContaining({
+        name: 'Alice Updated',
+        businessName: 'Acme Corp Global',
+      })
+    );
+    expect(container.textContent).toContain('Updated Alice Updated');
+
+    root.unmount();
+    container.remove();
+  });
 });

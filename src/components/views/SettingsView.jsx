@@ -40,6 +40,8 @@ export default function SettingsView({ onNavigateToEditProfile, onNavigateToRout
   // The initializer must stay pure (React may call it twice in development); the one-shot key is cleared after mount.
   const [initialTab] = useState(() => {
     try {
+      const q = new URLSearchParams(window.location.search).get('tab');
+      if (q) return { tab: String(q).toUpperCase(), explicit: true };
       const savedTab = sessionStorage.getItem('taxzilla_active_settings_tab');
       if (savedTab) return { tab: savedTab, explicit: true };
     } catch {}
@@ -447,6 +449,7 @@ export default function SettingsView({ onNavigateToEditProfile, onNavigateToRout
 
               {activeTab === 'PRINT' && (
                 <PrintSettingsTab
+                  roleScope="USER"
                   onDirtyChange={(dirty) => { printDirtyRef.current = dirty; }}
                   printerType={printerType}
                   setPrinterType={handleSetPrinterType}
@@ -459,13 +462,7 @@ export default function SettingsView({ onNavigateToEditProfile, onNavigateToRout
                   themeColor={themeColor}
                   setThemeColor={handleSetThemeColor}
                   printState={settingsState}
-                  setPrintState={(valOrFn) => {
-                    setSettingsState((prev) => {
-                      const nextVal = typeof valOrFn === 'function' ? valOrFn(prev) : valOrFn;
-                      settingsStorage.updateSettings(nextVal);
-                      return nextVal;
-                    });
-                  }}
+                  setPrintState={setSettingsState}
                   handlePrintStateChange={handlePrintStateChange}
                   showNotification={showNotification}
                   InfoTag={InfoTag}

@@ -81,7 +81,7 @@ describe('Step 10: Menu Catalog, Platform Settings, My Account', () => {
       maintenance: { enabled: false, message: 'Standby' },
       email: {
         provider: 'AUTO',
-        host: 'smtp.gmail.com',
+        host: 'smtp.custom.test',
         port: 587,
         username: 'admin@taxzilla.in',
         password: { isSet: true },

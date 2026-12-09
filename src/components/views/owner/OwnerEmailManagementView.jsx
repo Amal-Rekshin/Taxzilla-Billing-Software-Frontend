@@ -26,8 +26,17 @@ import {
 } from 'lucide-react';
 import api from '../../../services/api';
 import EmailHealthPanel from './EmailHealthPanel';
+import PageSectionHeader, { SectionTabs } from '../../common/PageSectionHeader';
 import { EMAIL_LOG_FILTERS, emailStatusLabel, isEmailAccepted } from '../../../utils/emailStatus';
-import { withDirectSsl, withSmtpPort, withStartTls } from '../../../utils/smtpSecurity';
+import {
+  EMPTY_SMTP_FORM,
+  getSenderIdentityWarning,
+  mapSmtpConfigResponse,
+  validateSmtpForm,
+  withDirectSsl,
+  withSmtpPort,
+  withStartTls,
+} from '../../../utils/smtpSecurity';
 
 const CATEGORIES = [
   { id: 'ALL', label: 'All Categories' },
@@ -61,19 +70,7 @@ export default function OwnerEmailManagementView() {
   const [bulkTargetMode, setBulkTargetMode] = useState('OWNER');
 
   // Owner SMTP Form
-  const [smtpForm, setSmtpForm] = useState({
-    host: '',
-    port: 587,
-    username: '',
-    password: '',
-    fromName: 'Taxzilla Billing',
-    fromEmail: '',
-    useTls: true,
-    useSsl: false,
-    timeoutMs: 10000,
-    active: true,
-    hasPassword: false,
-  });
+  const [smtpForm, setSmtpForm] = useState(() => ({ ...EMPTY_SMTP_FORM }));
   const [savingSmtp, setSavingSmtp] = useState(false);
   const [testEmailTo, setTestEmailTo] = useState('');
   const [sendingTest, setSendingTest] = useState(false);
@@ -113,22 +110,7 @@ export default function OwnerEmailManagementView() {
       setStatistics(statsRes);
 
       if (smtpRes) {
-        const fromAddr = smtpRes.fromEmail || (smtpRes.username && smtpRes.username.includes('@') ? smtpRes.username : '');
-        setSmtpForm((prev) => ({
-          ...prev,
-          host: smtpRes.host || '',
-          port: smtpRes.port || 587,
-          username: smtpRes.username || '',
-          password: '',
-          fromName: smtpRes.fromName || 'Taxzilla Billing',
-          fromEmail: smtpRes.fromEmail || '',
-          useTls: smtpRes.useTls !== false,
-          useSsl: smtpRes.useSsl === true,
-          timeoutMs: smtpRes.timeoutMs || 10000,
-          active: smtpRes.active !== false,
-          hasPassword: smtpRes.hasPassword === true,
-        }));
-        setTestEmailTo((prev) => (prev && prev.trim() ? prev : fromAddr));
+        setSmtpForm(mapSmtpConfigResponse(smtpRes));
       }
     } catch (err) {
       console.error('Failed to load owner email management:', err);
@@ -274,24 +256,35 @@ export default function OwnerEmailManagementView() {
   // Save Owner SMTP
   const handleSaveSmtp = async (e) => {
     e?.preventDefault();
+    const validationError = validateSmtpForm(smtpForm, { requireAll: smtpForm.active });
+    if (validationError) {
+      setStatusMessage({ type: 'error', text: validationError });
+      return;
+    }
     try {
       setSavingSmtp(true);
       await api.emailManagement.saveConfiguration({
         scopeType: 'OWNER',
         provider: 'SMTP',
-        host: smtpForm.host,
-        port: Number(smtpForm.port),
-        username: smtpForm.username,
+        host: smtpForm.host.trim(),
+        port: String(smtpForm.port).trim() ? Number(smtpForm.port) : null,
+        username: smtpForm.username.trim(),
         password: smtpForm.password || undefined,
-        fromName: smtpForm.fromName,
-        fromEmail: smtpForm.fromEmail,
+        fromName: smtpForm.fromName.trim(),
+        fromEmail: smtpForm.fromEmail.trim(),
+        replyToEmail: smtpForm.replyToEmail.trim(),
         useTls: smtpForm.useTls,
         useSsl: smtpForm.useSsl,
-        timeoutMs: Number(smtpForm.timeoutMs),
+        timeoutMs: String(smtpForm.timeoutMs).trim() ? Number(smtpForm.timeoutMs) : null,
         active: smtpForm.active,
       });
 
-      setStatusMessage({ type: 'success', text: 'Owner SMTP configuration securely saved.' });
+      setStatusMessage({
+        type: 'success',
+        text: smtpForm.active
+          ? 'Owner SMTP configuration verified and activated.'
+          : 'Owner SMTP configuration saved as inactive.',
+      });
       await fetchData();
     } catch (err) {
       setStatusMessage({ type: 'error', text: 'Failed to save SMTP settings: ' + (err.message || err) });
@@ -310,8 +303,13 @@ export default function OwnerEmailManagementView() {
     if (trimmedTo.endsWith('@example.com') || trimmedTo.endsWith('.internal')) {
       setStatusMessage({
         type: 'error',
-        text: `Placeholder domain '@example.com' has no mailbox and will bounce. Please enter your real email address (e.g. alice@example.com).`
+        text: `Placeholder domain '@example.com' has no mailbox and will bounce. Please enter a real recipient email address.`
       });
+      return;
+    }
+    const validationError = validateSmtpForm(smtpForm, { requireAll: true });
+    if (validationError) {
+      setStatusMessage({ type: 'error', text: validationError });
       return;
     }
     try {
@@ -321,12 +319,13 @@ export default function OwnerEmailManagementView() {
         to: trimmedTo,
         recipientEmail: trimmedTo,
         scopeType: 'OWNER',
-        host: smtpForm.host,
+        host: smtpForm.host.trim(),
         port: Number(smtpForm.port),
-        username: smtpForm.username,
+        username: smtpForm.username.trim(),
         password: smtpForm.password || undefined,
-        fromName: smtpForm.fromName,
-        fromEmail: smtpForm.fromEmail,
+        fromName: smtpForm.fromName.trim(),
+        fromEmail: smtpForm.fromEmail.trim(),
+        replyToEmail: smtpForm.replyToEmail.trim(),
         useTls: smtpForm.useTls,
         useSsl: smtpForm.useSsl,
         timeoutMs: Number(smtpForm.timeoutMs),
@@ -335,6 +334,11 @@ export default function OwnerEmailManagementView() {
       setTestResult({
         success: true,
         message: res?.message || 'Test email dispatched successfully!',
+        from: res?.from,
+        to: res?.to,
+        replyTo: res?.replyTo,
+        provider: res?.provider,
+        warning: res?.warning,
         latencyMs: res?.latencyMs,
       });
       setStatusMessage({ type: 'success', text: 'The mail server accepted the test email. Check the inbox and the spam folder.' });
@@ -365,61 +369,65 @@ export default function OwnerEmailManagementView() {
   };
 
   return (
-    <div className=" max-w-full mx-auto space-y-6">
+    <div className="max-w-full min-w-0 mx-auto space-y-5">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-purple-100 text-[#753C8D] flex items-center justify-center font-bold">
-              <Mail className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900 tracking-tight">Email Management & Routing Hub</h1>
-              <p className="text-xs text-slate-500">
-                Configure feature-level email routing (Owner vs Super Admin), manage Platform SMTP credentials, and monitor delivery telemetry.
-              </p>
+      <PageSectionHeader
+        icon={Mail}
+        title="Email Management & Routing Hub"
+        description="Configure feature-level email routing (Owner vs Super Admin), manage Platform SMTP credentials, and monitor delivery telemetry."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {hasUnsavedChanges && (
+              <>
+                <span className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                  {changedCount} unsaved change{changedCount > 1 ? 's' : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleResetChanges}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                >
+                  <Undo2 className="w-3.5 h-3.5 shrink-0" />
+                  Reset
+                </button>
+                <button
+                  type="button"
+                  disabled={savingPolicies}
+                  onClick={handleSaveAllPolicies}
+                  className="px-4 py-1.5 rounded-xl bg-[#753C8D] hover:bg-[#633377] text-white text-xs font-bold shadow-xs cursor-pointer transition inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  {savingPolicies ? <RefreshCw className="w-3.5 h-3.5 shrink-0 animate-spin" /> : <Save className="w-3.5 h-3.5 shrink-0" />}
+                  Save Changes
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={fetchData}
+              disabled={refreshing}
+              className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 transition shadow-xs cursor-pointer whitespace-nowrap"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${refreshing ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </div>
+        }
+      />
+
+      {/* Paused notifications emergency warning */}
+      {statistics?.notificationsPaused && (
+        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+          <div>
+            <div className="font-bold">Outgoing Notifications Are Currently Paused</div>
+            <div className="text-[11px] text-amber-800 mt-0.5">
+              {statistics.notificationsPausedReason || 'Developer Emergency Controls have paused outgoing notifications.'} Queued application emails (invitations, password resets, invoices, alerts) remain in PENDING until resumed in Developer Emergency Controls.
             </div>
           </div>
         </div>
-
-        <div className="flex items-center gap-2">
-          {hasUnsavedChanges && (
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                {changedCount} unsaved change{changedCount > 1 ? 's' : ''}
-              </span>
-              <button
-                type="button"
-                onClick={handleResetChanges}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition cursor-pointer flex items-center gap-1"
-              >
-                <Undo2 className="w-3.5 h-3.5" />
-                Reset
-              </button>
-              <button
-                type="button"
-                disabled={savingPolicies}
-                onClick={handleSaveAllPolicies}
-                className="px-4 py-1.5 rounded-xl bg-[#753C8D] hover:bg-[#633377] text-white text-xs font-bold shadow-xs cursor-pointer transition flex items-center gap-1.5"
-              >
-                {savingPolicies ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                Save Changes
-              </button>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={fetchData}
-            disabled={refreshing}
-            className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 transition shadow-xs cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Status banner */}
       {statusMessage && (
@@ -449,37 +457,44 @@ export default function OwnerEmailManagementView() {
       )}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1 flex items-center gap-1">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Delivered Emails
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+        <div className="min-w-0 p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1 flex items-center gap-1.5 leading-tight">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+            <span className="truncate">Delivered Emails</span>
           </div>
           <div className="text-2xl font-black text-emerald-600">{statistics?.totalSent ?? 0}</div>
           <div className="text-[11px] text-slate-500 mt-1">Platform successful deliveries</div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1 flex items-center gap-1">
-            <Activity className="w-3.5 h-3.5 text-amber-600" /> Pending In Outbox
+        <div className="min-w-0 p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1 flex items-center gap-1.5 leading-tight">
+            <Activity className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+            <span className="truncate">Pending In Outbox</span>
           </div>
           <div className="text-2xl font-black text-amber-600">{statistics?.totalPending ?? 0}</div>
           <div className="text-[11px] text-slate-500 mt-1">Awaiting SMTP dispatch</div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1 flex items-center gap-1">
-            <XCircle className="w-3.5 h-3.5 text-rose-600" /> Delivery Failures
+        <div className="min-w-0 p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1 flex items-center gap-1.5 leading-tight">
+            <XCircle className="w-3.5 h-3.5 shrink-0 text-rose-600" />
+            <span className="truncate">Delivery Failures</span>
           </div>
           <div className="text-2xl font-black text-rose-600">{statistics?.totalFailed ?? 0}</div>
           <div className="text-[11px] text-slate-500 mt-1">Ready for re-dispatch</div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1 flex items-center gap-1">
-            <Server className="w-3.5 h-3.5 text-purple-600" /> Platform Owner SMTP
+        <div className="min-w-0 p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1 flex items-center gap-1.5 leading-tight">
+            <Server className="w-3.5 h-3.5 shrink-0 text-purple-600" />
+            <span className="truncate">Platform Owner SMTP</span>
           </div>
-          <div className="text-sm font-bold text-slate-800 truncate mt-1">
-            {smtpForm.host ? `${smtpForm.host}:${smtpForm.port}` : 'Not configured'}
+          <div
+            className="text-sm font-bold text-slate-800 truncate mt-1"
+            title={smtpForm.host && smtpForm.port ? `${smtpForm.host}:${smtpForm.port}` : 'Not configured'}
+          >
+            {smtpForm.host && smtpForm.port ? `${smtpForm.host}:${smtpForm.port}` : 'Not configured'}
           </div>
           <div className="text-[11px] text-slate-500 mt-0.5">
             {smtpForm.active ? (
@@ -492,55 +507,40 @@ export default function OwnerEmailManagementView() {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200">
-        {[
+      <SectionTabs
+        label="Email management sections"
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        tabs={[
           { id: 'routing', label: 'Feature-Wise Routing Policies', icon: Layers },
           { id: 'smtp', label: 'Owner SMTP Credentials & Testing', icon: Server },
           { id: 'logs', label: 'Delivery Telemetry & Outbox Logs', icon: Activity },
           { id: 'health', label: 'Approved Emails & Jobs', icon: CheckCircle2 },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 transition cursor-pointer ${
-                isActive
-                  ? 'border-[#753C8D] text-[#753C8D]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+        ]}
+      />
 
       {/* TAB 1: FEATURE-WISE ROUTING POLICIES */}
       {activeTab === 'routing' && (
         <div className="space-y-4">
           {/* Controls Bar */}
-          <div className="flex flex-col md:flex-row items-center gap-3 justify-between bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
-            <div className="relative w-full md:w-80">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 justify-between bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
+            <div className="relative w-full sm:w-80 min-w-0">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Search feature by name or key..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
               />
             </div>
 
-            <div className="flex items-center gap-2 w-full md:w-auto">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto">
               <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <select
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#753C8D]"
+                className="flex-1 sm:flex-none min-w-0 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#753C8D]"
               >
                 {CATEGORIES.map((cat) => (
                   <option key={cat.id} value={cat.id}>
@@ -553,7 +553,7 @@ export default function OwnerEmailManagementView() {
                 <button
                   type="button"
                   onClick={() => handleOpenBulk(selectedCategory)}
-                  className="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-[#753C8D] font-bold text-xs transition cursor-pointer shrink-0"
+                  className="px-3 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 text-[#753C8D] font-bold text-xs transition cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   Bulk Set Category
                 </button>
@@ -561,8 +561,90 @@ export default function OwnerEmailManagementView() {
             </div>
           </div>
 
-          {/* Table */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          {/* Mobile Feature Cards */}
+          <div className="md:hidden bg-white rounded-2xl border border-slate-200/80 shadow-xs divide-y divide-slate-100 overflow-hidden">
+            {filteredFeatures.length === 0 ? (
+              <div className="px-4 py-8 text-center text-slate-400 text-xs">
+                No features found matching query.
+              </div>
+            ) : (
+              filteredFeatures.map((feat) => {
+                const pol = draftPolicies[feat.featureKey] || { routingMode: 'OWNER', fallbackToOwner: true };
+                const isMandatory = feat.mandatory;
+                const hasChanged =
+                  savedPolicies[feat.featureKey]?.routingMode !== pol.routingMode ||
+                  savedPolicies[feat.featureKey]?.fallbackToOwner !== pol.fallbackToOwner;
+
+                return (
+                  <div
+                    key={feat.featureKey}
+                    className={`p-4 space-y-3 ${hasChanged ? 'bg-amber-50/40' : ''}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+                          <span className="break-words">{feat.featureName}</span>
+                          {hasChanged && (
+                            <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title="Unsaved modification" />
+                          )}
+                        </div>
+                        <div className="text-[11px] font-mono text-purple-700 break-all mt-0.5">{feat.featureKey}</div>
+                      </div>
+                      {isMandatory ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap">
+                          <Lock className="w-3 h-3 text-amber-600" /> Mandatory
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-semibold text-slate-400 shrink-0">Optional</span>
+                      )}
+                    </div>
+
+                    {feat.description && (
+                      <p className="text-[11px] text-slate-500 leading-relaxed">{feat.description}</p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={pol.routingMode}
+                          onChange={(e) => handleRoutingChange(feat.featureKey, e.target.value)}
+                          className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold transition focus:outline-none ${
+                            pol.routingMode === 'OWNER'
+                              ? 'bg-purple-50 text-[#753C8D] border-purple-200'
+                              : pol.routingMode === 'SUPER_ADMIN'
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          <option value="OWNER">OWNER</option>
+                          <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                          {!isMandatory && <option value="DISABLED">DISABLED</option>}
+                        </select>
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-semibold text-[10px]">
+                          {feat.category}
+                        </span>
+                      </div>
+
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={pol.fallbackToOwner !== false}
+                          onChange={(e) => handleFallbackChange(feat.featureKey, e.target.checked)}
+                          className="rounded border-slate-300 text-[#753C8D] focus:ring-[#753C8D]"
+                        />
+                        <span className="text-[11px] font-medium text-slate-600 whitespace-nowrap">
+                          Fallback: {pol.fallbackToOwner !== false ? 'On' : 'Off'}
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -663,67 +745,70 @@ export default function OwnerEmailManagementView() {
 
       {/* TAB 2: OWNER SMTP CONFIGURATION & TEST */}
       {activeTab === 'smtp' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           {/* SMTP Credentials Form */}
-          <div className="md:col-span-2 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <Server className="w-4 h-4 text-[#753C8D]" />
+          <div className="lg:col-span-2 min-w-0 bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2 min-w-0">
+                <Server className="w-4 h-4 shrink-0 text-[#753C8D]" />
                 <h2 className="text-sm font-bold text-slate-800">Platform Owner SMTP Provider</h2>
               </div>
-              <label className="flex items-center gap-2 cursor-pointer">
+              <label className="flex items-center gap-2 cursor-pointer shrink-0">
                 <input
                   type="checkbox"
                   checked={smtpForm.active}
                   onChange={(e) => setSmtpForm({ ...smtpForm, active: e.target.checked })}
                   className="rounded border-slate-300 text-[#753C8D] focus:ring-[#753C8D]"
                 />
-                <span className="text-xs font-bold text-slate-700">Provider Active</span>
+                <span className="text-xs font-bold text-slate-700 whitespace-nowrap">Provider Active</span>
               </label>
             </div>
 
             <form onSubmit={handleSaveSmtp} className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                <div className="md:col-span-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                <div className="sm:col-span-2">
                   <label className="block font-bold text-slate-700 mb-1">SMTP Server Host</label>
                   <input
                     type="text"
-                    placeholder="e.g. smtp.gmail.com or mail.taxzilla.in"
+                    placeholder="e.g. smtp.your-provider.com"
                     value={smtpForm.host}
                     onChange={(e) => setSmtpForm({ ...smtpForm, host: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-                    required
+                    required={smtpForm.active}
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Port</label>
+                  <label className="block font-bold text-slate-700 mb-1">SMTP Port</label>
                   <input
                     type="number"
-                    placeholder="587 or 465"
+                    min={1}
+                    max={65535}
+                    placeholder="Guidance: 587 or 465"
                     value={smtpForm.port}
                     onChange={(e) => setSmtpForm(withSmtpPort(smtpForm, e.target.value))}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-                    required
+                    required={smtpForm.active}
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">SMTP Username / Account</label>
+                  <label className="block font-bold text-slate-700 mb-1">SMTP Username</label>
                   <input
                     type="text"
-                    placeholder="e.g. notifications@yourdomain.com"
+                    placeholder="e.g. mailer@your-domain.com"
                     value={smtpForm.username}
                     onChange={(e) => setSmtpForm({ ...smtpForm, username: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
+                    required={smtpForm.active}
                   />
                 </div>
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between">
-                    <span>SMTP Password / App Key</span>
+                    <span>SMTP Password / App Password</span>
                     {smtpForm.hasPassword && (
                       <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded">
                         Encrypted Key Stored
@@ -740,15 +825,16 @@ export default function OwnerEmailManagementView() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Sender Display Name</label>
                   <input
                     type="text"
-                    placeholder="e.g. Taxzilla Billing"
+                    placeholder="Enter sender display name"
                     value={smtpForm.fromName}
                     onChange={(e) => setSmtpForm({ ...smtpForm, fromName: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
+                    required={smtpForm.active}
                   />
                 </div>
 
@@ -756,15 +842,27 @@ export default function OwnerEmailManagementView() {
                   <label className="block font-bold text-slate-700 mb-1">Sender Email Address</label>
                   <input
                     type="email"
-                    placeholder="e.g. alice@example.com"
+                    placeholder="sender@your-domain.com"
                     value={smtpForm.fromEmail}
                     onChange={(e) => setSmtpForm({ ...smtpForm, fromEmail: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
+                    required={smtpForm.active}
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Reply-To Email Address</label>
+                  <input
+                    type="email"
+                    placeholder="reply-to@your-domain.com"
+                    value={smtpForm.replyToEmail}
+                    onChange={(e) => setSmtpForm({ ...smtpForm, replyToEmail: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 pt-2 text-xs">
                 <label className="flex items-center gap-2 cursor-pointer p-3 rounded-xl border border-slate-200">
                   <input
                     type="checkbox"
@@ -774,7 +872,7 @@ export default function OwnerEmailManagementView() {
                   />
                   <div>
                     <div className="font-bold text-slate-800">STARTTLS</div>
-                    <div className="text-[10px] text-slate-500">Port 587 recommended</div>
+                    <div className="text-[10px] text-slate-500">Guidance: port 587</div>
                   </div>
                 </label>
 
@@ -786,18 +884,22 @@ export default function OwnerEmailManagementView() {
                     className="rounded border-slate-300 text-[#753C8D] focus:ring-[#753C8D]"
                   />
                   <div>
-                    <div className="font-bold text-slate-800">Direct SSL / TLS</div>
-                    <div className="text-[10px] text-slate-500">Port 465 recommended</div>
+                    <div className="font-bold text-slate-800">SSL / TLS</div>
+                    <div className="text-[10px] text-slate-500">Guidance: port 465</div>
                   </div>
                 </label>
 
                 <div className="p-3 rounded-xl border border-slate-200">
-                  <label className="block font-bold text-slate-700 text-[11px] mb-1">Timeout (ms)</label>
+                  <label className="block font-bold text-slate-700 text-[11px] mb-1">Connection Timeout (ms)</label>
                   <input
                     type="number"
+                    min={1000}
+                    max={120000}
+                    placeholder="Guidance: 10000"
                     value={smtpForm.timeoutMs}
                     onChange={(e) => setSmtpForm({ ...smtpForm, timeoutMs: e.target.value })}
                     className="w-full px-2 py-1 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none"
+                    required={smtpForm.active}
                   />
                 </div>
               </div>
@@ -812,11 +914,17 @@ export default function OwnerEmailManagementView() {
                   <span>Save SMTP Configuration</span>
                 </button>
               </div>
+              {getSenderIdentityWarning(smtpForm.username, smtpForm.fromEmail) && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+                  <span>{getSenderIdentityWarning(smtpForm.username, smtpForm.fromEmail)}</span>
+                </div>
+              )}
             </form>
           </div>
 
           {/* Test Email Section */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+          <div className="min-w-0 bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
               <Send className="w-4 h-4 text-[#753C8D]" />
               <h2 className="text-sm font-bold text-slate-800">Send End-to-End Test Email</h2>
@@ -830,7 +938,7 @@ export default function OwnerEmailManagementView() {
                 <label className="block text-xs font-bold text-slate-700 mb-1">Recipient Email Address</label>
                 <input
                   type="email"
-                  placeholder="e.g. bob@example.com"
+                  placeholder="recipient@your-domain.com"
                   value={testEmailTo}
                   onChange={(e) => setTestEmailTo(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
@@ -864,6 +972,19 @@ export default function OwnerEmailManagementView() {
                     <span>{testResult.success ? 'Delivery Succeeded' : 'Delivery Failed'}</span>
                   </div>
                   <p className="text-[11px] leading-relaxed">{testResult.message}</p>
+                  {testResult.success && (
+                    <div className="text-[11px] space-y-0.5 pt-1 border-t border-emerald-200/70">
+                      {testResult.from && <div><strong>From:</strong> {testResult.from}</div>}
+                      {testResult.replyTo && <div><strong>Reply-To:</strong> {testResult.replyTo}</div>}
+                      {testResult.to && <div><strong>To:</strong> {testResult.to}</div>}
+                      {testResult.provider && <div><strong>Provider:</strong> {testResult.provider}</div>}
+                    </div>
+                  )}
+                  {testResult.warning && (
+                    <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
+                      {testResult.warning}
+                    </div>
+                  )}
                   {testResult.latencyMs != null && (
                     <div className="text-[10px] font-mono text-emerald-700">
                       Handshake latency: {testResult.latencyMs}ms
@@ -881,9 +1002,9 @@ export default function OwnerEmailManagementView() {
 
       {activeTab === 'logs' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between bg-white p-3.5 rounded-2xl border border-slate-200/80">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-slate-700">Filter Status:</span>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span className="text-xs font-bold text-slate-700 mr-1 whitespace-nowrap">Filter Status:</span>
               {EMAIL_LOG_FILTERS.map((st) => (
                 <button
                   key={st}
@@ -892,7 +1013,7 @@ export default function OwnerEmailManagementView() {
                     setLogStatusFilter(st);
                     setLogPage(0);
                   }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
                     logStatusFilter === st
                       ? 'bg-[#753C8D] text-white shadow-xs'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -903,23 +1024,96 @@ export default function OwnerEmailManagementView() {
               ))}
             </div>
 
-            <div className="text-xs text-slate-500">
+            <div className="text-xs font-medium text-slate-500 whitespace-nowrap shrink-0">
               Page {logPage + 1} ({logsTotal} delivery events)
             </div>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
+            {/* Mobile Cards */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {logs.length === 0 ? (
+                <div className="px-4 py-8 text-center text-slate-400 text-xs">
+                  No delivery logs recorded.
+                </div>
+              ) : (
+                logs.map((lg) => (
+                  <div key={lg.id} className="p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
+                          isEmailAccepted(lg.status)
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : lg.status === 'FAILED'
+                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                            : lg.status === 'SKIPPED'
+                            ? 'bg-slate-100 text-slate-600 border border-slate-200'
+                            : 'bg-amber-50 text-amber-700 border border-amber-200'
+                        }`}
+                      >
+                        {emailStatusLabel(lg.status)}
+                      </span>
+                      <span className="text-slate-500 font-mono text-[11px] whitespace-nowrap">
+                        {lg.createdAt ? new Date(lg.createdAt).toLocaleString() : '-'}
+                      </span>
+                    </div>
+
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="font-mono text-purple-700 font-bold text-xs break-all">
+                        {lg.featureKey}
+                      </div>
+                      <div className="font-semibold text-slate-800 text-xs break-all">
+                        {lg.recipient}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-mono text-[10px] whitespace-nowrap">
+                          {lg.provider || 'SMTP'}
+                        </span>
+                        {isEmailAccepted(lg.status) ? (
+                          <span className="text-emerald-700 font-mono text-[11px] whitespace-nowrap">
+                            {lg.latencyMs != null ? `${lg.latencyMs}ms` : 'Accepted'}
+                          </span>
+                        ) : (
+                          <span className="text-rose-600 text-[11px] break-words">
+                            {lg.sanitizedErrorMessage || '-'}
+                          </span>
+                        )}
+                      </div>
+
+                      {lg.status === 'FAILED' && (
+                        <button
+                          type="button"
+                          disabled={retryingId === lg.outboxId}
+                          onClick={() => handleRetryLog(lg.outboxId)}
+                          className="px-2.5 py-1 rounded-lg text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 transition cursor-pointer inline-flex items-center gap-1 shrink-0"
+                        >
+                          <RotateCcw
+                            className={`w-3 h-3 ${retryingId === lg.outboxId ? 'animate-spin' : ''}`}
+                          />
+                          Retry
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   <tr>
-                    <th className="px-4 py-3">Timestamp</th>
-                    <th className="px-4 py-3">Feature Key</th>
-                    <th className="px-4 py-3">Recipient</th>
-                    <th className="px-4 py-3">Provider</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Latency / Diagnostics</th>
-                    <th className="px-4 py-3 text-right">Action</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Timestamp</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Feature Key</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Recipient</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Provider</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Status</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Latency / Diagnostics</th>
+                    <th className="px-4 py-3 text-right whitespace-nowrap">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -933,19 +1127,19 @@ export default function OwnerEmailManagementView() {
                     logs.map((lg) => {
                       return (
                         <tr key={lg.id} className="hover:bg-slate-50/70 transition">
-                          <td className="px-4 py-3 text-slate-500 font-mono text-[11px]">
+                          <td className="px-4 py-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">
                             {lg.createdAt ? new Date(lg.createdAt).toLocaleString() : '-'}
                           </td>
-                          <td className="px-4 py-3 font-mono text-purple-700 font-bold">{lg.featureKey}</td>
+                          <td className="px-4 py-3 font-mono text-purple-700 font-bold whitespace-nowrap">{lg.featureKey}</td>
                           <td className="px-4 py-3 font-semibold text-slate-800">{lg.recipient}</td>
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3 whitespace-nowrap">
                             <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-mono text-[10px]">
                               {lg.provider || 'SMTP'}
                             </span>
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3 whitespace-nowrap">
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
                                 isEmailAccepted(lg.status)
                                   ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                   : lg.status === 'FAILED'
@@ -969,13 +1163,13 @@ export default function OwnerEmailManagementView() {
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-right">
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
                             {lg.status === 'FAILED' && (
                               <button
                                 type="button"
                                 disabled={retryingId === lg.outboxId}
                                 onClick={() => handleRetryLog(lg.outboxId)}
-                                className="px-2.5 py-1 rounded-lg text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 transition cursor-pointer flex items-center gap-1 ml-auto"
+                                className="px-2.5 py-1 rounded-lg text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 transition cursor-pointer inline-flex items-center gap-1 ml-auto"
                               >
                                 <RotateCcw
                                   className={`w-3 h-3 ${retryingId === lg.outboxId ? 'animate-spin' : ''}`}

@@ -19,6 +19,7 @@ import {
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
+  Printer,
   Receipt,
   Settings,
   Shield,
@@ -92,6 +93,7 @@ const OWNER_NAV_GROUPS = [
     group: 'Settings',
     items: [
       { to: '/owner/settings', label: 'Platform Settings', icon: Settings },
+      { to: '/owner/settings/print', label: 'Print Settings', icon: Printer },
       // { to: '/owner/account', label: 'My Account & Security', icon: UserCheck },
     ],
   },

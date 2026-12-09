@@ -27,6 +27,29 @@ import {
 import api from '../../../services/api';
 import HierarchyBusinessOverview from './HierarchyBusinessOverview';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import { CustomizeMenu, useWidgetPreferences } from '../../../features/dashboard/components/CustomizeMenu';
+
+const SUPER_ADMIN_WIDGET_CATALOG = [
+  {
+    category: 'Platform KPIs',
+    items: [
+      { id: 'saActiveAdminsKpi', label: 'Active Admins' },
+      { id: 'saExpiringFourteenKpi', label: 'Expiring in 14d' },
+      { id: 'saUsersFirmsKpi', label: 'Users & Firms' },
+      { id: 'saGmvThirtyKpi', label: '30-Day GMV' },
+    ],
+  },
+  {
+    category: 'Overview & Governance',
+    items: [
+      { id: 'saHierarchyOverview', label: 'Hierarchy Business Overview' },
+      { id: 'saThroughputTrend', label: 'Platform Throughput Trend' },
+      { id: 'saTopOrganizations', label: 'Top Organizations by 30-Day Sales' },
+      { id: 'saExpiringTenancies', label: 'Tenancies Expiring Within 14 Days' },
+      { id: 'saRecentAuditLogs', label: 'Recent Security & Governance Events' },
+    ],
+  },
+];
 
 const isoDay = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -43,6 +66,7 @@ const formatTime = (value) => {
 export default function SuperAdminDashboardView() {
   const [trendMetric, setTrendMetric] = useState('sales');
   const [trendDays, setTrendDays] = useState(30);
+  const { hiddenWidgets, isHidden, toggleWidget, resetWidgets } = useWidgetPreferences('taxzilla_super_admin_hidden_widgets');
 
   // 1. KPI Cards Query
   const { data: dashboardData, isLoading: kpisLoading } = useQuery({
@@ -133,12 +157,22 @@ export default function SuperAdminDashboardView() {
             <FileText className="w-3.5 h-3.5 text-slate-500" />
             <span>Audit Trail</span>
           </Link>
+          <CustomizeMenu
+            catalog={SUPER_ADMIN_WIDGET_CATALOG}
+            title="Customize Super Admin"
+            subtitle="Show or hide executive widgets"
+            hiddenWidgets={hiddenWidgets}
+            onToggleWidget={toggleWidget}
+            onReset={resetWidgets}
+          />
         </>}
       />
 
-      {/* 2. PRIMARY PLATFORM KPIS (SHARPENED 6-CARD GRID) */}
+      {/* 2. PRIMARY PLATFORM KPIS (SHARPENED 4-CARD GRID) */}
+      {(!isHidden('saActiveAdminsKpi') || !isHidden('saExpiringFourteenKpi') || !isHidden('saUsersFirmsKpi') || !isHidden('saGmvThirtyKpi')) && (
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-3.5">
         {/* Card 1: Active Admins & Organizations */}
+        {!isHidden('saActiveAdminsKpi') && (
         <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs hover:border-slate-300 transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between text-slate-400 mb-1.5">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Active Admins</span>
@@ -165,8 +199,10 @@ export default function SuperAdminDashboardView() {
             )}
           </div>
         </div>
+        )}
 
         {/* Card 2: Tenancy Renewal Radar */}
+        {!isHidden('saExpiringFourteenKpi') && (
         <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs hover:border-slate-300 transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between text-slate-400 mb-1.5">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Expiring in 14d</span>
@@ -181,8 +217,10 @@ export default function SuperAdminDashboardView() {
             </span>
           </div>
         </div>
+        )}
 
         {/* Card 3: Users & Registered Firms */}
+        {!isHidden('saUsersFirmsKpi') && (
         <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs hover:border-slate-300 transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between text-slate-400 mb-1.5">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Users & Firms</span>
@@ -203,8 +241,10 @@ export default function SuperAdminDashboardView() {
             </Link>
           </div>
         </div>
+        )}
 
         {/* Card 4: 30-Day Sales Volume */}
+        {!isHidden('saGmvThirtyKpi') && (
         <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs hover:border-slate-300 transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between text-slate-400 mb-1.5">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">30-Day GMV</span>
@@ -231,15 +271,19 @@ export default function SuperAdminDashboardView() {
             )}
           </div>
         </div>
+        )}
       </div>
+      )}
 
       {/* 2b. COMBINED BUSINESS DATA OF THE SUPER ADMIN'S HIERARCHY (backend-authorized, read-only) */}
-      <HierarchyBusinessOverview />
+      {!isHidden('saHierarchyOverview') && <HierarchyBusinessOverview />}
 
       {/* 3. PLATFORM THROUGHPUT TREND + PLATFORM HEALTH RADAR (SHARPENED GRID) */}
+      {(!isHidden('saThroughputTrend') || !isHidden('saTopOrganizations')) && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left (8 Cols): Platform Throughput Trend Chart */}
-        <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200/90 p-5 shadow-2xs flex flex-col justify-between">
+        {!isHidden('saThroughputTrend') && (
+        <div className={`${isHidden('saTopOrganizations') ? 'lg:col-span-12' : 'lg:col-span-8'} bg-white rounded-xl border border-slate-200/90 p-5 shadow-2xs flex flex-col justify-between`}>
           <div>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 mb-4">
               <div>
@@ -359,12 +403,13 @@ export default function SuperAdminDashboardView() {
             </div>
           </div>
         </div>
+        )}
 
 
         {/* Top 10 Organizations by 30-Day Sales Volume */}
 
-
-        <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200/90 p-5 shadow-2xs flex flex-col justify-between">
+        {!isHidden('saTopOrganizations') && (
+        <div className={`${isHidden('saThroughputTrend') ? 'lg:col-span-12' : 'lg:col-span-4'} bg-white rounded-xl border border-slate-200/90 p-5 shadow-2xs flex flex-col justify-between`}>
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
               <h2 className="font-bold text-slate-900 text-sm flex items-center gap-2">
@@ -406,10 +451,13 @@ export default function SuperAdminDashboardView() {
             )}
           </div>
         </div>
+        )}
 
       </div>
+      )}
 
       {/* 4. TWO-COLUMN TENANCY RADAR: Top Organizations & Expiring Tenancies */}
+      {!isHidden('saExpiringTenancies') && (
       <div className="grid lg:col-span-4 grid-cols-1 lg:grid-cols-2 gap-5">
 
 
@@ -456,8 +504,10 @@ export default function SuperAdminDashboardView() {
           </div>
         </div>
       </div>
+      )}
 
       {/* 5. RECENT PLATFORM SECURITY & GOVERNANCE AUDIT TRAIL */}
+      {!isHidden('saRecentAuditLogs') && (
       <div className="bg-white rounded-xl border border-slate-200/90 p-5 shadow-2xs">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
           <div>
@@ -514,6 +564,7 @@ export default function SuperAdminDashboardView() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

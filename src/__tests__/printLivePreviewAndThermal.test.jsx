@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PrintSettingsTab from '../components/views/settings/PrintSettingsTab';
 import ThermalPrintSettings, { DEFAULT_THERMAL_SETTINGS, getThermalSettings } from '../components/views/settings/ThermalPrintSettings';
 import PrintDocumentPreview from '../components/views/settings/print/PrintDocumentPreview';
+import * as documentService from '../documents/documentService';
 import { businessProfileService } from '../utils/businessProfile';
 import { getDefaultColumnsForDocType } from '../utils/documentDataService';
 import printResolver, { resolveEffectivePrintConfig } from '../utils/printConfigurationResolver';
@@ -278,5 +279,79 @@ describe('Print Live Preview and Thermal Printer Full Suite', () => {
     act(() => testPrintBtn.click());
     await act(async () => { await vi.waitFor(() => expect(document.querySelector('#taxzilla-print-frame')?.contentDocument?.body?.textContent).toBeTruthy()); });
     expect(printSpy).not.toHaveBeenCalled();
+  });
+
+  it('10. Print Behavior: Directly Download PDF defaultAction triggers PDF download instead of print dialog', async () => {
+    const dlSpy = vi.spyOn(documentService, 'downloadDocumentPdf').mockResolvedValue({ ok: true });
+    const notifySpy = vi.fn();
+    const effective = { ...resolveEffectivePrintConfig('sale'), defaultAction: 'download' };
+
+    act(() => {
+      root.render(
+        <PrintDocumentPreview
+          config={effective}
+          selectedDocType="sale"
+          onSelectDocType={() => {}}
+          showNotification={notifySpy}
+        />
+      );
+    });
+
+    const testPrintBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent.includes('Test Print'));
+    expect(testPrintBtn.textContent).toContain('Test Print (PDF)');
+
+    await act(async () => {
+      testPrintBtn.click();
+    });
+
+    expect(dlSpy).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('#taxzilla-print-frame')).toBeNull();
+    expect(notifySpy).toHaveBeenCalledWith('PDF downloaded using current print settings');
+  });
+
+  it('11. Print Behavior: printCopies renders all copies in live preview and prints all copies', async () => {
+    const effective = { ...resolveEffectivePrintConfig('sale'), printCopies: 3, printOriginalDuplicate: true };
+
+    act(() => {
+      root.render(
+        <PrintDocumentPreview
+          config={effective}
+          selectedDocType="sale"
+          onSelectDocType={() => {}}
+        />
+      );
+    });
+
+    expect(container.textContent).toContain('3 copies');
+    expect(container.textContent).toContain('Original for Recipient');
+    expect(container.textContent).toContain('Duplicate for Transporter');
+    expect(container.textContent).toContain('Triplicate for Supplier');
+
+    const testPrintBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent.includes('Test Print'));
+    act(() => testPrintBtn.click());
+    await act(async () => { await vi.waitFor(() => expect(document.querySelector('#taxzilla-print-frame')?.contentDocument?.body?.textContent).toBeTruthy()); });
+
+    const printedText = document.querySelector('#taxzilla-print-frame').contentDocument.body.textContent;
+    expect(printedText).toContain('Original for Recipient');
+    expect(printedText).toContain('Duplicate for Transporter');
+    expect(printedText).toContain('Triplicate for Supplier');
+  });
+
+  it('12. Print Behavior: extraSpacePdf adds top spacing to preview CSS', () => {
+    const effective = { ...resolveEffectivePrintConfig('sale'), topMargin: 10, extraSpacePdf: 20 };
+
+    act(() => {
+      root.render(
+        <PrintDocumentPreview
+          config={effective}
+          selectedDocType="sale"
+          onSelectDocType={() => {}}
+        />
+      );
+    });
+
+    const styleEl = container.querySelector('#live-print-document-preview style');
+    expect(styleEl).not.toBeNull();
+    expect(styleEl.textContent).toContain('padding:30mm');
   });
 });

@@ -30,7 +30,7 @@ export default function DashboardPage({
   onNavigateToRoute,
 }) {
   const queryClient = useQueryClient();
-  const { range, from, to, setRange, hiddenWidgets, toggleWidget, flushHiddenWidgets } = useDashboardRange();
+  const { range, from, to, setRange, hiddenWidgets, toggleWidget, flushHiddenWidgets, resetWidgets } = useDashboardRange();
   const { can } = useDashboardPermissions();
 
   const isHidden = (key) => hiddenWidgets.includes(key);
@@ -101,6 +101,7 @@ export default function DashboardPage({
           onNavigate={safeNavigate}
           hiddenWidgets={hiddenWidgets}
           onToggleWidget={toggleWidget}
+          onResetWidgets={resetWidgets}
           onCustomizeClose={flushHiddenWidgets}
         />
       )}

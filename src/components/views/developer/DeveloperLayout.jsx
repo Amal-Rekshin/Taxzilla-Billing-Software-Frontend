@@ -21,6 +21,8 @@ import {
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
+  Printer,
+  Settings,
   Shield,
   ShieldCheck,
   Siren,
@@ -97,6 +99,10 @@ const NAV_GROUPS = [
   {
     group: 'Security',
     items: [{ to: '/developer/ip-allowlist', label: 'IP Allowlist', icon: ShieldCheck }],
+  },
+  {
+    group: 'Settings',
+    items: [{ to: '/developer/settings/print', label: 'Print Settings', icon: Printer }],
   },
 ];
 

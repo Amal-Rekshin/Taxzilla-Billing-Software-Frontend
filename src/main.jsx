@@ -10,6 +10,11 @@ import { NotificationProvider } from './context/NotificationContext'
 import { registerDashboardInvalidation } from './features/dashboard/dashboardInvalidation'
 import './index.css'
 import { PortalBrandingProvider } from './features/branding/PortalBrandingContext';
+import { initWebVitalsMonitor } from './utils/perfMonitor';
+
+if (import.meta.env.VITE_ENABLE_PERF_MONITOR === 'true') {
+  initWebVitalsMonitor();
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {

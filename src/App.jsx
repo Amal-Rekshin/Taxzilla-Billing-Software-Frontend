@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Profiler, Suspense, useEffect, useRef, useState } from 'react';
 import { env } from './config/env';
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { DocumentNumberNotice } from './components/common/DocumentNumberHint';
@@ -136,6 +136,7 @@ const DeveloperDataExplorerView = lazyWithRetry(() => import('./components/views
 const DeveloperFeatureFlagsView = lazyWithRetry(() => import('./components/views/developer/DeveloperFeatureFlagsView'));
 const DeveloperEmergencyControlsView = lazyWithRetry(() => import('./components/views/developer/DeveloperEmergencyControlsView'));
 const DeveloperEmailManagementView = lazyWithRetry(() => import('./components/views/developer/DeveloperEmailManagementView'));
+const DeveloperSettingsView = lazyWithRetry(() => import('./components/views/developer/DeveloperSettingsView'));
 const ApiExplorerView = lazyWithRetry(() => import('./components/views/developer/api-explorer/ApiExplorerView'));
 const OwnerLayout = lazyWithRetry(() => import('./components/views/owner/OwnerLayout'));
 const OwnerDashboardView = lazyWithRetry(() => import('./components/views/owner/OwnerDashboardView'));
@@ -171,6 +172,7 @@ import { analyzeAndSyncAllPlacesFromSessionStorage } from './services/sessionOrc
 import salesStorage from './utils/salesStorage';
 import settingsStorage from './utils/settingsStorage';
 import { applyAppZoom, getAppZoom } from './utils/zoomUtils';
+import { isPerfMonitorEnabled, onRouteProfilerRender, recordRouteNavigation } from './utils/perfMonitor';
 
 // Accessible in-page loading fallback for lazy-loaded route views
 const ViewLoadingFallback = () => (
@@ -571,6 +573,23 @@ export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
   const auth = useAuth();
+  const routeNavStartRef = useRef(typeof performance !== 'undefined' ? performance.now() : 0);
+  const lastTrackedPathRef = useRef(location.pathname);
+
+  if (lastTrackedPathRef.current !== location.pathname) {
+    lastTrackedPathRef.current = location.pathname;
+    routeNavStartRef.current = typeof performance !== 'undefined' ? performance.now() : 0;
+  }
+
+  useEffect(() => {
+    if (!isPerfMonitorEnabled()) return undefined;
+    const start = routeNavStartRef.current;
+    const path = location.pathname;
+    const rafId = requestAnimationFrame(() => {
+      recordRouteNavigation(path, (typeof performance !== 'undefined' ? performance.now() : 0) - start);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [location.pathname]);
 
   // Organization and user status checks for banners and blockers
   const orgStatus = auth?.organization?.status;
@@ -607,7 +626,15 @@ export default function App() {
       auth?.subscriptionAccess?.isExpired ||
       (expiryTargetMs !== null && expiryTargetMs <= Date.now())
   );
-  const isExpiringSoon = !isEffectivelyExpired && daysLeft !== null && daysLeft <= 7 && daysLeft >= 0;
+  const effectiveDaysLeft =
+    daysLeft ??
+    (typeof auth?.subscriptionAccess?.daysRemaining === 'number'
+      ? auth.subscriptionAccess.daysRemaining
+      : expiryTargetMs !== null
+        ? Math.max(0, Math.floor((expiryTargetMs - Date.now()) / 86_400_000))
+        : null);
+  const isExpiringSoon =
+    !isEffectivelyExpired && effectiveDaysLeft !== null && effectiveDaysLeft <= 7 && effectiveDaysLeft >= 0;
 
   // F3: Authentication backed strictly by in-memory token and /auth/me
   const [isAuthenticated, setIsAuthenticated] = useState(() => authStore.isAuthenticated());
@@ -1473,10 +1500,10 @@ export default function App() {
             <AlertTriangle className="w-4 h-4 shrink-0 text-slate-950" />
             <span>
               Your organization subscription expires in{' '}
-              {isSubDayExpiry(expiryTarget, daysLeft) ? (
-                <LiveExpiryCountdown target={expiryTarget} daysRemaining={daysLeft} expiredLabel="Expired" />
+              {isSubDayExpiry(expiryTarget, effectiveDaysLeft) ? (
+                <LiveExpiryCountdown target={expiryTarget} daysRemaining={effectiveDaysLeft} expiredLabel="Expired" />
               ) : (
-                `${daysLeft} day${daysLeft > 1 ? 's' : ''}`
+                `${effectiveDaysLeft} day${effectiveDaysLeft === 1 ? '' : 's'}`
               )}
               . Please contact your administrator or Taxzilla to renew.
             </span>
@@ -1571,7 +1598,9 @@ export default function App() {
                   }
                 >
                   <Suspense fallback={<ViewLoadingFallback />}>
-                    <Routes>
+                    {(() => {
+                      const routesEl = (
+                        <Routes>
                       {/* Redirects & Error Pages */}
                       <Route path="/" element={<RoleBasedRedirect />} />
                       <Route path="/login" element={<RoleBasedRedirect />} />
@@ -2553,6 +2582,9 @@ export default function App() {
                         <Route path="support" element={<CustomerSupportView />} />
                         <Route path="help" element={<HelpDocumentationView />} />
                         <Route path="email-management" element={<DeveloperEmailManagementView />} />
+                        <Route path="settings" element={<DeveloperSettingsView />} />
+                        <Route path="settings/print" element={<DeveloperSettingsView />} />
+                        <Route path="print-settings" element={<Navigate to="/developer/settings/print" replace />} />
                       </Route>
 
                       {/* 17. Owner (Super Super Admin) Panel Route Tree */}
@@ -2571,6 +2603,8 @@ export default function App() {
                         <Route path="payments" element={<RequirePermission code="billing.view"><PlatformPaymentsView /></RequirePermission>} />
                         <Route path="analytics" element={<RequirePermission code="analytics.view"><OwnerAnalyticsView /></RequirePermission>} />
                         <Route path="settings" element={<RequirePermission code="settings.platform.edit"><OwnerSettingsView /></RequirePermission>} />
+                        <Route path="settings/print" element={<RequirePermission code="settings.platform.edit"><OwnerSettingsView initialTab="print" /></RequirePermission>} />
+                        <Route path="print-settings" element={<Navigate to="/owner/settings/print" replace />} />
                         <Route path="communications" element={<RequirePermission code="announcement.send"><CommunicationCenterView /></RequirePermission>} />
                         <Route path="communication" element={<RequirePermission code="announcement.send"><CommunicationCenterView /></RequirePermission>} />
                         <Route path="support" element={<RequirePermission code="support.manage"><CustomerSupportView /></RequirePermission>} />
@@ -2594,7 +2628,16 @@ export default function App() {
 
                       {/* Fallback 404 Error Page */}
                       <Route path="*" element={<ErrorPageView />} />
-                    </Routes>
+                        </Routes>
+                      );
+                      return isPerfMonitorEnabled() ? (
+                        <Profiler id={`route:${location.pathname}`} onRender={onRouteProfilerRender}>
+                          {routesEl}
+                        </Profiler>
+                      ) : (
+                        routesEl
+                      );
+                    })()}
                   </Suspense>
                 </ReadOnlyPageGuard>
               </SubscriptionAccessGuard>

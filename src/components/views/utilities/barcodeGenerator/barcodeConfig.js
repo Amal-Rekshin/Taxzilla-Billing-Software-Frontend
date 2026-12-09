@@ -146,6 +146,15 @@ export function generateBarcodeSvgString(code, options = {}) {
   }
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /**
  * Print Engine: Prepares printable HTML and launches native browser print dialog
  */
@@ -157,7 +166,11 @@ export function printBarcodeLabels({
   businessName,
   onSuccess,
 }) {
-  const cfg = currentSizeConfig;
+  const cfg = currentSizeConfig || DEFAULT_LABEL_SIZES['2 Labels (50×25mm)'];
+  const cols = Math.max(1, Number(cfg.cols) || 2);
+  const widthMm = Number(cfg.widthMm) || 50;
+  const heightMm = Number(cfg.heightMm) || 25;
+  const gapMm = Number(cfg.gapMm) || 2;
   const stickersHtml = stickers
     .map((stk) => {
       const svgHtml = generateBarcodeSvgString(stk.itemCode || 'CODE', {
@@ -167,15 +180,15 @@ export function printBarcodeLabels({
 
       return `
         <div class="sticker-card">
-          ${additionalFields.companyName && stk.header ? `<div class="sticker-header">${stk.header}</div>` : ''}
+          ${additionalFields.companyName && stk.header ? `<div class="sticker-header">${escapeHtml(stk.header)}</div>` : ''}
           <div class="sticker-barcode">
             ${svgHtml}
           </div>
-          ${additionalFields.itemCode ? `<div class="sticker-code">${stk.itemCode || ''}</div>` : ''}
-          ${additionalFields.mrp && stk.line1 ? `<div class="sticker-line">${stk.line1}</div>` : ''}
-          ${additionalFields.salePrice && stk.line2 ? `<div class="sticker-line">${stk.line2}</div>` : ''}
-          ${additionalFields.line3 && stk.line3 ? `<div class="sticker-line">${stk.line3}</div>` : ''}
-          ${additionalFields.line4 && stk.line4 ? `<div class="sticker-line">${stk.line4}</div>` : ''}
+          ${additionalFields.itemCode ? `<div class="sticker-code">${escapeHtml(stk.itemCode || '')}</div>` : ''}
+          ${additionalFields.mrp && stk.line1 ? `<div class="sticker-line">${escapeHtml(stk.line1)}</div>` : ''}
+          ${additionalFields.salePrice && stk.line2 ? `<div class="sticker-line">${escapeHtml(stk.line2)}</div>` : ''}
+          ${additionalFields.line3 && stk.line3 ? `<div class="sticker-line">${escapeHtml(stk.line3)}</div>` : ''}
+          ${additionalFields.line4 && stk.line4 ? `<div class="sticker-line">${escapeHtml(stk.line4)}</div>` : ''}
         </div>
       `;
     })
@@ -183,14 +196,14 @@ export function printBarcodeLabels({
 
   const isThermal = printerType === 'label';
   const pageCss = isThermal
-    ? `@page { size: ${cfg.widthMm * cfg.cols + (cfg.cols > 1 ? cfg.gapMm : 0)}mm ${cfg.heightMm}mm; margin: 0; }`
+    ? `@page { size: ${widthMm * cols + (cols > 1 ? gapMm : 0)}mm ${heightMm}mm; margin: 0; }`
     : `@page { size: A4 portrait; margin: 8mm 6mm; }`;
 
   const printHtml = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Barcode Labels - ${businessName}</title>
+  <title>Barcode Labels - ${escapeHtml(businessName || 'Taxzilla')}</title>
   <style>
     ${pageCss}
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -202,14 +215,14 @@ export function printBarcodeLabels({
     }
     .print-grid {
       display: grid;
-      grid-template-columns: repeat(${cfg.cols}, ${cfg.widthMm}mm);
-      gap: ${cfg.gapMm || 2}mm;
+      grid-template-columns: repeat(${cols}, ${widthMm}mm);
+      gap: ${gapMm}mm;
       justify-content: ${isThermal ? 'center' : 'start'};
       padding: ${isThermal ? '0' : '4mm'};
     }
     .sticker-card {
-      width: ${cfg.widthMm}mm;
-      height: ${cfg.heightMm}mm;
+      width: ${widthMm}mm;
+      height: ${heightMm}mm;
       padding: 1.5mm 2mm;
       display: flex;
       flex-direction: column;
@@ -278,32 +291,50 @@ export function printBarcodeLabels({
 </body>
 </html>`;
 
-  let printFrame = document.getElementById('taxzilla-barcode-print-frame');
-  if (!printFrame) {
-    printFrame = document.createElement('iframe');
-    printFrame.id = 'taxzilla-barcode-print-frame';
-    printFrame.style.position = 'fixed';
-    printFrame.style.right = '0';
-    printFrame.style.bottom = '0';
-    printFrame.style.width = '0';
-    printFrame.style.height = '0';
-    printFrame.style.border = '0';
-    document.body.appendChild(printFrame);
+  const oldFrame = document.getElementById('taxzilla-barcode-print-frame');
+  if (oldFrame) oldFrame.remove();
+
+  const printFrame = document.createElement('iframe');
+  printFrame.id = 'taxzilla-barcode-print-frame';
+  printFrame.setAttribute('aria-hidden', 'true');
+  printFrame.style.position = 'fixed';
+  printFrame.style.left = '-9999px';
+  printFrame.style.top = '0';
+  printFrame.style.width = '210mm';
+  printFrame.style.height = '297mm';
+  printFrame.style.border = '0';
+  printFrame.style.opacity = '0';
+  printFrame.style.pointerEvents = 'none';
+  document.body.appendChild(printFrame);
+
+  const frameWin = printFrame.contentWindow;
+  const frameDoc = frameWin?.document || printFrame.contentDocument;
+
+  if (frameDoc) {
+    frameDoc.open();
+    frameDoc.write(printHtml);
+    frameDoc.close();
   }
-
-  const frameDoc =
-    printFrame.contentWindow ||
-    printFrame.contentDocument.document ||
-    printFrame.contentDocument;
-
-  frameDoc.document.open();
-  frameDoc.document.write(printHtml);
-  frameDoc.document.close();
 
   if (onSuccess) onSuccess();
 
   setTimeout(() => {
-    frameDoc.focus();
-    frameDoc.print();
-  }, 350);
+    try {
+      if (frameWin && typeof frameWin.print === 'function') {
+        frameWin.focus();
+        frameWin.print();
+        return;
+      }
+    } catch {
+      // Fall through to popup fallback
+    }
+    const popup = window.open('', '_blank', 'width=840,height=680');
+    if (popup) {
+      popup.document.open();
+      popup.document.write(printHtml);
+      popup.document.close();
+      popup.focus();
+      setTimeout(() => popup.print(), 250);
+    }
+  }, 200);
 }

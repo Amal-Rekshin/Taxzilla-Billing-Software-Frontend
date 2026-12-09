@@ -79,7 +79,7 @@ export default function OwnerDeveloperActivityView() {
       <PageSectionHeader
         icon={Terminal}
         title="Developer Activity Timeline"
-        description="Audited Level 1 Developer actions: logins, View-As sessions, database restores, emergency controls, feature flags, and IP allowlist modifications. Click any entry to inspect full log details and payload."
+        description="Audited Developer every actions modifications. Click any entry to inspect full log details and payload."
         actions={<>
           <button
             type="button"

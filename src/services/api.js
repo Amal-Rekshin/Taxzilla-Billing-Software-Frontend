@@ -712,9 +712,9 @@ async function renewSession(tokenAtStart) {
       traceId: response.headers?.get?.('X-Trace-Id') || undefined,
     };
 
-    if (response.status === 401) {
+    if (response.status === 401 || (response.status === 403 && data?.code === 'IP_NOT_ALLOWED')) {
       if (!authStore.hasSession()) return null; // the user signed out while the reply was on its way
-      recordSessionEvent('refresh_rejected', { ...details, ...sessionIdentity() });
+      recordSessionEvent('refresh_rejected', { ...details, ...(data?.code ? { code: data.code } : {}), ...sessionIdentity() });
       endRejectedSession(response.status);
       return null;
     }
@@ -1023,6 +1023,14 @@ async function _doApiRequest(endpoint, options = {}) {
   }
 
   if (!response.ok) {
+    if (
+      response.status === 403 &&
+      body?.code === 'IP_NOT_ALLOWED' &&
+      !isPublicAuth &&
+      (authStore.getUser()?.accountType === 'OWNER' || endpoint === '/auth/me')
+    ) {
+      authStore.clear(true, 'IP_NOT_ALLOWED');
+    }
     if (response.status === 503 && body?.code === 'MAINTENANCE') {
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('taxzilla:maintenance', { detail: body }));
@@ -3322,6 +3330,15 @@ export const api = {
         params.set('size', String(size));
         return apiRequest(`/api/owner/admins?${params.toString()}`);
       },
+      async get(id) {
+        return apiRequest(`/api/owner/admins/${id}`);
+      },
+      async update(id, payload) {
+        return apiRequest(`/api/owner/admins/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+      },
       async reassign(payload, stepUpToken) {
         return apiRequest('/api/owner/admins/reassign', {
           method: 'POST',
@@ -5084,6 +5101,15 @@ export const api = {
   },
 
   printSettings: {
+    async getBundle(options = {}) {
+      return apiRequest('/api/print-settings/bundle', { skipDedupe: true, ...options });
+    },
+    async resetMyCustomization(options = {}) {
+      return apiRequest('/api/print-settings/reset-my-customization', {
+        method: 'POST',
+        ...options,
+      });
+    },
     async getGlobal(options = {}) {
       return apiRequest('/api/print-settings', options);
     },
@@ -5125,6 +5151,54 @@ export const api = {
         method: 'POST',
         ...options,
       });
+    },
+    developer: {
+      async getBundle(options = {}) {
+        return apiRequest('/api/dev/print-settings/bundle', { skipDedupe: true, ...options });
+      },
+      async saveBulk(data, options = {}) {
+        return apiRequest('/api/dev/print-settings/bulk', {
+          method: 'PUT',
+          body: JSON.stringify(data),
+          ...options,
+        });
+      },
+      async resetPlatform(options = {}) {
+        return apiRequest('/api/dev/print-settings/reset-platform', {
+          method: 'POST',
+          ...options,
+        });
+      },
+      async resetOverrides(options = {}) {
+        return apiRequest('/api/dev/print-settings/reset-overrides', {
+          method: 'POST',
+          ...options,
+        });
+      },
+    },
+    owner: {
+      async getFirms(options = {}) {
+        return apiRequest('/api/owner/print-settings/firms', { skipDedupe: true, ...options });
+      },
+      async getBundle(firmId = null, options = {}) {
+        const qs = firmId ? `?firmId=${encodeURIComponent(firmId)}` : '';
+        return apiRequest(`/api/owner/print-settings/bundle${qs}`, { skipDedupe: true, ...options });
+      },
+      async saveBulk(data, firmId = null, options = {}) {
+        const qs = firmId ? `?firmId=${encodeURIComponent(firmId)}` : '';
+        return apiRequest(`/api/owner/print-settings/bulk${qs}`, {
+          method: 'PUT',
+          body: JSON.stringify(data),
+          ...options,
+        });
+      },
+      async resetFirm(firmId = null, options = {}) {
+        const qs = firmId ? `?firmId=${encodeURIComponent(firmId)}` : '';
+        return apiRequest(`/api/owner/print-settings/reset-firm${qs}`, {
+          method: 'POST',
+          ...options,
+        });
+      },
     },
   },
 

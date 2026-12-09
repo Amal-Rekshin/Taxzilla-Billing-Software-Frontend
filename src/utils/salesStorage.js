@@ -1342,11 +1342,14 @@ export function mapBackendJobWorkToFrontend(j) {
 
 let lastSalesSyncTime = 0;
 let lastPaymentsAndExpensesSyncTime = 0;
+let lastJobWorkOutSyncTime = 0;
+let jobWorkOutSyncInFlight = null;
 let lastSyncError = null;
 
 export function invalidateSalesCache() {
   lastSalesSyncTime = 0;
   lastPaymentsAndExpensesSyncTime = 0;
+  lastJobWorkOutSyncTime = 0;
 }
 
 function emitSalesUpdate(key, data) {
@@ -1812,6 +1815,7 @@ export const salesStorage = {
           const jwList = jwRes?.content || (Array.isArray(jwRes) ? jwRes : []);
           if (Array.isArray(jwList)) {
             inMemoryJobWorkOut = jwList.map(mapBackendJobWorkToFrontend);
+            lastJobWorkOutSyncTime = Date.now();
           }
         } else {
           console.warn('[salesStorage] Failed to sync job work outs from database:', jwResult.reason?.message || jwResult.reason);
@@ -1855,6 +1859,48 @@ export const salesStorage = {
   needsFullDocument,
   resolveDocumentType,
 
+  async syncJobWorkOuts(force = false) {
+    if (!force && Date.now() - lastJobWorkOutSyncTime < 15000 && lastJobWorkOutSyncTime > 0) {
+      return inMemoryJobWorkOut;
+    }
+    if (jobWorkOutSyncInFlight) return jobWorkOutSyncInFlight;
+
+    const firmAtStart = authStore?.getBusinessId?.();
+    const mySyncToken = activePaymentsSyncToken;
+    const isStaleJwSync = () =>
+      mySyncToken !== activePaymentsSyncToken ||
+      String(authStore?.getBusinessId?.() || '') !== String(firmAtStart || '');
+
+    jobWorkOutSyncInFlight = (async () => {
+      if (authStore.shouldSkipFirmSync?.()) return inMemoryJobWorkOut;
+      try {
+        const jwRes = await fetchPagedContent((q) => api.jobWorkOut.list(q));
+        if (isStaleJwSync()) return inMemoryJobWorkOut;
+        const jwList = jwRes?.content || (Array.isArray(jwRes) ? jwRes : []);
+        if (Array.isArray(jwList)) {
+          inMemoryJobWorkOut = jwList.map(mapBackendJobWorkToFrontend);
+          lastJobWorkOutSyncTime = Date.now();
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('taxzilla_sales_data_updated', {
+                detail: { key: 'jobWorkOut', data: inMemoryJobWorkOut },
+              })
+            );
+          }
+        }
+      } catch (err) {
+        console.warn('[salesStorage] Failed to sync job work outs:', err?.message || err);
+      } finally {
+        if (!isStaleJwSync()) {
+          jobWorkOutSyncInFlight = null;
+        }
+      }
+      return inMemoryJobWorkOut;
+    })();
+
+    return jobWorkOutSyncInFlight;
+  },
+
   /**
    * Syncs only Payments (In/Out), Expenses, and Job Work Out.
    * Used after bootstrap so we don't refetch the 8 transaction types that bootstrap already populated.
@@ -1886,9 +1932,16 @@ export const salesStorage = {
         ]);
         if (isStalePaySync()) return;
 
+        const jwAlreadyFresh = !force && Date.now() - lastJobWorkOutSyncTime < 15000 && lastJobWorkOutSyncTime > 0;
+        const jwPromise = jwAlreadyFresh
+          ? Promise.resolve(inMemoryJobWorkOut)
+          : !force && jobWorkOutSyncInFlight
+            ? jobWorkOutSyncInFlight
+            : fetchPagedContent((q) => api.jobWorkOut.list(q));
+
         const [expResult, jwResult] = await Promise.allSettled([
           fetchPagedContent((q) => api.expenses.list(q)),
-          fetchPagedContent((q) => api.jobWorkOut.list(q)),
+          jwPromise,
         ]);
         if (isStalePaySync()) return;
 
@@ -1942,11 +1995,12 @@ export const salesStorage = {
           inMemoryExpenses = expList.map(mapBackendExpenseToFrontend);
         }
 
-        if (jwResult.status === 'fulfilled') {
+        if (!jwAlreadyFresh && jwResult.status === 'fulfilled') {
           const jwRes = jwResult.value;
           const jwList = jwRes?.content || (Array.isArray(jwRes) ? jwRes : []);
-          if (Array.isArray(jwList)) {
+          if (Array.isArray(jwList) && jwList !== inMemoryJobWorkOut) {
             inMemoryJobWorkOut = jwList.map(mapBackendJobWorkToFrontend);
+            lastJobWorkOutSyncTime = Date.now();
           }
         }
 
@@ -3950,8 +4004,10 @@ if (typeof window !== 'undefined') {
     activePaymentsSyncToken += 1;
     salesSyncInFlight = null;
     paymentsAndExpensesSyncInFlight = null;
+    jobWorkOutSyncInFlight = null;
     lastSalesSyncTime = 0;
     lastPaymentsAndExpensesSyncTime = 0;
+    lastJobWorkOutSyncTime = 0;
     lastSyncError = null;
     clearAllInMemorySalesCollections();
     emitSalesUpdate('all', {

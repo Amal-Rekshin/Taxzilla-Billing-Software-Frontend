@@ -26,7 +26,15 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
 import { env } from '../../../config/env';
 import api, { authStore } from '../../../services/api';
-import { withDirectSsl, withSmtpPort, withStartTls } from '../../../utils/smtpSecurity';
+import {
+  EMPTY_SMTP_FORM,
+  getSenderIdentityWarning,
+  mapSmtpConfigResponse,
+  validateSmtpForm,
+  withDirectSsl,
+  withSmtpPort,
+  withStartTls,
+} from '../../../utils/smtpSecurity';
 import { formatPhoneInput, getPhoneMaxLength } from '../../../utils/validationUtils';
 import PageSectionHeader from '../../common/PageSectionHeader';
 import PortalLogoManager from '../../branding/PortalLogoManager';
@@ -72,19 +80,7 @@ export default function SuperAdminAccountView() {
   const [saveError, setSaveError] = useState(null);
 
   // Super Admin Isolated SMTP State
-  const [saSmtp, setSaSmtp] = useState({
-    host: '',
-    port: 587,
-    username: '',
-    password: '',
-    fromName: '',
-    fromEmail: '',
-    useTls: true,
-    useSsl: false,
-    timeoutMs: 10000,
-    active: true,
-    hasPassword: false,
-  });
+  const [saSmtp, setSaSmtp] = useState(() => ({ ...EMPTY_SMTP_FORM }));
   const [loadingSaSmtp, setLoadingSaSmtp] = useState(false);
   const [savingSaSmtp, setSavingSaSmtp] = useState(false);
   const [saSmtpSuccess, setSaSmtpSuccess] = useState(false);
@@ -98,20 +94,7 @@ export default function SuperAdminAccountView() {
       setLoadingSaSmtp(true);
       const res = await api.emailManagement.getConfiguration({ scopeType: 'SUPER_ADMIN' });
       if (res) {
-        setSaSmtp((prev) => ({
-          ...prev,
-          host: res.host || '',
-          port: res.port || 587,
-          username: res.username || '',
-          password: '',
-          fromName: res.fromName || '',
-          fromEmail: res.fromEmail || '',
-          useTls: res.useTls !== false,
-          useSsl: res.useSsl === true,
-          timeoutMs: res.timeoutMs || 10000,
-          active: res.active !== false,
-          hasPassword: res.hasPassword === true,
-        }));
+        setSaSmtp(mapSmtpConfigResponse(res));
       }
     } catch (err) {
       console.warn('Could not load Super Admin SMTP:', err);
@@ -122,6 +105,11 @@ export default function SuperAdminAccountView() {
 
   const handleSaveSaSmtp = async (e) => {
     e?.preventDefault();
+    const validationError = validateSmtpForm(saSmtp, { requireAll: saSmtp.active });
+    if (validationError) {
+      setSaSmtpError(validationError);
+      return;
+    }
     try {
       setSavingSaSmtp(true);
       setSaSmtpError(null);
@@ -130,15 +118,16 @@ export default function SuperAdminAccountView() {
       await api.emailManagement.saveConfiguration({
         scopeType: 'SUPER_ADMIN',
         provider: 'SMTP',
-        host: saSmtp.host,
-        port: Number(saSmtp.port),
-        username: saSmtp.username,
+        host: saSmtp.host.trim(),
+        port: String(saSmtp.port).trim() ? Number(saSmtp.port) : null,
+        username: saSmtp.username.trim(),
         password: saSmtp.password || undefined,
-        fromName: saSmtp.fromName,
-        fromEmail: saSmtp.fromEmail,
+        fromName: saSmtp.fromName.trim(),
+        fromEmail: saSmtp.fromEmail.trim(),
+        replyToEmail: saSmtp.replyToEmail.trim(),
         useTls: saSmtp.useTls,
         useSsl: saSmtp.useSsl,
-        timeoutMs: Number(saSmtp.timeoutMs),
+        timeoutMs: String(saSmtp.timeoutMs).trim() ? Number(saSmtp.timeoutMs) : null,
         active: saSmtp.active,
       });
 
@@ -157,19 +146,26 @@ export default function SuperAdminAccountView() {
       setSaSmtpError('Please enter a recipient email address.');
       return;
     }
+    const validationError = validateSmtpForm(saSmtp, { requireAll: true });
+    if (validationError) {
+      setSaSmtpError(validationError);
+      return;
+    }
     try {
       setSendingSaTest(true);
       setSaTestResult(null);
+      setSaSmtpError(null);
       const res = await api.emailManagement.testConfiguration({
         to: saTestEmail.trim(),
         recipientEmail: saTestEmail.trim(),
         scopeType: 'SUPER_ADMIN',
-        host: saSmtp.host,
+        host: saSmtp.host.trim(),
         port: Number(saSmtp.port),
-        username: saSmtp.username,
+        username: saSmtp.username.trim(),
         password: saSmtp.password || undefined,
-        fromName: saSmtp.fromName,
-        fromEmail: saSmtp.fromEmail,
+        fromName: saSmtp.fromName.trim(),
+        fromEmail: saSmtp.fromEmail.trim(),
+        replyToEmail: saSmtp.replyToEmail.trim(),
         useTls: saSmtp.useTls,
         useSsl: saSmtp.useSsl,
         timeoutMs: Number(saSmtp.timeoutMs),
@@ -178,6 +174,11 @@ export default function SuperAdminAccountView() {
       setSaTestResult({
         success: true,
         message: res?.message || 'Test email dispatched successfully from your isolated SMTP provider!',
+        from: res?.from,
+        to: res?.to,
+        replyTo: res?.replyTo,
+        provider: res?.provider,
+        warning: res?.warning,
         latencyMs: res?.latencyMs,
       });
     } catch (err) {
@@ -911,11 +912,11 @@ export default function SuperAdminAccountView() {
                     <label className="block font-bold text-slate-700 mb-1">SMTP Host</label>
                     <input
                       type="text"
-                      placeholder="e.g. smtp.gmail.com or mail.yourdomain.com"
+                      placeholder="e.g. smtp.your-provider.com"
                       value={saSmtp.host}
                       onChange={(e) => setSaSmtp({ ...saSmtp, host: e.target.value })}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-                      required
+                      required={saSmtp.active}
                     />
                   </div>
 
@@ -923,11 +924,13 @@ export default function SuperAdminAccountView() {
                     <label className="block font-bold text-slate-700 mb-1">Port</label>
                     <input
                       type="number"
-                      placeholder="587"
+                      min={1}
+                      max={65535}
+                      placeholder="Guidance: 587 or 465"
                       value={saSmtp.port}
                       onChange={(e) => setSaSmtp(withSmtpPort(saSmtp, e.target.value))}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
-                      required
+                      required={saSmtp.active}
                     />
                   </div>
                 </div>
@@ -941,6 +944,7 @@ export default function SuperAdminAccountView() {
                       value={saSmtp.username}
                       onChange={(e) => setSaSmtp({ ...saSmtp, username: e.target.value })}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
+                      required={saSmtp.active}
                     />
                   </div>
 
@@ -963,15 +967,16 @@ export default function SuperAdminAccountView() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">Sender Display Name</label>
                     <input
                       type="text"
-                      placeholder="e.g. My Company Billing"
+                      placeholder="Enter sender display name"
                       value={saSmtp.fromName}
                       onChange={(e) => setSaSmtp({ ...saSmtp, fromName: e.target.value })}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
+                      required={saSmtp.active}
                     />
                   </div>
 
@@ -979,9 +984,21 @@ export default function SuperAdminAccountView() {
                     <label className="block font-bold text-slate-700 mb-1">Sender Email Address</label>
                     <input
                       type="email"
-                      placeholder="e.g. billing@mycompany.com"
+                      placeholder="sender@your-domain.com"
                       value={saSmtp.fromEmail}
                       onChange={(e) => setSaSmtp({ ...saSmtp, fromEmail: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
+                      required={saSmtp.active}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Reply-To Email Address</label>
+                    <input
+                      type="email"
+                      placeholder="reply-to@your-domain.com"
+                      value={saSmtp.replyToEmail}
+                      onChange={(e) => setSaSmtp({ ...saSmtp, replyToEmail: e.target.value })}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D]/20 focus:border-[#753C8D] focus:outline-none"
                     />
                   </div>
@@ -997,7 +1014,7 @@ export default function SuperAdminAccountView() {
                     />
                     <div>
                       <div className="font-bold text-slate-800">STARTTLS</div>
-                      <div className="text-[10px] text-slate-500">Recommended for 587</div>
+                      <div className="text-[10px] text-slate-500">Guidance: port 587</div>
                     </div>
                   </label>
 
@@ -1009,8 +1026,8 @@ export default function SuperAdminAccountView() {
                       className="rounded border-slate-300 text-[#753C8D] focus:ring-[#753C8D]"
                     />
                     <div>
-                      <div className="font-bold text-slate-800">Direct SSL</div>
-                      <div className="text-[10px] text-slate-500">Recommended for 465</div>
+                      <div className="font-bold text-slate-800">SSL / TLS</div>
+                      <div className="text-[10px] text-slate-500">Guidance: port 465</div>
                     </div>
                   </label>
 
@@ -1018,9 +1035,13 @@ export default function SuperAdminAccountView() {
                     <label className="block font-bold text-slate-700 text-[11px] mb-1">Timeout (ms)</label>
                     <input
                       type="number"
+                      min={1000}
+                      max={120000}
+                      placeholder="Guidance: 10000"
                       value={saSmtp.timeoutMs}
                       onChange={(e) => setSaSmtp({ ...saSmtp, timeoutMs: e.target.value })}
                       className="w-full px-2 py-1 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none"
+                      required={saSmtp.active}
                     />
                   </div>
                 </div>
@@ -1035,6 +1056,12 @@ export default function SuperAdminAccountView() {
                     <span>Save Super Admin SMTP</span>
                   </button>
                 </div>
+                {getSenderIdentityWarning(saSmtp.username, saSmtp.fromEmail) && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+                    <span>{getSenderIdentityWarning(saSmtp.username, saSmtp.fromEmail)}</span>
+                  </div>
+                )}
               </form>
             </div>
 
@@ -1086,6 +1113,19 @@ export default function SuperAdminAccountView() {
                       <span>{saTestResult.success ? 'Delivery Succeeded' : 'Delivery Failed'}</span>
                     </div>
                     <p className="text-[11px] leading-relaxed">{saTestResult.message}</p>
+                    {saTestResult.success && (
+                      <div className="text-[11px] space-y-0.5 pt-1 border-t border-emerald-200/70">
+                        {saTestResult.from && <div><strong>From:</strong> {saTestResult.from}</div>}
+                        {saTestResult.replyTo && <div><strong>Reply-To:</strong> {saTestResult.replyTo}</div>}
+                        {saTestResult.to && <div><strong>To:</strong> {saTestResult.to}</div>}
+                        {saTestResult.provider && <div><strong>Provider:</strong> {saTestResult.provider}</div>}
+                      </div>
+                    )}
+                    {saTestResult.warning && (
+                      <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
+                        {saTestResult.warning}
+                      </div>
+                    )}
                     {saTestResult.latencyMs != null && (
                       <div className="text-[10px] font-mono text-emerald-700">
                         Handshake latency: {saTestResult.latencyMs}ms
