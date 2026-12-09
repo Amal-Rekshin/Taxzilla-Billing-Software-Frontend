@@ -817,6 +817,9 @@ function CreatePurchaseBillFull({ onClose, onSave, editData = null }) {
       attachedImages,
       attachedDocs,
       rows,
+      // Made from a purchase order: the server links the bill and marks the order converted (once).
+      ...(currentTab.isConversion && currentTab.sourceDocType === 'purchase-order' && currentTab.sourceDocId
+        ? { conversionSourceId: currentTab.sourceDocId } : {}),
     };
 
     savingRef.current = true;

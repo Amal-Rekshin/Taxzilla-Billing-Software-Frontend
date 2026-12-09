@@ -884,6 +884,11 @@ export default function InvoiceSummary({
                     console.warn('Party auto-save notice:', pErr);
                   }
                 }
+                if (currentTab.isConversion && currentTab.sourceDocId
+                  && ['estimate', 'proforma', 'challan', 'sale-order'].includes(currentTab.sourceDocType)) {
+                  // The server links the invoice and marks the source converted (once).
+                  invoiceRecord.conversionSourceId = currentTab.sourceDocId;
+                }
                 await salesStorage.saveSaleInvoice(invoiceRecord);
                 salesStorage.clearSaleInvoiceDraftTabs();
                 if (currentTab.isConversion && currentTab.sourceDocType && currentTab.sourceDocId) {

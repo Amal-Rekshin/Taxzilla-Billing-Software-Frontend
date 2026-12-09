@@ -120,6 +120,9 @@ export default function Gstr3BReportView() {
   const [dbInvoices, setDbInvoices] = useState([]);
   const [dbBills, setDbBills] = useState([]);
   const [dbParties, setDbParties] = useState([]);
+  // Credit notes (sale returns) lower the output tax; debit notes (purchase returns) lower the ITC.
+  const [dbSaleReturns, setDbSaleReturns] = useState([]);
+  const [dbPurchaseReturns, setDbPurchaseReturns] = useState([]);
   const [storageTick, setStorageTick] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -140,10 +143,12 @@ export default function Gstr3BReportView() {
     const fetchBackendData = async () => {
       try {
         setIsLoading(true);
-        const [invRes, billRes, partyRes] = await Promise.allSettled([
+        const [invRes, billRes, partyRes, saleRetRes, purRetRes] = await Promise.allSettled([
           fetchAllPages((q) => api.sales.listInvoices(q), { includeLines: true }),
           fetchAllPages((q) => api.purchases.listBills(q), { includeLines: true }),
           fetchAllPages((q) => api.parties.list(q)),
+          fetchAllPages((q) => api.sales.listReturns(q), { includeLines: true }),
+          fetchAllPages((q) => api.purchases.listReturns(q), { includeLines: true }),
         ]);
 
         if (active) {
@@ -155,6 +160,12 @@ export default function Gstr3BReportView() {
           }
           if (partyRes.status === 'fulfilled' && Array.isArray(partyRes.value)) {
             setDbParties(partyRes.value.map(mapBackendPartyToFrontend).filter(Boolean));
+          }
+          if (saleRetRes.status === 'fulfilled' && Array.isArray(saleRetRes.value)) {
+            setDbSaleReturns(saleRetRes.value.map(mapBackendTransactionToFrontend).filter(Boolean));
+          }
+          if (purRetRes.status === 'fulfilled' && Array.isArray(purRetRes.value)) {
+            setDbPurchaseReturns(purRetRes.value.map(mapBackendTransactionToFrontend).filter(Boolean));
           }
         }
       } catch (e) {
@@ -300,6 +311,23 @@ export default function Gstr3BReportView() {
       }
     });
 
+    // Credit notes issued in the period reduce the outward taxable value and tax of table 3.1(a).
+    const inPeriod = (doc) => {
+      if (String(doc.status || '').toUpperCase() === 'CANCELLED') return false;
+      const d = doc.date || doc.invoiceDate || doc.createdAt;
+      if (fromDate && toDate && !isDateInRange(d, fromDate, toDate)) return false;
+      return isDateInMonthRange(d, fromMonth, toMonth);
+    };
+    dbSaleReturns.filter(inPeriod).forEach((cn) => {
+      const t = documentTax(cn);
+      if (t.tax === 0) return;
+      sec1TaxableRegular -= t.taxable;
+      sec1IgstRegular -= t.igst;
+      sec1CgstRegular -= t.cgst;
+      sec1SgstRegular -= t.sgst;
+      sec1CessRegular -= t.cess;
+    });
+
     // Inward supplies liable to reverse charge
     let sec1TaxableRcm = 0;
     let sec1IgstRcm = 0;
@@ -391,6 +419,16 @@ export default function Gstr3BReportView() {
       }
     });
 
+    // Goods returned to suppliers (debit notes) reverse the credit taken on them.
+    dbPurchaseReturns.filter(inPeriod).forEach((dn) => {
+      if (dn.reverseCharge || dn.isRcm) return;
+      const { igst, cgst, sgst, cess } = documentTax(dn);
+      itcAllOtherIgst -= igst;
+      itcAllOtherCgst -= cgst;
+      itcAllOtherSgst -= sgst;
+      itcAllOtherCess -= cess;
+    });
+
     // =========================================================================
     // SECTION 4: EXEMPT, NIL-RATED AND NON-GST INWARD SUPPLIES
     // =========================================================================
@@ -450,7 +488,7 @@ export default function Gstr3BReportView() {
       totalItc,
       netGstPayable,
     };
-  }, [dbInvoices, dbBills, dbParties, fromMonth, toMonth, fromDate, toDate, considerNonTaxAsExempted, storageTick]);
+  }, [dbInvoices, dbBills, dbParties, dbSaleReturns, dbPurchaseReturns, fromMonth, toMonth, fromDate, toDate, considerNonTaxAsExempted, storageTick]);
 
   const { sec1, sec2Rows, sec3, sec4, totalOutwardTaxable, totalOutputGst, totalItc, netGstPayable } = gstr3bData;
 

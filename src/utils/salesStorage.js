@@ -821,7 +821,9 @@ export function mapBackendTransactionToFrontend(tx) {
     customerName: tx.partyName || 'Cash Sale',
     partyId: tx.partyId,
     convertedFromId: tx.convertedFromId || null,
-    originalInvoiceId: tx.convertedFromId || null,
+    // A credit / debit note's original invoice. (On an invoice or bill the link is the quotation, order or challan it was
+    // made from; that is not an "original invoice", and a copy of the invoice must not carry it.)
+    originalInvoiceId: /RETURN|CREDIT_NOTE|DEBIT_NOTE/.test(String(tx.type || '')) ? (tx.convertedFromId || null) : null,
     // Server-computed row actions (sale invoices) and the optimistic-lock version sent back on update.
     allowedActions: tx.allowedActions || null,
     version: tx.version ?? null,
@@ -1209,8 +1211,10 @@ export function mapFrontendVoucherToBackend(voucher, partyKind) {
     packagingCharge: cleanNumber(voucher.packagingCharge || 0, 0),
     otherCharge: cleanNumber(voucher.otherCharge || 0, 0),
     lines: finalLines,
-    // Credit note -> original invoice link (backend column converted_from_id)
-    convertedFromId: isUuidString(voucher.originalInvoiceId) ? voucher.originalInvoiceId : undefined,
+    // Backend column converted_from_id: a credit note's original invoice, or the quotation / order / challan / proforma
+    // an invoice or bill is being made from (the server then marks that document converted, once).
+    convertedFromId: isUuidString(voucher.originalInvoiceId) ? voucher.originalInvoiceId
+      : (isUuidString(voucher.conversionSourceId) ? voucher.conversionSourceId : undefined),
     receivedNow: receivedNum > 0 ? {
       amount: receivedNum,
       mode: receivedMode,
@@ -2454,11 +2458,8 @@ export const salesStorage = {
   markEstimateConverted: async (id) => {
     inMemoryEstimates = inMemoryEstimates.map((e) => (String(e.id) === String(id) ? { ...e, status: 'Converted' } : e));
     emitSalesUpdate('estimates', inMemoryEstimates);
-    if (id && typeof id === 'string' && /^[0-9a-fA-F-]{36}$/.test(id)) {
-      try {
-        await api.sales.convertEstimateToInvoice(id);
-      } catch (e) {}
-    }
+    // The server marked it converted when the invoice / bill was saved with it as conversionSourceId. (Calling the
+    // convert endpoint here made a second invoice / bill from the same document.)
     return inMemoryEstimates;
   },
   getNextEstimateNumber: (offsetOrExtras = 0, maybeExtras = []) => {
@@ -2753,11 +2754,8 @@ export const salesStorage = {
   markSaleOrderConverted: async (id) => {
     inMemorySaleOrders = inMemorySaleOrders.map((o) => (String(o.id) === String(id) ? { ...o, status: 'Converted' } : o));
     emitSalesUpdate('saleOrders', inMemorySaleOrders);
-    if (id && typeof id === 'string' && /^[0-9a-fA-F-]{36}$/.test(id)) {
-      try {
-        await api.sales.convertOrderToInvoice(id);
-      } catch (e) {}
-    }
+    // The server marked it converted when the invoice / bill was saved with it as conversionSourceId. (Calling the
+    // convert endpoint here made a second invoice / bill from the same document.)
     return inMemorySaleOrders;
   },
 
@@ -2881,11 +2879,8 @@ export const salesStorage = {
   markDeliveryChallanConverted: async (id) => {
     inMemoryDeliveryChallans = inMemoryDeliveryChallans.map((c) => (String(c.id) === String(id) ? { ...c, status: 'Converted' } : c));
     emitSalesUpdate('deliveryChallans', inMemoryDeliveryChallans);
-    if (id && typeof id === 'string' && /^[0-9a-fA-F-]{36}$/.test(id)) {
-      try {
-        await api.sales.convertChallanToInvoice(id);
-      } catch (e) {}
-    }
+    // The server marked it converted when the invoice / bill was saved with it as conversionSourceId. (Calling the
+    // convert endpoint here made a second invoice / bill from the same document.)
     return inMemoryDeliveryChallans;
   },
 
@@ -3512,11 +3507,8 @@ export const salesStorage = {
   markPurchaseOrderConverted: async (id) => {
     inMemoryPurchaseOrders = inMemoryPurchaseOrders.map((p) => (String(p.id) === String(id) ? { ...p, status: 'Converted' } : p));
     emitSalesUpdate('purchaseOrders', inMemoryPurchaseOrders);
-    if (id && typeof id === 'string' && id.includes('-')) {
-      try {
-        await api.purchases.convertOrderToBill(id);
-      } catch (e) {}
-    }
+    // The server marked it converted when the invoice / bill was saved with it as conversionSourceId. (Calling the
+    // convert endpoint here made a second invoice / bill from the same document.)
     return inMemoryPurchaseOrders;
   },
 
