@@ -24,6 +24,7 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
 import api from '../../../services/api';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import { warnUnlessExpected } from '../../../utils/logger';
 
 const CATEGORIES = [
   { value: 'LOGIN', label: 'Login & Authentication' },
@@ -188,7 +189,7 @@ export default function CustomerSupportView() {
           setSuperAdminsList(res?.content || []);
         })
         .catch((err) => {
-          console.warn('[CustomerSupportView] Failed to fetch super admins for assignment:', err);
+          warnUnlessExpected('[CustomerSupportView] Failed to fetch super admins for assignment:', err);
         });
     }
   }, [isOwner]);

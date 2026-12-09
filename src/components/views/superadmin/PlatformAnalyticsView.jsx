@@ -29,6 +29,7 @@ import {
 } from 'recharts';
 import api from '../../../services/api';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import { warnUnlessExpected } from '../../../utils/logger';
 
 const REPORTS = [
   { id: 'admin-growth', label: 'Admin Growth', icon: TrendingUp },
@@ -200,7 +201,7 @@ export default function PlatformAnalyticsView({ embedded = false } = {}) {
       const data = await api.super.analytics.getSummary();
       if (data) setSummary(data);
     } catch (err) {
-      console.warn('[PlatformAnalyticsView] Failed to fetch summary:', err);
+      warnUnlessExpected('[PlatformAnalyticsView] Failed to fetch summary:', err);
     } finally {
       setLoadingSummary(false);
     }

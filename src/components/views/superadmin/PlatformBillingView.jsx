@@ -21,6 +21,7 @@ import api from '../../../services/api';
 import SearchableOrgSelect from '../../common/SearchableOrgSelect';
 import PlatformPaymentsView from './PlatformPaymentsView';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import { warnUnlessExpected } from '../../../utils/logger';
 
 export default function PlatformBillingView() {
   const [searchParams] = useSearchParams();
@@ -61,11 +62,11 @@ export default function PlatformBillingView() {
       const billingCreditNotesApi = isOwner ? (api.owner?.billing?.creditNotes || api.super.billing.creditNotes) : api.super.billing.creditNotes;
       const [invData, cnData, adminsData, plansData] = await Promise.all([
         billingInvoicesApi.list().catch((e) => {
-          console.warn('Invoices load warning:', e);
+          warnUnlessExpected('Invoices load warning:', e);
           return [];
         }),
         billingCreditNotesApi.list().catch((e) => {
-          console.warn('Credit notes load warning:', e);
+          warnUnlessExpected('Credit notes load warning:', e);
           return [];
         }),
         api.super.admins.list({ size: 100 }).catch(() => ({ content: [] })),

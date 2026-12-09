@@ -10,6 +10,7 @@ import { getBootstrapSyncPromise, waitForBootstrapSync } from '../services/boots
 import { isDateInRange } from './dateUtils';
 import { fetchAllPages } from './paginationUtils';
 import { formatGstinInput } from './validationUtils';
+import { warnUnlessExpected } from './logger';
 
 // --- IN-MEMORY DEFAULT DATA (STRICTLY EMPTY INITIAL STATE) ---
 
@@ -566,7 +567,7 @@ export const itemsStorage = {
             inMemoryGodowns = [...DEFAULT_GODOWNS];
           }
         } else {
-          console.warn('[itemsStorage] Failed to sync godowns:', godownResult.reason?.message || godownResult.reason);
+          warnUnlessExpected('[itemsStorage] Failed to sync godowns:', godownResult.reason?.message || godownResult.reason);
           if (!inMemoryGodowns || inMemoryGodowns.length === 0) {
             inMemoryGodowns = [...DEFAULT_GODOWNS];
           }
@@ -579,7 +580,7 @@ export const itemsStorage = {
             inMemoryGodownTransfers = transfers;
           }
         } else {
-          console.warn('[itemsStorage] Failed to sync stock transfers:', transferResult.reason?.message || transferResult.reason);
+          warnUnlessExpected('[itemsStorage] Failed to sync stock transfers:', transferResult.reason?.message || transferResult.reason);
         }
 
         lastItemsSyncTime = Date.now();
@@ -966,7 +967,7 @@ export const itemsStorage = {
         return merged;
       }
     } catch (err) {
-      console.warn('[itemsStorage] Failed to fetch stock history:', err);
+      warnUnlessExpected('[itemsStorage] Failed to fetch stock history:', err);
     }
     return inMemoryTransactions[productId] || [];
   },

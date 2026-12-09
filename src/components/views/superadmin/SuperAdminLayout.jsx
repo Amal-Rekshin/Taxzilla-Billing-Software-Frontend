@@ -1,6 +1,7 @@
 import { Activity, AlertTriangle, ArrowRight, Crown, Eye, ShieldAlert, X } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Navigate, Outlet, useNavigate } from 'react-router-dom';
+import PageErrorBoundary from '../../common/PageErrorBoundary';
 import { useAuth } from '../../../context/AuthContext';
 import api, { authStore } from '../../../services/api';
 import { isSubDayExpiry, parseExpiryTargetMs } from '../../../utils/expiryCountdown';
@@ -267,7 +268,7 @@ export default function SuperAdminLayout() {
 
       {/* Nested Workspace Container */}
       <main className="flex-1 w-full mx-auto p-3.5 sm:p-4 lg:p-6 flex flex-col min-h-0 overflow-y-auto">
-        <Outlet />
+        <PageErrorBoundary homePath="/super-admin"><Outlet /></PageErrorBoundary>
       </main>
     </div>
   );

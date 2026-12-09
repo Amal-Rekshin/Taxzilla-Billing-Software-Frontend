@@ -188,6 +188,7 @@ export default defineConfig(({ mode }) => {
     env: {
       VITE_API_BASE_URL: '',
       VITE_SHARED_REPORTS_API_BASE_URL: env.VITE_SHARED_REPORTS_API_BASE_URL,
+      VITE_FRONTEND_URL: '',
       VITE_DEVELOPER_EMAIL: '',
       VITE_OWNER_EMAIL: '',
       VITE_SUPERADMIN_EMAIL: '',

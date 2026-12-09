@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import api from '../../../services/api';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import { errorUnlessExpected } from '../../../utils/logger';
 
 const CATEGORIES = [
   { value: 'TECHNICAL_ISSUE', label: 'Technical Issue' },
@@ -112,7 +113,7 @@ export default function AdminReportsView() {
         setReports(list);
       }
     } catch (err) {
-      console.error('Failed to load admin reports:', err);
+      errorUnlessExpected('Failed to load admin reports:', err);
     } finally {
       setLoading(false);
     }

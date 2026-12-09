@@ -18,6 +18,7 @@ import { ensureUniqueTabNumbers } from './tabUtils.js';
 import { extractAccountIdFromPaymentMode, paymentModeLabel, toPaymentModeCode } from './paymentModes.js';
 import { cleanPartyName, PARTY_MESSAGES, PartySelectionError } from './partyValidation.js';
 import { fetchAllPages } from './paginationUtils.js';
+import { warnUnlessExpected } from './logger';
 
 const fetchPagedContent = (fetchPage, params = {}) =>
   fetchAllPages(fetchPage, params).then((content) => ({ content }));
@@ -1867,7 +1868,7 @@ export const salesStorage = {
             lastJobWorkOutSyncTime = Date.now();
           }
         } else {
-          console.warn('[salesStorage] Failed to sync job work outs from database:', jwResult.reason?.message || jwResult.reason);
+          warnUnlessExpected('[salesStorage] Failed to sync job work outs from database:', jwResult.reason?.message || jwResult.reason);
         }
 
         lastSalesSyncTime = Date.now();
@@ -1942,7 +1943,7 @@ export const salesStorage = {
         }
       } catch (err) {
         if (err === SUPERSEDED) return;
-        console.warn('[salesStorage] Failed to sync job work outs:', err?.message || err);
+        warnUnlessExpected('[salesStorage] Failed to sync job work outs:', err?.message || err);
       } finally {
         if (!isStaleJwSync()) {
           jobWorkOutSyncInFlight = null;

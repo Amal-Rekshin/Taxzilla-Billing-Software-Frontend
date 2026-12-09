@@ -15,6 +15,7 @@ import {
 } from '../utils/idleSession';
 import { backendConnectivityManager } from '../services/backendConnectivityManager';
 import { confirmLosingWork } from '../utils/unsavedForms';
+import { warnUnlessExpected } from '../utils/logger';
 
 const AuthContext = createContext(null);
 
@@ -276,7 +277,7 @@ export function AuthProvider({ children }) {
           }
         }
       } catch (err) {
-        console.warn('[AuthContext] Background refreshMe error:', err);
+        warnUnlessExpected('[AuthContext] Background refreshMe error:', err);
       }
     };
 
@@ -329,7 +330,7 @@ export function AuthProvider({ children }) {
         return { restricted: Boolean(res?.restricted), loaded: true, byFirm };
       });
     } catch (err) {
-      console.warn('[AuthContext] Could not load firm permissions:', err?.message || err);
+      warnUnlessExpected('[AuthContext] Could not load firm permissions:', err?.message || err);
     }
   }, []);
   loadFirmPermissionsRef.current = loadFirmPermissions;

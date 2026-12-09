@@ -17,6 +17,7 @@ import {
 import { useEffect, useState } from 'react';
 import api from '../../../services/api';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import { warnUnlessExpected } from '../../../utils/logger';
 
 export default function OwnerDeveloperActivityView() {
   const [filterType, setFilterType] = useState('ALL');
@@ -52,7 +53,7 @@ export default function OwnerDeveloperActivityView() {
         }
         return await api.owner.oversight.developerActivity(100);
       } catch (err) {
-        console.warn('Failed to load developer activity:', err);
+        warnUnlessExpected('Failed to load developer activity:', err);
         return [];
       }
     },

@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import PageErrorBoundary from '../../common/PageErrorBoundary';
 import useSchedulerPendingCount from '../scheduler/useSchedulerPendingCount';
 import { useAuth } from '../../../context/AuthContext';
 import { authStore } from '../../../services/api';
@@ -428,7 +429,7 @@ export default function OwnerLayout() {
 
         {/* Content Body */}
         <main className="flex-1 p-6 overflow-y-auto min-h-0">
-          <Outlet />
+          <PageErrorBoundary homePath="/owner"><Outlet /></PageErrorBoundary>
         </main>
       </div>
     </div>

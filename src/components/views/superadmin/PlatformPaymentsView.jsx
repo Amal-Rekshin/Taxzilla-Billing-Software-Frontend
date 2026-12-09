@@ -20,6 +20,7 @@ import SearchableOrgSelect from '../../common/SearchableOrgSelect';
 import { printPaymentReceipt } from '../../../templates/paymentReceiptPrint';
 import { paymentModeLabel } from '../../../utils/paymentModes';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import { errorUnlessExpected } from '../../../utils/logger';
 
 export default function PlatformPaymentsView({ embedded = false }) {
   const [payments, setPayments] = useState([]);
@@ -102,7 +103,7 @@ export default function PlatformPaymentsView({ embedded = false }) {
       setPlans(Array.isArray(plansData) ? plansData : (plansData?.content || []));
       setCreditNotes(Array.isArray(creditNotesData) ? creditNotesData : (creditNotesData?.content || []));
     } catch (err) {
-      console.error('Failed to load payments:', err);
+      errorUnlessExpected('Failed to load payments:', err);
       setError(err?.message || 'Failed to load payments');
     } finally {
       setLoading(false);

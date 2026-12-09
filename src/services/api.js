@@ -404,6 +404,10 @@ export const authStore = {
   setViewAsSessionId(sessionId) {
     try {
       if (typeof sessionStorage === 'undefined') return;
+      // Announce only a real change: listeners reload the session on this event and store its id again, so announcing
+      // an unchanged id looped forever (hundreds of requests a second while a View-as session was active).
+      const next = sessionId ? String(sessionId) : null;
+      if (sessionStorage.getItem('taxzilla_view_as_session_id') === next) return;
       if (sessionId) {
         sessionStorage.setItem('taxzilla_view_as_session_id', String(sessionId));
       } else {

@@ -18,6 +18,11 @@ export default defineConfig({
     url: E2E_BASE_URL,
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { VITE_API_BASE_URL: '', VITE_EINVOICE_ENABLED: 'false' },
+    // E2E_BACKEND_URL: a local backend for the specs that need one (route-error-sweep); the others mock it in-browser.
+    env: {
+      VITE_API_BASE_URL: '',
+      VITE_EINVOICE_ENABLED: 'false',
+      ...(process.env.E2E_BACKEND_URL ? { VITE_BACKEND_URL: process.env.E2E_BACKEND_URL } : {}),
+    },
   },
 });

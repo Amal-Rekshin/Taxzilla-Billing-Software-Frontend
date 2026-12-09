@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
 import useVisibleInterval from '../../../hooks/useVisibleInterval';
 import api, { authStore } from '../../../services/api';
+import { warnUnlessExpected } from '../../../utils/logger';
 
 export default function OwnerNotificationBell() {
   const auth = useAuth();
@@ -41,7 +42,7 @@ export default function OwnerNotificationBell() {
       setUnreadCount(count);
       return count;
     } catch (err) {
-      console.warn('[OwnerNotificationBell] Failed to fetch unread count:', err);
+      warnUnlessExpected('[OwnerNotificationBell] Failed to fetch unread count:', err);
       return 0;
     }
   }, []);
@@ -57,7 +58,7 @@ export default function OwnerNotificationBell() {
       setNotifications(items);
       return items;
     } catch (err) {
-      console.warn('[OwnerNotificationBell] Failed to fetch notifications:', err);
+      warnUnlessExpected('[OwnerNotificationBell] Failed to fetch notifications:', err);
       return [];
     } finally {
       setLoading(false);

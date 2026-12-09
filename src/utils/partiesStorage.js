@@ -12,6 +12,7 @@ import { fetchAllPages } from './paginationUtils';
 
 import { getStateCode, getStateName } from '../data/indianStates';
 import { resolveStateCode, stateCodeFromGstin } from './gstStates';
+import { warnUnlessExpected } from './logger';
 
 export const DEFAULT_PARTIES = [];
 
@@ -259,7 +260,7 @@ export const partiesStorage = {
           authStore.setBusinessId(null);
           if (typeof api?.setActiveFirmId === 'function') api.setActiveFirmId(null);
         } else if (err?.message !== 'Authentication required') {
-          console.warn('[partiesStorage] Failed to sync parties from backend:', err?.message || err);
+          warnUnlessExpected('[partiesStorage] Failed to sync parties from backend:', err?.message || err);
         }
       } finally {
         if (partiesSyncInFlight === currentSync) partiesSyncInFlight = null;

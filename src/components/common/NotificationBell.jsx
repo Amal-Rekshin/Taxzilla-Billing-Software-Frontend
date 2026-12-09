@@ -2,6 +2,7 @@ import { Bell, CheckCheck, ExternalLink } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import useVisibleInterval from '../../hooks/useVisibleInterval';
 import api from '../../services/api';
+import { warnUnlessExpected } from '../../utils/logger';
 
 export default function NotificationBell({ onNavigate }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -17,7 +18,7 @@ export default function NotificationBell({ onNavigate }) {
         setNotifications(res.notifications || []);
       }
     } catch (err) {
-      console.warn('[NotificationBell] Failed to fetch notifications:', err);
+      warnUnlessExpected('[NotificationBell] Failed to fetch notifications:', err);
     }
   }, []);
 
