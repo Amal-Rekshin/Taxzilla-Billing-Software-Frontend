@@ -1267,6 +1267,8 @@ export function mapBackendPaymentInToFrontend(p) {
     party: p.partyName,
     partyId: p.partyId,
     accountId: p.accountId || null,
+    // False for a cheque not yet cleared (or bounced): it has not reached the bank (server: payments.cheque_in_bank).
+    chequeInBank: p.chequeInBank !== false,
     accountName: p.accountName || '',
     amount,
     total: amount,
@@ -1317,6 +1319,8 @@ export function mapBackendPaymentOutToFrontend(p) {
     party: p.partyName || 'Vendor',
     partyId: p.partyId,
     accountId: p.accountId || null,
+    // False for a cheque not yet cleared (or bounced): it has not reached the bank (server: payments.cheque_in_bank).
+    chequeInBank: p.chequeInBank !== false,
     accountName: p.accountName || '',
     paymentType: pType,
     paymentMode: pType,
@@ -1386,6 +1390,7 @@ export function mapBackendExpenseToFrontend(e) {
     itcCgst: Number(e.itcCgst || 0),
     itcSgst: Number(e.itcSgst || 0),
     itcIgst: Number(e.itcIgst || 0),
+    chequeInBank: e.chequeInBank !== false,
     accountId: e.accountId || null,
     bankAccountId: e.accountId || '',
   };

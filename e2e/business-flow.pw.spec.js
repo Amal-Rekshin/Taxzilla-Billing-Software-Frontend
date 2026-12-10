@@ -160,13 +160,15 @@ test('business flow on a new firm: every step checked, books to the paisa, a PDF
   await test.step('cheque deposited and cleared; another cheque bounces', async () => {
     Q1 = await pay(C2, 'IN', 11800, 'CHEQUE', BANK, INV2, { reference: 'CHQ-001' });
     Q2 = await pay(C1, 'IN', 1000, 'CHEQUE', BANK, INV3, { reference: 'CHQ-002' });
-    // The Cash & Bank book shows a cheque in the account it was received into at once; the ledger keeps it in Cheques
-    // Pending until it clears. Both agree once every cheque is cleared or bounced.
-    money(await accountBalance(BANK), 6800 + 11800 + 1000, 'bank book counts the cheques received into it');
+    // A cheque is not in the bank until it is marked Cleared: the Cash & Bank book and the ledger agree at every step.
+    money(await accountBalance(BANK), 6800, 'bank book: open cheques are not in the bank');
     money(await tbBalance('HDFC Current'), 6800, 'ledger: cheques are not in the bank yet');
     money(await tbBalance('Cheques Received - Pending Clearance'), 12800, 'ledger: both cheques pending');
     await post(`/accounts/cheques/${Q1.id}/deposit`, { sourceType: 'PAYMENT', bankAccountId: BANK.id, depositDate: TODAY });
+    money(await accountBalance(BANK), 6800, 'bank book: a deposited cheque is still pending clearance');
+    money(await tbBalance('HDFC Current'), 6800, 'ledger agrees');
     await post(`/accounts/cheques/${Q1.id}/status`, { sourceType: 'PAYMENT', status: 'CLEARED' });
+    money(await accountBalance(BANK), 18600, 'bank book: the cleared cheque reaches the bank');
     money(await tbBalance('HDFC Current'), 18600, 'ledger: cleared cheque reaches the bank');
     money(await tbBalance('Cheques Received - Pending Clearance'), 1000, 'ledger: one cheque still pending');
     money(await balanceOf(C2), 0, 'customer 2 settled');
