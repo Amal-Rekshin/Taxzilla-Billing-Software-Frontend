@@ -108,7 +108,7 @@ function printQrCard({ qrSrc, title, upiId, payeeName, amountText }) {
  * "UPI QR Code" tab of a bank account: the QR generated from its UPI ID (optionally for a fixed amount) or the
  * merchant's own uploaded QR image, with download, copy and print.
  */
-export default function UpiQrCard({ account, onEditAccount, showToast = () => {} }) {
+export default function UpiQrCard({ account, onEditAccount, showToast = () => { } }) {
   const currencySymbol = useCurrencySymbol();
   const cardRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -290,7 +290,7 @@ export default function UpiQrCard({ account, onEditAccount, showToast = () => {}
 
   if (!saved) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-2xs space-y-4">
         {header}
         <p className="text-center text-xs text-slate-500">This account is not saved on the server yet. Reload the page and try again.</p>
       </div>
@@ -300,10 +300,10 @@ export default function UpiQrCard({ account, onEditAccount, showToast = () => {}
   // Empty state: nothing to show yet.
   if (!hasUpiId && !hasUpload) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-5" data-testid="upi-qr-empty">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-2xs space-y-5" data-testid="upi-qr-empty">
         {header}
         {fileInput}
-        <div className="max-w-sm mx-auto rounded-2xl border-2 border-dashed border-purple-200 bg-purple-50/40 p-6 text-center space-y-3">
+        <div className="max-w-sm mx-auto rounded-2xl border-2 border-dashed border-purple-200 bg-purple-50/40 p-4 sm:p-6 text-center space-y-3">
           <div className="w-12 h-12 mx-auto rounded-xl bg-purple-100 text-[#753c8d] flex items-center justify-center">
             <QrCode className="w-6 h-6" />
           </div>
@@ -342,199 +342,207 @@ export default function UpiQrCard({ account, onEditAccount, showToast = () => {}
   const qrReady = !qrLoading && !qrError && (mode === UPI_QR_SOURCE.UPLOADED ? Boolean(uploadedSrc) : Boolean(qrQuery.data?.upiLink));
 
   const segBtn = (active) =>
-    `px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer disabled:opacity-60 ${
-      active ? 'bg-white text-[#753c8d] shadow-sm' : 'text-slate-500 hover:text-slate-700'
+    `px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer disabled:opacity-60 ${active ? 'bg-white text-[#753c8d] shadow-sm' : 'text-slate-500 hover:text-slate-700'
     }`;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs max-w-full mx-auto space-y-5">
-      {header}
+    <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-2xs w-full">
       {fileInput}
 
-      {/* QR source: generated from the UPI ID, or the merchant's own uploaded image */}
-      <div className="flex flex-col items-center gap-2">
-        <div className="inline-flex rounded-xl bg-slate-100 p-1" role="group" aria-label="QR source">
-          <button
-            type="button"
-            disabled={busy || !hasUpiId}
-            aria-pressed={mode === UPI_QR_SOURCE.GENERATED}
-            onClick={() => handleChooseSource(UPI_QR_SOURCE.GENERATED)}
-            className={segBtn(mode === UPI_QR_SOURCE.GENERATED)}
-            title={hasUpiId ? '' : 'Add a UPI ID to generate a QR code'}
-          >
-            Generated from UPI ID
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            aria-pressed={mode === UPI_QR_SOURCE.UPLOADED}
-            onClick={() => handleChooseSource(UPI_QR_SOURCE.UPLOADED)}
-            className={segBtn(mode === UPI_QR_SOURCE.UPLOADED)}
-          >
-            Uploaded QR image
-          </button>
-        </div>
-        {hasUpload && (
-          <div className="flex items-center gap-3 text-[11px]">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-1 font-bold text-[#753c8d] hover:underline cursor-pointer disabled:opacity-60"
-            >
-              <ImageUp className="w-3.5 h-3.5" />
-              Replace image
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleRemoveUpload}
-              className="flex items-center gap-1 font-bold text-rose-600 hover:underline cursor-pointer disabled:opacity-60"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Remove image
-            </button>
+      <div className="grid grid-cols-1 md:grid-cols-[auto_minmax(0,1fr)] items-center gap-6 lg:gap-8">
+        {/* QR standee card */}
+        <div
+          ref={cardRef}
+          data-testid="upi-qr-card"
+          className="w-full max-w-[288px] mx-auto md:mx-0 bg-gradient-to-b from-purple-800 via-purple-700 to-indigo-900 rounded-3xl p-4 sm:p-5 text-white shadow-xl text-center space-y-3 shrink-0"
+        >
+          <div>
+            <div className="inline-block px-3 py-0.5 rounded-full bg-white/20 text-[10px] font-black uppercase tracking-wider">
+              Accepted Here
+            </div>
+            <h4 className="font-extrabold text-sm mt-1">{title}</h4>
+            <p className="text-[10px] text-purple-200">Instant Merchant Settlement</p>
           </div>
-        )}
-      </div>
 
-      {/* QR standee card */}
-      <div
-        ref={cardRef}
-        data-testid="upi-qr-card"
-        className="w-72 mx-auto bg-gradient-to-b from-purple-800 via-purple-700 to-indigo-900 rounded-3xl p-6 text-white shadow-xl text-center space-y-4"
-      >
-        <div>
-          <div className="inline-block px-3 py-1 rounded-full bg-white/20 text-[10px] font-black uppercase tracking-wider">
-            Accepted Here
+          {/* White plate: its padding plus the QR's own margin is the quiet zone scanners need. */}
+          <div className="bg-white p-2.5 rounded-2xl shadow-inner inline-flex items-center justify-center w-full max-w-[240px] aspect-square mx-auto">
+            {qrLoading && (
+              <div className="w-full h-full max-w-[220px] max-h-[220px] rounded-xl bg-slate-200 animate-pulse" data-testid="upi-qr-skeleton" aria-label="Loading QR code" />
+            )}
+            {!qrLoading && qrError && (
+              <div className="w-full max-w-[220px] min-h-[180px] flex flex-col items-center justify-center gap-2 px-3 text-center" role="alert">
+                <AlertTriangle className="w-7 h-7 text-rose-500" />
+                <p className="text-[11px] font-semibold text-slate-700">{qrError}</p>
+                {mode === UPI_QR_SOURCE.GENERATED && (
+                  <button
+                    type="button"
+                    onClick={() => qrQuery.refetch()}
+                    className="flex items-center gap-1 text-[11px] font-bold text-[#753c8d] hover:underline cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" /> Try again
+                  </button>
+                )}
+              </div>
+            )}
+            {qrReady && mode === UPI_QR_SOURCE.GENERATED && (
+              <QRCodeSVG
+                data-upi-qr="true"
+                value={qrQuery.data.upiLink}
+                size={QR_SIZE}
+                level="M"
+                marginSize={2}
+                bgColor="#ffffff"
+                fgColor="#000000"
+                style={{ width: '100%', maxWidth: QR_SIZE, height: 'auto' }}
+                title={`UPI QR for ${qrQuery.data.upiId}`}
+              />
+            )}
+            {qrReady && mode === UPI_QR_SOURCE.UPLOADED && (
+              <img src={uploadedSrc} alt="Uploaded UPI QR code" className="w-full max-w-[220px] h-auto max-h-[240px] object-contain" />
+            )}
           </div>
-          <h4 className="font-extrabold text-sm mt-1">{title}</h4>
-          <p className="text-[10px] text-purple-200">Instant Merchant Settlement</p>
+
+          <div className="space-y-0.5">
+            {amountText && <div className="text-base font-extrabold" data-testid="upi-qr-amount">{amountText}</div>}
+            {hasUpiId && <div className="text-[11px] font-mono font-bold text-purple-100 break-all">{account.upiId}</div>}
+            {mode === UPI_QR_SOURCE.GENERATED && qrQuery.data?.payeeName && (
+              <div className="text-[10px] text-purple-200">{qrQuery.data.payeeName}</div>
+            )}
+            <p className="text-[10px] text-purple-300">BHIM • Google Pay • PhonePe • Paytm</p>
+          </div>
         </div>
 
-        {/* White plate: its padding plus the QR's own margin is the quiet zone scanners need. */}
-        <div className="bg-white p-3 rounded-2xl shadow-inner inline-flex items-center justify-center min-w-[244px] min-h-[244px]">
-          {qrLoading && (
-            <div className="w-[220px] h-[220px] rounded-xl bg-slate-200 animate-pulse" data-testid="upi-qr-skeleton" aria-label="Loading QR code" />
-          )}
-          {!qrLoading && qrError && (
-            <div className="w-[220px] h-[220px] flex flex-col items-center justify-center gap-2 px-3 text-center" role="alert">
-              <AlertTriangle className="w-7 h-7 text-rose-500" />
-              <p className="text-[11px] font-semibold text-slate-700">{qrError}</p>
-              {mode === UPI_QR_SOURCE.GENERATED && (
+        {/* Controls kept visible alongside the QR card without scrolling */}
+        <div className="space-y-4 text-center md:text-left">
+          <div className="space-y-1">
+            <h3 className="text-base font-extrabold text-slate-900">Scan &amp; Pay Instant UPI QR</h3>
+            <p className="text-xs text-slate-500">Customers can scan this QR code using any UPI app (GPay, PhonePe, Paytm, BHIM)</p>
+          </div>
+
+          {/* QR source: generated from the UPI ID, or the merchant's own uploaded image */}
+          <div className="flex flex-col items-center md:items-start gap-2">
+            <div className="inline-flex flex-wrap justify-center max-w-full rounded-xl bg-slate-100 p-1 gap-1 sm:gap-0" role="group" aria-label="QR source">
+              <button
+                type="button"
+                disabled={busy || !hasUpiId}
+                aria-pressed={mode === UPI_QR_SOURCE.GENERATED}
+                onClick={() => handleChooseSource(UPI_QR_SOURCE.GENERATED)}
+                className={segBtn(mode === UPI_QR_SOURCE.GENERATED)}
+                title={hasUpiId ? '' : 'Add a UPI ID to generate a QR code'}
+              >
+                Generated from UPI ID
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed={mode === UPI_QR_SOURCE.UPLOADED}
+                onClick={() => handleChooseSource(UPI_QR_SOURCE.UPLOADED)}
+                className={segBtn(mode === UPI_QR_SOURCE.UPLOADED)}
+              >
+                Uploaded QR image
+              </button>
+            </div>
+            {hasUpload && (
+              <div className="flex items-center gap-3 text-[11px]">
                 <button
                   type="button"
-                  onClick={() => qrQuery.refetch()}
-                  className="flex items-center gap-1 text-[11px] font-bold text-[#753c8d] hover:underline cursor-pointer"
+                  disabled={busy}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex items-center gap-1 font-bold text-[#753c8d] hover:underline cursor-pointer disabled:opacity-60"
                 >
-                  <RefreshCw className="w-3 h-3" /> Try again
+                  <ImageUp className="w-3.5 h-3.5" />
+                  Replace image
                 </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleRemoveUpload}
+                  className="flex items-center gap-1 font-bold text-rose-600 hover:underline cursor-pointer disabled:opacity-60"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Remove image
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Fixed-amount QR */}
+          {mode === UPI_QR_SOURCE.GENERATED && (
+            <div className="max-w-xs mx-auto md:mx-0 space-y-1 text-left">
+              <label htmlFor="upi-qr-amount" className="block text-xs font-bold text-slate-700">
+                Amount ({currencySymbol}) <span className="font-medium text-slate-400">optional</span>
+              </label>
+              <div className="flex flex-wrap sm:flex-nowrap gap-2">
+                <input
+                  id="upi-qr-amount"
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Any amount"
+                  value={amountInput}
+                  onChange={(e) => setAmountInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleGenerate();
+                    }
+                  }}
+                  className={`flex-1 min-w-[140px] border rounded-lg px-3 py-2 text-xs text-slate-800 outline-none focus:border-purple-600 ${amountError ? 'border-rose-400' : 'border-slate-300'
+                    }`}
+                />
+                <button
+                  type="button"
+                  onClick={handleGenerate}
+                  className="px-3 py-2 rounded-lg bg-[#753c8d] hover:bg-[#632d78] text-white text-xs font-bold transition cursor-pointer"
+                >
+                  Generate
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  disabled={appliedAmount == null && !amountInput}
+                  className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                >
+                  Clear
+                </button>
+              </div>
+              {amountError ? (
+                <p className="text-[11px] text-rose-600">{amountError}</p>
+              ) : (
+                <p className="text-[11px] text-slate-400">Leave blank so the customer types the amount.</p>
               )}
             </div>
           )}
-          {qrReady && mode === UPI_QR_SOURCE.GENERATED && (
-            <QRCodeSVG
-              data-upi-qr="true"
-              value={qrQuery.data.upiLink}
-              size={QR_SIZE}
-              level="M"
-              marginSize={2}
-              bgColor="#ffffff"
-              fgColor="#000000"
-              title={`UPI QR for ${qrQuery.data.upiId}`}
-            />
-          )}
-          {qrReady && mode === UPI_QR_SOURCE.UPLOADED && (
-            <img src={uploadedSrc} alt="Uploaded UPI QR code" className="w-[220px] h-auto max-h-[300px] object-contain" />
-          )}
-        </div>
 
-        <div className="space-y-0.5">
-          {amountText && <div className="text-base font-extrabold" data-testid="upi-qr-amount">{amountText}</div>}
-          {hasUpiId && <div className="text-[11px] font-mono font-bold text-purple-100 break-all">{account.upiId}</div>}
-          {mode === UPI_QR_SOURCE.GENERATED && qrQuery.data?.payeeName && (
-            <div className="text-[10px] text-purple-200">{qrQuery.data.payeeName}</div>
-          )}
-          <p className="text-[10px] text-purple-300">BHIM • Google Pay • PhonePe • Paytm</p>
-        </div>
-      </div>
-
-      {/* Fixed-amount QR */}
-      {mode === UPI_QR_SOURCE.GENERATED && (
-        <div className="max-w-xs mx-auto space-y-1">
-          <label htmlFor="upi-qr-amount" className="block text-xs font-bold text-slate-700">
-            Amount ({currencySymbol}) <span className="font-medium text-slate-400">optional</span>
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="upi-qr-amount"
-              type="text"
-              inputMode="decimal"
-              placeholder="Any amount"
-              value={amountInput}
-              onChange={(e) => setAmountInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleGenerate();
-                }
-              }}
-              className={`flex-1 min-w-0 border rounded-lg px-3 py-2 text-xs text-slate-800 outline-none focus:border-purple-600 ${
-                amountError ? 'border-rose-400' : 'border-slate-300'
-              }`}
-            />
+          <div className="flex flex-wrap justify-center md:justify-start gap-2 pt-1">
             <button
               type="button"
-              onClick={handleGenerate}
-              className="px-3 py-2 rounded-lg bg-[#753c8d] hover:bg-[#632d78] text-white text-xs font-bold transition cursor-pointer"
+              onClick={handleDownload}
+              disabled={!qrReady}
+              className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
-              Generate
+              <Download className="w-4 h-4" />
+              <span>Download PNG</span>
             </button>
             <button
               type="button"
-              onClick={handleClear}
-              disabled={appliedAmount == null && !amountInput}
-              className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+              onClick={handleCopy}
+              disabled={!hasUpiId}
+              className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
-              Clear
+              <Copy className="w-4 h-4" />
+              <span>Copy UPI ID</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePrint}
+              disabled={!qrReady}
+              className="px-4 py-2 rounded-xl bg-[#753c8d] hover:bg-[#632d78] text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Print</span>
             </button>
           </div>
-          {amountError ? (
-            <p className="text-[11px] text-rose-600">{amountError}</p>
-          ) : (
-            <p className="text-[11px] text-slate-400">Leave blank so the customer types the amount.</p>
-          )}
         </div>
-      )}
-
-      <div className="flex flex-wrap justify-center gap-2 pt-1">
-        <button
-          type="button"
-          onClick={handleDownload}
-          disabled={!qrReady}
-          className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-        >
-          <Download className="w-4 h-4" />
-          <span>Download PNG</span>
-        </button>
-        <button
-          type="button"
-          onClick={handleCopy}
-          disabled={!hasUpiId}
-          className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-        >
-          <Copy className="w-4 h-4" />
-          <span>Copy UPI ID</span>
-        </button>
-        <button
-          type="button"
-          onClick={handlePrint}
-          disabled={!qrReady}
-          className="px-4 py-2 rounded-xl bg-[#753c8d] hover:bg-[#632d78] text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-        >
-          <Printer className="w-4 h-4" />
-          <span>Print</span>
-        </button>
       </div>
     </div>
   );

@@ -42,6 +42,7 @@ export default function PartyReportByItemReportView() {
   const [dbInvoices, setDbInvoices] = useState([]);
   const [dbBills, setDbBills] = useState([]);
   const [dbProducts, setDbProducts] = useState([]);
+  const [backendLoaded, setBackendLoaded] = useState(false);
   const [storageTick, setStorageTick] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -87,9 +88,10 @@ export default function PartyReportByItemReportView() {
           if (prodRes.status === 'fulfilled' && Array.isArray(prodRes.value)) {
             setDbProducts(prodRes.value.map(mapBackendItemToFrontend).filter(Boolean));
           }
+          setBackendLoaded(true);
         }
       } catch  {
-        // Fallback to local storage
+        if (active) setBackendLoaded(true);
       } finally {
         if (active) setIsLoading(false);
       }
@@ -165,7 +167,7 @@ export default function PartyReportByItemReportView() {
           const cat = it.category || it.itemCategory;
           addEntry(partyName, itemName, cat, 'Sale', qty, amt);
         });
-      } else {
+      } else if (!isLoading || backendLoaded) {
         if (selectedGodown !== 'All Godown') {
           const invGodown = inv.godown || inv.warehouse || 'Main Godown';
           if (invGodown.toLowerCase() !== selectedGodown.toLowerCase()) return;
@@ -207,7 +209,7 @@ export default function PartyReportByItemReportView() {
           const cat = it.category || it.itemCategory;
           addEntry(partyName, itemName, cat, 'Purchase', qty, amt);
         });
-      } else {
+      } else if (!isLoading || backendLoaded) {
         if (selectedGodown !== 'All Godown') {
           const billGodown = b.godown || b.warehouse || 'Main Godown';
           if (billGodown.toLowerCase() !== selectedGodown.toLowerCase()) return;
@@ -249,7 +251,7 @@ export default function PartyReportByItemReportView() {
     });
 
     return Object.values(partyItemAgg);
-  }, [dbInvoices, dbBills, dbProducts, fromDate, toDate, selectedGodown, storageTick]);
+  }, [dbInvoices, dbBills, dbProducts, fromDate, toDate, selectedGodown, storageTick, isLoading, backendLoaded]);
 
   // Available filter options dynamically computed from live records
   const availableParties = useMemo(() => {
@@ -663,7 +665,13 @@ export default function PartyReportByItemReportView() {
           </thead>
 
           <tbody className="divide-y divide-slate-100 text-slate-700">
-            {sortedData.length === 0 ? (
+            {isLoading && sortedData.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="py-12 text-center text-slate-400 text-xs">
+                  Loading party &amp; item breakdown...
+                </td>
+              </tr>
+            ) : sortedData.length === 0 ? (
               <tr>
                 <td colSpan={7} className="py-12 text-center text-slate-400 text-xs italic">
                   No party item transactions found for the selected period and filters.

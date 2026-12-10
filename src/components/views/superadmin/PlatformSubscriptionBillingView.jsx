@@ -7,6 +7,7 @@ import { SectionCard, formatTime } from '../../paymentgateway/GatewayConfigPanel
 import { money } from '../../paymentgateway/PaymentTransactionsTable';
 import { PAYMENT_NOT_COMPLETED, buyPlan, payPlatformSubscription } from '../../../services/platformSubscriptionService';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import SubscriptionCouponBox, { estimateDiscountForPrice, isCouponValidForPlan } from '../../subscription/SubscriptionCouponBox';
 
 export { payPlatformSubscription };
 
@@ -17,7 +18,7 @@ export default function PlatformSubscriptionBillingView() {
   const [plans, setPlans] = useState([]);
   const [history, setHistory] = useState(null);
   const [cycle, setCycle] = useState('MONTHLY');
-  const [coupon, setCoupon] = useState('');
+  const [couponState, setCouponState] = useState({ code: null, quote: null, planIds: null, error: null, rawCode: '' });
   const [payingPlan, setPayingPlan] = useState(null);
   const [notice, setNotice] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -44,14 +45,19 @@ export default function PlatformSubscriptionBillingView() {
 
   const pay = async (plan) => {
     if (payingPlan) return; // one checkout at a time
+    if (couponState.error) {
+      setNotice({ kind: 'error', text: couponState.error });
+      return;
+    }
     setPayingPlan(plan.id);
     setNotice(null);
     try {
       const user = authStore.getUser?.() || {};
+      const effectiveCoupon = (couponState.code || couponState.rawCode || '').trim() || undefined;
       const res = await buyPlan({
         planId: plan.id,
         cycle,
-        couponCode: coupon.trim(),
+        couponCode: effectiveCoupon,
         prefill: { name: user.name, email: user.email, contact: user.phone },
       });
       if (!res) {
@@ -128,29 +134,44 @@ export default function PlatformSubscriptionBillingView() {
           </div>
         }
       >
-        <div className="flex items-center gap-2">
-          <input value={coupon} onChange={(e) => setCoupon(e.target.value)} placeholder="Coupon code (optional)" className="px-3 py-2 border border-slate-300 rounded-xl text-xs w-56" />
-        </div>
+        <SubscriptionCouponBox
+          plans={plans}
+          cycle={cycle}
+          resetKey={0}
+          onCouponChange={setCouponState}
+        />
         {plans.length === 0 ? (
           <p className="text-slate-500">No plans are available.</p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {plans.map((plan) => {
               const price = cycle === 'YEARLY' ? plan.priceYearly : plan.priceMonthly;
+              const couponApplies = isCouponValidForPlan(plan.id, couponState);
+              const pricing = couponApplies ? estimateDiscountForPrice(price, couponState.quote) : null;
+              const finalPrice = pricing ? pricing.finalAmount : price;
               return (
                 <div key={plan.id} className={`rounded-2xl border p-4 space-y-2 ${plan.isHighlighted ? 'border-[#753C8D]' : 'border-slate-200'}`}>
                   <p className="font-bold text-slate-900">{plan.name}</p>
                   <p className="text-slate-500">{plan.description}</p>
-                  <p className="text-lg font-black text-slate-900">
-                    {money(price)} <span className="text-xs font-semibold text-slate-500">/ {cycle === 'YEARLY' ? 'year' : 'month'} incl. GST</span>
-                  </p>
+                  <div>
+                    {pricing && pricing.discountAmount > 0 && (
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="line-through text-slate-400 font-mono">{money(price)}</span>
+                        <span className="text-emerald-700 font-bold">-{money(pricing.discountAmount)} ({couponState.quote?.couponCode})</span>
+                      </div>
+                    )}
+                    <p className="text-lg font-black text-slate-900">
+                      {money(finalPrice)} <span className="text-xs font-semibold text-slate-500">/ {cycle === 'YEARLY' ? 'year' : 'month'} incl. GST</span>
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={() => pay(plan)}
                     disabled={Boolean(payingPlan) || !status?.available || !(Number(price) > 0)}
                     className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#753C8D] hover:bg-[#602e75] disabled:bg-slate-300 text-white font-bold cursor-pointer disabled:cursor-not-allowed"
                   >
-                    {payingPlan === plan.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />} Pay with Razorpay
+                    {payingPlan === plan.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}{' '}
+                    {pricing && pricing.finalAmount === 0 ? 'Activate with Coupon (₹0)' : 'Pay with Razorpay'}
                   </button>
                 </div>
               );

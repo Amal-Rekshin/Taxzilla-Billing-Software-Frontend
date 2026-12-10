@@ -32,7 +32,7 @@ export default function NotificationBell({ onNavigate }) {
       setUnreadCount(0);
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     } catch (err) {
-      console.warn('[NotificationBell] Mark all as read failed:', err);
+      warnUnlessExpected('[NotificationBell] Mark all as read failed:', err);
     }
   };
 

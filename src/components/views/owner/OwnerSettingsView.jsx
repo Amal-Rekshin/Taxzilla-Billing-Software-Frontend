@@ -193,7 +193,7 @@ export default function OwnerSettingsView({ initialTab = null }) {
   };
 
   return (
-    <div className="mx-auto space-y-6">
+    <div className="w-full mx-auto space-y-6">
       {/* Header */}
       <PageSectionHeader
         icon={Settings}
@@ -223,7 +223,6 @@ export default function OwnerSettingsView({ initialTab = null }) {
       <div className="flex items-center gap-2 border-b border-slate-200 overflow-x-auto">
         {[
           { id: 'email', label: 'Email Delivery', icon: Mail },
-          { id: 'print', label: 'Print', icon: Printer },
           { id: 'defaults', label: 'Organization Defaults', icon: Building },
           { id: 'legal', label: 'Legal & Compliance', icon: Scale },
           { id: 'ip-allowlist', label: 'Owner IP Allowlist', icon: Network },
@@ -251,19 +250,6 @@ export default function OwnerSettingsView({ initialTab = null }) {
       {/* Tab 1: Email Delivery & Centralized Management */}
       {activeTab === 'email' && (
         <OwnerEmailManagementView />
-      )}
-
-      {/* Tab: Print Settings (Level 2 Owner & Firm Defaults) */}
-      {activeTab === 'print' && (
-        <div className="tz-settings rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5 text-slate-900">
-          <PrintSettingsTab
-            roleScope="OWNER"
-            showNotification={(msg) => {
-              setFeedback({ type: 'success', message: msg });
-              setTimeout(() => setFeedback({ type: '', message: '' }), 5000);
-            }}
-          />
-        </div>
       )}
 
       {/* Tab 2: Defaults */}

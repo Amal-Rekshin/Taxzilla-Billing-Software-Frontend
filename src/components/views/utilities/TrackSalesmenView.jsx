@@ -118,7 +118,7 @@ export default function TrackSalesmenView({ onNavigateToCreateSale, onNavigateTo
       ) : (
         /* Sync Enabled Dashboard View */
         <div className="flex-1 p-8 bg-slate-50">
-          <div className="max-w-5xl mx-auto bg-white border border-slate-200 rounded-lg shadow-sm p-6 space-y-6">
+          <div className="max-w-full mx-auto bg-white border border-slate-200 rounded-lg shadow-sm p-6 space-y-6">
             {/* Top Toolbar with sync status & Add button */}
             <div className="flex flex-wrap justify-between items-center border-b border-slate-200 pb-4 gap-4">
               <div>

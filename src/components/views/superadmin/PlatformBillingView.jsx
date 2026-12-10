@@ -36,9 +36,11 @@ export default function PlatformBillingView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [downloadingId, setDownloadingId] = useState(null);
   const [feedback, setFeedback] = useState({ type: '', message: '' });
+  const [paymentsRefreshKey, setPaymentsRefreshKey] = useState(0);
 
   // Record Offline Payment Modal State
   const [offlineModalOpen, setOfflineModalOpen] = useState(false);
+  const [offlineError, setOfflineError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [offlineForm, setOfflineForm] = useState({
     organizationId: '',
@@ -51,7 +53,7 @@ export default function PlatformBillingView() {
     superAdminPassword: '',
   });
 
-  const isOwner = window.location.pathname.startsWith('/owner');
+  const isOwner = typeof window !== 'undefined' && window.location.pathname.startsWith('/owner');
 
   const loadData = useCallback(async () => {
     try {
@@ -59,7 +61,14 @@ export default function PlatformBillingView() {
       setError(null);
       const billingInvoicesApi = isOwner ? (api.owner?.billing?.invoices || api.super.billing.invoices) : api.super.billing.invoices;
       const billingCreditNotesApi = isOwner ? (api.owner?.billing?.creditNotes || api.super.billing.creditNotes) : api.super.billing.creditNotes;
-      const [invData, cnData, adminsData, plansData] = await Promise.all([
+      const plansListPromise = (isOwner && api.owner?.plans?.list)
+        ? api.owner.plans.list().catch(() => api.super.billing.plans.list().catch(() => []))
+        : api.super.billing.plans.list().catch(() => []);
+      const superAdminsPromise = (isOwner && api.owner?.superAdmins?.list)
+        ? api.owner.superAdmins.list({ size: 100, unpaged: true }).catch(() => ({ items: [] }))
+        : Promise.resolve({ items: [] });
+
+      const [invData, cnData, adminsData, saData, plansData] = await Promise.all([
         billingInvoicesApi.list().catch((e) => {
           warnUnlessExpected('Invoices load warning:', e);
           return [];
@@ -69,20 +78,41 @@ export default function PlatformBillingView() {
           return [];
         }),
         api.super.admins.list({ size: 100 }).catch(() => ({ content: [] })),
-        api.super.billing.plans.list().catch(() => []),
+        superAdminsPromise,
+        plansListPromise,
       ]);
+
+      const saItems = Array.isArray(saData?.items) ? saData.items : (Array.isArray(saData) ? saData : []);
+      const orgItems = Array.isArray(adminsData?.content) ? adminsData.content : (Array.isArray(adminsData) ? adminsData : []);
+      const mappedSuperAdmins = saItems.map((sa) => ({
+        id: sa.id,
+        orgId: sa.organizationId || sa.id,
+        userId: sa.id,
+        targetType: 'SUPER_ADMIN',
+        orgName: sa.name || sa.email || 'Super Admin',
+        orgCode: 'SUPER_ADMIN',
+        adminName: sa.name,
+        adminEmail: sa.email,
+      }));
+      const seenIds = new Set(mappedSuperAdmins.map((x) => x.orgId));
+      const mergedTargets = [
+        ...mappedSuperAdmins,
+        ...orgItems
+          .filter((o) => !seenIds.has(o.orgId || o.id))
+          .map((o) => ({ ...o, targetType: 'ORG' })),
+      ];
 
       setInvoices(Array.isArray(invData) ? invData : invData?.content || []);
       setCreditNotes(Array.isArray(cnData) ? cnData : cnData?.content || []);
-      setAdmins(adminsData?.content || []);
-      setPlans(Array.isArray(plansData) ? plansData : []);
+      setAdmins(mergedTargets);
+      setPlans((Array.isArray(plansData) ? plansData : []).filter((p) => p.status !== 'ARCHIVED'));
     } catch (err) {
       console.error('Failed to load platform billing data:', err);
       setError(err?.message || 'Failed to load billing documents');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isOwner]);
 
   useEffect(() => {
     loadData();
@@ -154,33 +184,35 @@ export default function PlatformBillingView() {
   // Handle Record Offline Payment Submit
   const handleRecordOffline = async (e) => {
     e.preventDefault();
+    setOfflineError(null);
     const rawOrgId = offlineForm.organizationId;
     if (!rawOrgId) {
-      alert('Please select a target organization.');
+      setOfflineError('Please select a target Super Admin or organization.');
       return;
     }
     const matchedAdmin = admins.find(
       (adm) =>
         (adm.orgId || adm.id) === rawOrgId ||
+        adm.userId === rawOrgId ||
         adm.orgCode === rawOrgId ||
         `(${adm.orgCode})` === rawOrgId
     );
     const orgId = matchedAdmin?.orgId || matchedAdmin?.id || rawOrgId;
 
     if (!offlineForm.planId) {
-      alert('Please select a subscription plan.');
+      setOfflineError('Please select a subscription plan.');
       return;
     }
     if (!offlineForm.amount || Number(offlineForm.amount) <= 0) {
-      alert('Please enter a valid received amount.');
+      setOfflineError('Please enter a valid received amount.');
       return;
     }
     if (!offlineForm.paymentReference?.trim()) {
-      alert('Please enter a transaction reference or cheque number.');
+      setOfflineError('Please enter a transaction reference or cheque number.');
       return;
     }
     if (!offlineForm.superAdminPassword?.trim()) {
-      alert('Step-up password is required to record offline revenue and issue invoice.');
+      setOfflineError('Step-up password is required to record offline revenue and issue invoice.');
       return;
     }
 
@@ -196,8 +228,9 @@ export default function PlatformBillingView() {
       const planVersionId = selectedPlan?.versionId || selectedPlan?.latestVersion?.id || null;
 
       const payload = {
+        ...(matchedAdmin?.targetType === 'SUPER_ADMIN' ? { userId: matchedAdmin.userId } : {}),
         orgId,
-        organizationId: orgId,
+        organizationId: matchedAdmin?.targetType === 'SUPER_ADMIN' && matchedAdmin.orgId === matchedAdmin.userId ? null : orgId,
         planId: offlineForm.planId,
         planVersionId,
         cycle: offlineForm.billingCycle,
@@ -216,6 +249,7 @@ export default function PlatformBillingView() {
 
       const result = await recordFn(payload, stepUpToken, idempotencyKey);
       setOfflineModalOpen(false);
+      setOfflineError(null);
       setOfflineForm({
         organizationId: '',
         planId: '',
@@ -233,9 +267,10 @@ export default function PlatformBillingView() {
       });
       setTimeout(() => setFeedback({ type: '', message: '' }), 6000);
 
+      setPaymentsRefreshKey((k) => k + 1);
       await loadData();
     } catch (err) {
-      alert(err?.response?.data?.message || err?.message || 'Failed to record offline payment');
+      setOfflineError(err?.response?.data?.message || err?.message || 'Failed to record offline payment');
     } finally {
       setSubmitting(false);
     }
@@ -290,7 +325,10 @@ export default function PlatformBillingView() {
         actions={<>
           <button
             type="button"
-            onClick={() => setOfflineModalOpen(true)}
+            onClick={() => {
+              setOfflineError(null);
+              setOfflineModalOpen(true);
+            }}
             className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl bg-[#753C8D] hover:bg-[#602e75] text-white shadow-md transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4 text-[#85C041]" />
@@ -435,7 +473,11 @@ export default function PlatformBillingView() {
       {/* PAYMENTS & REFUNDS TAB */}
       {activeTab === 'payments' && (
         <div className="mt-2">
-          <PlatformPaymentsView embedded={true} />
+          <PlatformPaymentsView
+            embedded={true}
+            refreshKey={paymentsRefreshKey}
+            onMutated={loadData}
+          />
         </div>
       )}
 
@@ -461,9 +503,9 @@ export default function PlatformBillingView() {
                   <tr key={inv.id} className="hover:bg-purple-50/30 transition">
                     <td className="py-3.5 px-4 font-mono font-bold text-slate-900">{inv.invoiceNo}</td>
                     <td className="py-3.5 px-4">
-                      {inv.organizationId ? (
+                      {inv.organizationId || inv.orgCode === 'SUPER_ADMIN' ? (
                         <Link
-                          to={isOwner ? '/owner/admin-ownership' : `/super-admin/admins/${inv.organizationId}`}
+                          to={isOwner ? (inv.orgCode === 'SUPER_ADMIN' ? '/owner/super-admins' : '/owner/admin-ownership') : `/super-admin/admins/${inv.organizationId}`}
                           className="font-bold text-slate-900 hover:text-[#753C8D] hover:underline inline-flex items-center gap-1.5"
                         >
                           <Building className="w-3.5 h-3.5 text-[#753C8D] shrink-0" />
@@ -600,7 +642,7 @@ export default function PlatformBillingView() {
       {/* Record Offline Payment Modal */}
       {offlineModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-purple-50 text-[#753C8D] flex items-center justify-center font-bold">
@@ -613,21 +655,40 @@ export default function PlatformBillingView() {
               </div>
               <button
                 type="button"
-                onClick={() => setOfflineModalOpen(false)}
+                onClick={() => {
+                  setOfflineModalOpen(false);
+                  setOfflineError(null);
+                }}
                 className="text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
+            {offlineError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span className="font-semibold">{offlineError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOfflineError(null)}
+                  className="text-rose-500 hover:text-rose-700 font-bold cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
             <form onSubmit={handleRecordOffline} className="space-y-3.5 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Target Organization Space *</label>
+                <label className="block font-bold text-slate-700 mb-1">Target Super Admin / Organization *</label>
                 <SearchableOrgSelect
                   value={offlineForm.organizationId}
                   onChange={(val) => setOfflineForm({ ...offlineForm, organizationId: val })}
                   admins={admins}
-                  placeholder="Search and select tenant organization..."
+                  placeholder="Search and select Super Admin or tenant organization..."
                   required
                 />
               </div>
@@ -642,7 +703,9 @@ export default function PlatformBillingView() {
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-[#753C8D] focus:outline-none bg-white font-medium"
                   >
                     <option value="">Select Plan...</option>
-                    {plans.map((pl) => (
+                    {plans
+                      .filter((pl) => pl.code !== 'free_trial_7d')
+                      .map((pl) => (
                       <option key={pl.id} value={pl.id}>
                         {pl.name} ({pl.code})
                       </option>

@@ -8,6 +8,7 @@ import {
   Home,
   Landmark,
   LayoutDashboard,
+  LifeBuoy,
   Lock,
   LogOut,
   Package,
@@ -465,10 +466,12 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
       }] : []),
       ...(isAdmin ? [
         { id: 'admin-console', label: 'Admin Console', icon: ShieldCheck, targetRoute: 'admin-console' },
-        { id: 'admin-reports', label: 'Organization Reports', icon: ShieldAlert, targetRoute: 'admin-console/reports' }
+        { id: 'admin-reports', label: 'Organization Reports', icon: ShieldAlert, targetRoute: 'admin-console/reports' },
+        { id: 'admin-support', label: 'Support Desk', icon: LifeBuoy, targetRoute: 'admin-console/support' }
       ] : []),
       ...(!isAdmin && !isSuperAdmin ? [
-        { id: 'issue-reports', label: 'Issue Reports', icon: AlertCircle, targetRoute: 'issue-reports' }
+        { id: 'issue-reports', label: 'Issue Reports', icon: AlertCircle, targetRoute: 'issue-reports' },
+        { id: 'support-desk', label: 'Support', icon: LifeBuoy, targetRoute: 'support' }
       ] : []),
       { id: 'templates', label: 'Invoice Templates', icon: Palette, targetRoute: 'templates' },
       { id: 'plans', label: 'Plans & Pricing', icon: CreditCard },
@@ -498,6 +501,17 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
         if (item.id === 'admin-console' || item.id === 'admin' || item.id === 'adminPanel' || item.id === 'admin-reports') {
           if (!isAdmin) return null;
           return hasMenuAccess(item.id) ? item : null;
+        }
+
+        // 2.0 Support Desk (hierarchical support): follows the Organization Reports switch for Admins and the
+        // Issue Reports switch for Users / Employees
+        if (item.id === 'admin-support') {
+          if (!isAdmin) return null;
+          return hasMenuAccess('admin-reports') ? item : null;
+        }
+        if (item.id === 'support-desk') {
+          if (isAdmin || isSuperAdmin) return null;
+          return hasMenuAccess('issue-reports') ? item : null;
         }
 
         // 2.1 Issue Reports: for regular Users / Employees
@@ -950,6 +964,18 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
                                   else if (sub.id === 'payment-in') {
                                     setActiveRoute('payment-in?create=true');
                                     window.dispatchEvent(new CustomEvent('taxzilla_open_create_payment_in'));
+                                  }
+                                  else if (sub.id === 'bank-accounts') {
+                                    setActiveRoute('bank-accounts?create=true');
+                                    window.dispatchEvent(new CustomEvent('taxzilla_open_create_bank_account'));
+                                  }
+                                  else if (sub.id === 'cash-in-hand') {
+                                    setActiveRoute('cash-in-hand?create=true');
+                                    window.dispatchEvent(new CustomEvent('taxzilla_open_create_cash_in_hand'));
+                                  }
+                                  else if (sub.id === 'loan-accounts') {
+                                    setActiveRoute('loan-accounts?create=true');
+                                    window.dispatchEvent(new CustomEvent('taxzilla_open_create_loan_account'));
                                   }
                                   else setActiveRoute(sub.targetRoute || sub.id);
                                 }}

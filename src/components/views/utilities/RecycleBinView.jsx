@@ -1,6 +1,6 @@
-import { Check, ChevronDown, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, RefreshCw, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
-import { useAuth } from '../../../context/AuthContext';
+import { useAssignedFirms } from '../../../hooks/useAssignedFirms';
 import {
   formatDateDisplay,
   formatDateInput,
@@ -13,8 +13,46 @@ import PageSectionHeader from '../../common/PageSectionHeader';
 
 const STORAGE_KEY = 'taxzilla_recycle_bin';
 
+const TXN_TYPE_ALIASES = {
+  SALE_INVOICE: 'Sale',
+  SALE: 'Sale',
+  PURCHASE_BILL: 'Purchase',
+  PURCHASE: 'Purchase',
+  ESTIMATE: 'Estimate',
+  QUOTATION: 'Estimate',
+  PROFORMA: 'Proforma',
+  SALE_ORDER: 'Sale Order',
+  DELIVERY_CHALLAN: 'Delivery Challan',
+  SALE_RETURN: 'Sale Return',
+  CREDIT_NOTE: 'Sale Return',
+  PURCHASE_ORDER: 'Purchase Order',
+  PURCHASE_RETURN: 'Purchase Return',
+  DEBIT_NOTE: 'Purchase Return',
+  PAYMENT_IN: 'Payment In',
+  PAYMENT_OUT: 'Payment Out',
+  JOB_WORK_OUT: 'Job Work Out',
+  EXPENSE: 'Expense',
+};
+
+function normalizeTxnType(raw) {
+  if (!raw) return 'Sale';
+  const key = String(raw).trim().toUpperCase().replace(/[\s-]+/g, '_');
+  return TXN_TYPE_ALIASES[key] || String(raw).trim();
+}
+
+function resolveItemFirm(item) {
+  return (
+    item?.firm ||
+    item?.businessName ||
+    item?.firmName ||
+    item?.originalData?.firm ||
+    item?.originalData?.businessName ||
+    'Main Branch'
+  ).trim();
+}
+
 export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCreatePurchase }) {
-  const { userFirms } = useAuth();
+  const { firmNames, activeFirm } = useAssignedFirms();
   const presets = getLiveDatePresets();
   const thisMonthPreset = presets['This Month'] || presets['Today'];
   const defaultStartInput = thisMonthPreset?.start ? formatDateInput(thisMonthPreset.start) : formatDateInput(new Date());
@@ -22,6 +60,7 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
 
   // Filter states
   const [filterType, setFilterType] = useState('This Month');
+  const [dateField, setDateField] = useState('deletedOn'); // 'deletedOn' | 'date'
   const [startDate, setStartDate] = useState(defaultStartInput);
   const [endDate, setEndDate] = useState(defaultEndInput);
   const [firmFilter, setFirmFilter] = useState('ALL FIRMS');
@@ -49,11 +88,14 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
   });
 
   // Keep storage in sync whenever deletedItems changes
-  const saveDeletedItems = (items) => {
-    setDeletedItems(items);
-    try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    } catch  {}
+  const saveDeletedItems = (itemsOrUpdater) => {
+    setDeletedItems((prev) => {
+      const next = typeof itemsOrUpdater === 'function' ? itemsOrUpdater(prev) : itemsOrUpdater;
+      try {
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch  {}
+      return next;
+    });
   };
 
   // Re-sync items whenever storage or sales data updates
@@ -61,11 +103,13 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
     const handleSync = () => {
       try {
         const stored = sessionStorage.getItem(STORAGE_KEY);
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed)) {
-            setDeletedItems(parsed);
-          }
+        if (!stored) {
+          setDeletedItems([]);
+          return;
+        }
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          setDeletedItems(parsed);
         }
       } catch  {}
     };
@@ -104,7 +148,7 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
 
       // Restore to appropriate storage in salesStorage using originalData if present
       const orig = item.originalData || {};
-      const type = (item.txnType || 'Sale').toLowerCase();
+      const type = normalizeTxnType(item.txnType).toLowerCase();
 
       if (type.includes('jobwork') || type.includes('job-work') || type.includes('job')) {
         salesStorage.saveJobWorkOut({
@@ -147,6 +191,16 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
           date: item.date,
           total: numAmt,
           status: 'Open',
+        });
+      } else if ((type.includes('purchase') && type.includes('return')) || type.includes('debit')) {
+        salesStorage.savePurchaseReturn?.({
+          ...orig,
+          id: orig.id || Date.now(),
+          returnNo: item.refNo,
+          refNo: item.refNo,
+          partyName: item.partyName,
+          date: item.date,
+          total: numAmt,
         });
       } else if (type.includes('return') || type.includes('credit')) {
         salesStorage.saveSaleReturn({
@@ -240,22 +294,20 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
           status: 'Paid',
           paymentType: item.paymentType || 'Cash',
           paymentMode: item.paymentType || 'Cash',
-          firm: item.firm || 'Main Branch',
+          firm: resolveItemFirm(item),
         });
       }
     } catch (err) {
       console.warn('Error saving restored item to active storage:', err);
     }
 
-    const remaining = deletedItems.filter((i) => i.id !== item.id);
-    saveDeletedItems(remaining);
-    showToast(`Restored ${item.refNo} (${item.partyName}) back to ${item.txnType}s!`);
+    saveDeletedItems((prev) => prev.filter((i) => i.id !== item.id));
+    showToast(`Restored ${item.refNo} (${item.partyName}) back to ${normalizeTxnType(item.txnType)}s!`);
   };
 
   // Permanent Delete
   const handlePermanentDelete = (item) => {
-    const remaining = deletedItems.filter((i) => i.id !== item.id);
-    saveDeletedItems(remaining);
+    saveDeletedItems((prev) => prev.filter((i) => i.id !== item.id));
     showToast(`Permanently deleted ${item.refNo}.`);
   };
 
@@ -268,6 +320,7 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
   // Reset Filters
   const handleResetFilters = () => {
     setFilterType('This Month');
+    setDateField('deletedOn');
     setStartDate(defaultStartInput);
     setEndDate(defaultEndInput);
     setFirmFilter('ALL FIRMS');
@@ -278,66 +331,98 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
 
   // Filtered Items logic
   const filteredDeletedItems = useMemo(() => {
+    const topQ = searchQuery.trim().toLowerCase();
+    const tableQ = tableSearchQuery.trim().toLowerCase();
+    const matchesSearch = (item, q) => {
+      if (!q) return true;
+      return [
+        item.partyName,
+        item.refNo,
+        item.txnType,
+        normalizeTxnType(item.txnType),
+        item.paymentType,
+        item.amount,
+        resolveItemFirm(item),
+        item.deletedOn,
+        item.date,
+      ].some((v) => v != null && String(v).toLowerCase().includes(q));
+    };
+
     return deletedItems.filter((item) => {
       // 1. Firm Filter
-      if (firmFilter !== 'ALL FIRMS' && item.firm !== firmFilter) {
-        return false;
-      }
-
-      // 2. Transaction Type Filter
-      if (
-        typeFilter !== 'ALL TYPES' &&
-        item.txnType.toLowerCase() !== typeFilter.toLowerCase()
-      ) {
-        return false;
-      }
-
-      // 3. Date Range Filter
-      if (startDate || endDate) {
-        if (!isDateInRange(item.date, startDate, endDate)) {
+      if (firmFilter !== 'ALL FIRMS') {
+        const itemFirm = resolveItemFirm(item).toLowerCase();
+        if (itemFirm !== firmFilter.trim().toLowerCase()) {
           return false;
         }
       }
 
-      // 4. Search Query (Top Navbar or Table Search)
-      const q = (tableSearchQuery || searchQuery || '').trim().toLowerCase();
-      if (q) {
-        const matchSearch =
-          (item.partyName && item.partyName.toLowerCase().includes(q)) ||
-          (item.refNo && item.refNo.toLowerCase().includes(q)) ||
-          (item.txnType && item.txnType.toLowerCase().includes(q)) ||
-          (item.paymentType && item.paymentType.toLowerCase().includes(q)) ||
-          (item.amount && item.amount.toLowerCase().includes(q)) ||
-          (item.deletedOn && item.deletedOn.toLowerCase().includes(q)) ||
-          (item.date && item.date.toLowerCase().includes(q));
-        if (!matchSearch) return false;
+      // 2. Transaction Type Filter
+      if (typeFilter !== 'ALL TYPES') {
+        const itemType = normalizeTxnType(item.txnType).toLowerCase();
+        if (itemType !== typeFilter.trim().toLowerCase()) {
+          return false;
+        }
+      }
+
+      // 3. Date Range Filter (supports Deleted On or Transaction Date)
+      if (startDate || endDate) {
+        const targetDate =
+          dateField === 'deletedOn'
+            ? item.deletedAtIso || item.deletedOn || item.date
+            : item.date || item.deletedAtIso || item.deletedOn;
+        if (!isDateInRange(targetDate, startDate, endDate)) {
+          return false;
+        }
+      }
+
+      // 4. Search Queries (Top Navbar and/or Table Search)
+      if (!matchesSearch(item, topQ) || !matchesSearch(item, tableQ)) {
+        return false;
       }
 
       return true;
     });
-  }, [deletedItems, firmFilter, typeFilter, startDate, endDate, searchQuery, tableSearchQuery]);
+  }, [deletedItems, firmFilter, typeFilter, dateField, startDate, endDate, searchQuery, tableSearchQuery]);
 
   // Is any filter active
   const isFiltered =
     filterType !== 'This Month' ||
+    dateField !== 'deletedOn' ||
+    startDate !== defaultStartInput ||
+    endDate !== defaultEndInput ||
     firmFilter !== 'ALL FIRMS' ||
     typeFilter !== 'ALL TYPES' ||
     searchQuery.trim() !== '' ||
     tableSearchQuery.trim() !== '';
 
-  // Distinct firms from registered firms and deleted items
+  // Distinct firms from assigned firms and deleted items
   const availableFirms = useMemo(() => {
-    const registeredFirms = (userFirms || []).map((f) => f.name).filter(Boolean);
-    const fromItems = deletedItems.map((i) => i.firm).filter(Boolean);
-    const combined = Array.from(new Set([...registeredFirms, ...fromItems]));
+    const activeName = activeFirm?.name ? [activeFirm.name.trim()] : [];
+    const fromItems = deletedItems.map((i) => resolveItemFirm(i)).filter(Boolean);
+    const combined = Array.from(new Set([...(firmNames || []), ...activeName, ...fromItems]));
     return combined.length > 0 ? combined : ['Main Branch'];
-  }, [deletedItems, userFirms]);
+  }, [deletedItems, firmNames, activeFirm]);
 
   // Distinct types from deleted items and standard transaction types
   const availableTypes = useMemo(() => {
-    const standardTypes = ['Sale', 'Purchase', 'Estimate', 'Payment In', 'Payment Out', 'Delivery Challan', 'Sale Return', 'Purchase Order', 'Job Work Out'];
-    const fromItems = deletedItems.map((i) => i.txnType).filter(Boolean);
-    return Array.from(new Set([...fromItems, ...standardTypes]));
+    const standardTypes = [
+      'Sale',
+      'Purchase',
+      'Estimate',
+      'Proforma',
+      'Sale Order',
+      'Delivery Challan',
+      'Sale Return',
+      'Payment In',
+      'Payment Out',
+      'Purchase Order',
+      'Purchase Return',
+      'Job Work Out',
+      'Expense',
+    ];
+    const fromItems = deletedItems.map((i) => normalizeTxnType(i.txnType)).filter(Boolean);
+    return Array.from(new Set([...standardTypes, ...fromItems]));
   }, [deletedItems]);
 
   return (
@@ -373,17 +458,34 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
         {/* Date Dropdown */}
         <div className="relative">
           <select
+            aria-label="Date preset"
             value={filterType}
             onChange={(e) => handleFilterTypeChange(e.target.value)}
             className="appearance-none bg-white border border-slate-300 font-bold text-slate-800 text-xs py-1.5 pl-3 pr-8 rounded-md focus:outline-none cursor-pointer hover:bg-slate-50 transition"
           >
-            {Object.keys(getLiveDatePresets()).map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
+            {Object.keys(getLiveDatePresets())
+              .filter((p) => p !== 'Last Month')
+              .map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
             <option value="All Time">All Time</option>
             <option value="Custom">Custom</option>
+          </select>
+          <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-2.5 text-slate-500 pointer-events-none" />
+        </div>
+
+        {/* Date Field Selector (Deleted On vs Transaction Date) */}
+        <div className="relative">
+          <select
+            aria-label="Date filter field"
+            value={dateField}
+            onChange={(e) => setDateField(e.target.value)}
+            className="appearance-none bg-white border border-slate-300 font-bold text-slate-700 text-xs py-1.5 pl-3 pr-8 rounded-md focus:outline-none cursor-pointer hover:bg-slate-50 transition"
+          >
+            <option value="deletedOn">By Deleted Date</option>
+            <option value="date">By Txn Date</option>
           </select>
           <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-2.5 text-slate-500 pointer-events-none" />
         </div>
@@ -396,6 +498,7 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
             </span>
             <input
               type="date"
+              aria-label="From date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
               className="px-2 py-1 text-xs font-bold text-slate-800 outline-none focus:bg-sky-50"
@@ -405,13 +508,19 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
             </span>
             <input
               type="date"
+              aria-label="To date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
               className="px-2 py-1 text-xs font-bold text-slate-800 outline-none focus:bg-sky-50"
             />
           </div>
         ) : (
-          <div className="flex items-center bg-white border border-slate-300 rounded-md text-xs overflow-hidden font-medium text-slate-600">
+          <button
+            type="button"
+            onClick={() => handleFilterTypeChange('Custom')}
+            className="flex items-center bg-white border border-slate-300 rounded-md text-xs overflow-hidden font-medium text-slate-600 hover:border-slate-400 cursor-pointer transition"
+            title="Click to customize date range"
+          >
             <span className="bg-slate-200/60 px-3 py-1.5 text-slate-700 font-bold">
               Between
             </span>
@@ -422,12 +531,13 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
             <span className="px-3 py-1.5 font-bold text-slate-800">
               {endDate ? formatDateDisplay(endDate) : 'Present'}
             </span>
-          </div>
+          </button>
         )}
 
         {/* Firm Filter Dropdown */}
         <div className="relative">
           <select
+            aria-label="Firm filter"
             value={firmFilter}
             onChange={(e) => setFirmFilter(e.target.value)}
             className="appearance-none bg-white border border-slate-300 font-bold text-slate-800 text-xs py-1.5 pl-3 pr-8 rounded-md focus:outline-none cursor-pointer hover:bg-slate-50 transition"
@@ -445,6 +555,7 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
         {/* Type Filter Dropdown */}
         <div className="relative">
           <select
+            aria-label="Transaction type filter"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
             className="appearance-none bg-white border border-slate-300 font-bold text-slate-800 text-xs py-1.5 pl-3 pr-8 rounded-md focus:outline-none cursor-pointer hover:bg-slate-50 transition"
@@ -484,11 +595,24 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
                 placeholder="Search..."
                 value={tableSearchQuery}
                 onChange={(e) => setTableSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-2 py-1 border border-slate-200 rounded text-xs focus:outline-none focus:border-sky-500 font-medium bg-white"
+                className="w-full pl-8 pr-7 py-1 border border-slate-200 rounded text-xs focus:outline-none focus:border-sky-500 font-medium bg-white"
               />
+              {tableSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setTableSearchQuery('')}
+                  className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  aria-label="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
+              <span className="text-[11px] font-semibold text-slate-500">
+                Showing {filteredDeletedItems.length} of {deletedItems.length}
+              </span>
               {deletedItems.length > 0 && (
                 <button
                   type="button"

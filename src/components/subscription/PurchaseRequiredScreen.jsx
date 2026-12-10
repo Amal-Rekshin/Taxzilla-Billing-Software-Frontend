@@ -3,6 +3,7 @@ import { Check, CreditCard, Headphones, Lock, LogOut, ShieldCheck, Sparkles } fr
 import api, { authStore } from '../../services/api';
 import { gatewayErrorMessage } from '../../utils/razorpayCheckout';
 import { PAYMENT_NOT_COMPLETED, buyPlan } from '../../services/platformSubscriptionService';
+import SubscriptionCouponBox, { estimateDiscountForPrice, isCouponValidForPlan } from './SubscriptionCouponBox';
 
 /**
  * Dedicated landing screen for Super Admins created without a 7-day free trial (PURCHASE_REQUIRED / BILLING_ONLY).
@@ -18,6 +19,7 @@ export default function PurchaseRequiredScreen({
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [billingCycle, setBillingCycle] = useState('MONTHLY'); // MONTHLY | YEARLY
+  const [couponState, setCouponState] = useState({ code: null, quote: null, planIds: null, error: null, rawCode: '' });
   const [processingPlanId, setProcessingPlanId] = useState(null);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -45,12 +47,18 @@ export default function PurchaseRequiredScreen({
   const handleCheckout = async (plan) => {
     setError('');
     setSuccessMsg('');
+    if (couponState.error) {
+      setError(couponState.error);
+      return;
+    }
     setProcessingPlanId(plan.id);
     try {
       const u = authStore.getUser?.() || user || {};
+      const effectiveCoupon = (couponState.code || couponState.rawCode || '').trim() || undefined;
       const res = await buyPlan({
         planId: plan.id,
         cycle: billingCycle,
+        couponCode: effectiveCoupon,
         prefill: { name: u.name, email: u.email, contact: u.phone },
       });
       if (!res) {
@@ -169,6 +177,16 @@ export default function PurchaseRequiredScreen({
           </div>
         )}
 
+        {!loading && plans.length > 0 && (
+          <SubscriptionCouponBox
+            plans={plans}
+            cycle={billingCycle}
+            resetKey={0}
+            onCouponChange={setCouponState}
+            compact
+          />
+        )}
+
         {/* Plans Grid */}
         {loading ? (
           <div className="p-10 text-center text-xs text-slate-500">Loading available Taxzilla plans...</div>
@@ -176,6 +194,9 @@ export default function PurchaseRequiredScreen({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {plans.map((plan) => {
               const price = billingCycle === 'YEARLY' ? plan.priceYearly : plan.priceMonthly;
+              const couponApplies = isCouponValidForPlan(plan.id, couponState);
+              const pricing = couponApplies ? estimateDiscountForPrice(price, couponState.quote) : null;
+              const finalPrice = pricing ? pricing.finalAmount : price;
               return (
                 <div
                   key={plan.id}
@@ -188,8 +209,16 @@ export default function PurchaseRequiredScreen({
                     </div>
                     <p className="text-xs text-slate-500">{plan.description || 'Complete GST billing, inventory, and accounting suite.'}</p>
                     <div className="pt-2 border-t border-slate-100">
+                      {pricing && pricing.discountAmount > 0 && (
+                        <div className="flex items-center gap-2 text-xs mb-0.5">
+                          <span className="line-through text-slate-400 font-mono">₹{Number(price || 0).toLocaleString('en-IN')}</span>
+                          <span className="text-emerald-700 font-bold">
+                            -₹{Number(pricing.discountAmount).toLocaleString('en-IN')} ({couponState.quote?.couponCode})
+                          </span>
+                        </div>
+                      )}
                       <div className="text-2xl font-black text-slate-900">
-                        ₹{Number(price || 0).toLocaleString('en-IN')}
+                        ₹{Number(finalPrice || 0).toLocaleString('en-IN')}
                         <span className="text-xs font-semibold text-slate-500">/{billingCycle === 'YEARLY' ? 'year' : 'month'}</span>
                       </div>
                       <div className="text-[11px] text-slate-500 mt-0.5">Renewal: Manual</div>
@@ -208,7 +237,13 @@ export default function PurchaseRequiredScreen({
                     className="mt-6 w-full py-2.5 px-4 rounded-xl bg-[#753C8D] hover:bg-[#602e75] text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                   >
                     <CreditCard className="w-4 h-4" />
-                    <span>{processingPlanId === plan.id ? 'Verifying Payment...' : 'Pay with Razorpay'}</span>
+                    <span>
+                      {processingPlanId === plan.id
+                        ? 'Verifying Payment...'
+                        : pricing && pricing.finalAmount === 0
+                          ? 'Activate with Coupon (₹0)'
+                          : 'Pay with Razorpay'}
+                    </span>
                   </button>
                 </div>
               );

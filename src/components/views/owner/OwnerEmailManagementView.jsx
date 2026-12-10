@@ -361,7 +361,7 @@ export default function OwnerEmailManagementView() {
   };
 
   return (
-    <div className="max-w-full min-w-0 mx-auto space-y-5">
+    <div className="max-w-full mx-auto space-y-5">
       {/* Header */}
       <PageSectionHeader
         icon={Mail}

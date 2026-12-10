@@ -9,6 +9,7 @@ import {
   Clock,
   Download,
   FileText,
+  IndianRupee,
   RefreshCw,
   TrendingUp,
   Users
@@ -39,7 +40,24 @@ const REPORTS = [
   { id: 'validity', label: 'Validity Horizons', icon: Calendar },
   { id: 'module-activity', label: 'Module Activity', icon: FileText },
   { id: 'invoices-and-sales', label: 'Invoices & Sales', icon: BarChart3 },
+  { id: 'revenue-by-plan', label: 'Plan Revenue', icon: IndianRupee },
+  { id: 'mrr-and-arr', label: 'MRR & ARR', icon: TrendingUp },
 ];
+
+const CURRENCY_REPORTS = new Set(['invoices-and-sales', 'revenue-by-plan', 'mrr-and-arr']);
+
+const REPORT_SERIES_META = {
+  'admin-growth': { name: 'New Admins' },
+  'user-growth': { name: 'New Users' },
+  'firm-growth': { name: 'New Firms' },
+  'account-status': { name: 'Active Admins' },
+  'active-vs-inactive': { name: 'Active Orgs (30d)' },
+  validity: { name: 'Organizations' },
+  'module-activity': { name: 'Total Events' },
+  'invoices-and-sales': { name: 'Tenant Sales (₹)' },
+  'revenue-by-plan': { name: 'Platform Plan Revenue (₹)' },
+  'mrr-and-arr': { name: 'Monthly Recurring Revenue (₹)' },
+};
 
 function formatMetricLabel(key) {
   if (!key) return '';
@@ -70,6 +88,12 @@ function formatMetricLabel(key) {
     sales: 'Sales Total',
     totalSales: 'Total Sales',
     totalInvoices: 'Total Invoices',
+    totalSalesInPeriod: 'Tenant Sales in Period',
+    totalInvoicesInPeriod: 'Tenant Invoices in Period',
+    totalPlatformRevenue: 'Platform Plan Revenue',
+    paymentSuccessRate: 'Payment Success Rate',
+    churnRate: 'Churn Rate',
+    conversionRate: 'Conversion Rate',
     expiring7Days: 'Expiring in 7d',
     expiring14Days: 'Expiring in 14d',
     expiring30Days: 'Expiring in 30d',
@@ -96,7 +120,7 @@ function formatMetricValue(key, val) {
     if (/sales|revenue|mrr|arr/i.test(key)) {
       return `₹${val.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     }
-    if (/pct|percent/i.test(key)) {
+    if (/pct|percent|rate/i.test(key)) {
       return `${val}%`;
     }
     return val.toLocaleString('en-IN');
@@ -265,6 +289,8 @@ export default function PlatformAnalyticsView({ embedded = false } = {}) {
   }, [selectedReport, fromDate, toDate, granularity]);
 
   const chartSeries = reportData?.series || [];
+  const isCurrencyReport = CURRENCY_REPORTS.has(selectedReport);
+  const seriesMeta = REPORT_SERIES_META[selectedReport] || { name: 'Metric Value' };
   const totalTablePages = Math.ceil(chartSeries.length / tablePageSize) || 1;
   const paginatedSeries = useMemo(() => {
     const start = tablePage * tablePageSize;
@@ -274,31 +300,53 @@ export default function PlatformAnalyticsView({ embedded = false } = {}) {
   return (
     <div className="flex-1 w-full space-y-5 sm:space-y-6">
       {/* Header */}
-      <PageSectionHeader
-        icon={BarChart3}
-        headingLevel={embedded ? 2 : 1}
-        title="Platform Analytics"
-        badge={<>
-              <span className="text-[10px] sm:text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border flex items-center gap-1.5 bg-[#85C041]/15 text-[#548021] border-[#85C041]/30">
-                <span className="w-2 h-2 rounded-full bg-[#85C041]" />
-                <span>Reports &amp; Insights</span>
-              </span>
-        </>}
-        description="High-throughput aggregation from snapshot and summary tables without querying raw transaction logs"
-        actions={<>
+      {!embedded ? (
+        <PageSectionHeader
+          icon={BarChart3}
+          headingLevel={1}
+          title="Platform Analytics"
+          badge={<>
+                <span className="text-[10px] sm:text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border flex items-center gap-1.5 bg-[#85C041]/15 text-[#548021] border-[#85C041]/30">
+                  <span className="w-2 h-2 rounded-full bg-[#85C041]" />
+                  <span>Reports &amp; Insights</span>
+                </span>
+          </>}
+          description="High-throughput aggregation from snapshot and summary tables without querying raw transaction logs"
+          actions={<>
+            <button
+              type="button"
+              onClick={() => {
+                fetchSummary();
+                fetchReport();
+              }}
+              className="p-2 sm:p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition cursor-pointer shadow-2xs"
+              title="Refresh analytics"
+            >
+              <RefreshCw className={`w-4 h-4 ${loadingReport || loadingSummary ? 'animate-spin text-[#753C8D]' : ''}`} />
+            </button>
+          </>}
+        />
+      ) : (
+        <div className="flex items-center justify-between gap-3 px-1">
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <span className="font-bold text-slate-700">Platform Overview</span>
+            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full border bg-[#85C041]/15 text-[#548021] border-[#85C041]/30">
+              Reports &amp; Insights
+            </span>
+          </div>
           <button
             type="button"
             onClick={() => {
               fetchSummary();
               fetchReport();
             }}
-            className="p-2 sm:p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition cursor-pointer shadow-2xs"
+            className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition cursor-pointer shadow-2xs"
             title="Refresh analytics"
           >
             <RefreshCw className={`w-4 h-4 ${loadingReport || loadingSummary ? 'animate-spin text-[#753C8D]' : ''}`} />
           </button>
-        </>}
-      />
+        </div>
+      )}
 
       {/* SUMMARY TILES */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3 sm:gap-4">
@@ -486,7 +534,10 @@ export default function PlatformAnalyticsView({ embedded = false } = {}) {
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                       <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#64748b' }} />
-                      <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
+                      <YAxis
+                        tick={{ fontSize: 11, fill: '#64748b' }}
+                        tickFormatter={isCurrencyReport ? (v) => `₹${Number(v || 0).toLocaleString('en-IN')}` : undefined}
+                      />
                       <Tooltip
                         contentStyle={{
                           backgroundColor: '#0f172a',
@@ -495,14 +546,30 @@ export default function PlatformAnalyticsView({ embedded = false } = {}) {
                           color: '#fff',
                           fontSize: '12px',
                         }}
+                        labelFormatter={(label) => formatDateLabel(label)}
+                        formatter={(val, name, item) => {
+                          const num = Number(val);
+                          const formatted = isCurrencyReport && Number.isFinite(num)
+                            ? `₹${num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                            : Number.isFinite(num)
+                              ? num.toLocaleString('en-IN')
+                              : val;
+                          const invCount = item?.payload?.breakdown?.invoices;
+                          if (selectedReport === 'invoices-and-sales' && invCount !== undefined) {
+                            return [`${formatted} (${invCount} invoices)`, name];
+                          }
+                          return [formatted, name];
+                        }}
                       />
                       <Legend wrapperStyle={{ fontSize: '11px' }} />
                       <Area
                         type="monotone"
                         dataKey="value"
-                        name="Metric Value"
+                        name={seriesMeta.name}
                         stroke="#9333ea"
                         strokeWidth={2}
+                        dot={{ r: 3, fill: '#9333ea' }}
+                        activeDot={{ r: 5 }}
                         fillOpacity={1}
                         fill="url(#purpleGrad)"
                       />

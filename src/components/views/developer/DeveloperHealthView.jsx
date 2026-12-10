@@ -55,7 +55,9 @@ export default function DeveloperHealthView() {
   } = useQuery({
     queryKey: ['dev', 'systemHealth'],
     queryFn: () => api.dev.system.health(),
+    staleTime: 15_000,
     refetchInterval: autoRefreshInterval > 0 ? autoRefreshInterval : false,
+    refetchIntervalInBackground: false,
   });
 
   const {
@@ -66,7 +68,10 @@ export default function DeveloperHealthView() {
   } = useQuery({
     queryKey: ['dev', 'metrics', range],
     queryFn: () => api.dev.metrics(range),
+    staleTime: 15_000,
+    placeholderData: (prev) => prev,
     refetchInterval: autoRefreshInterval > 0 ? autoRefreshInterval : false,
+    refetchIntervalInBackground: false,
   });
 
   const isRefreshing = healthFetching || metricsFetching;
@@ -186,16 +191,66 @@ export default function DeveloperHealthView() {
   };
 
   const summary = metrics?.summary || {};
-  const series = (metrics?.series || []).map((p) => ({
-    time: p.createdAt
-      ? new Date(p.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      : '',
-    rpm: p.requestsPerMinute != null ? p.requestsPerMinute : 0,
-    p95: p.p95LatencyMs != null ? p.p95LatencyMs : 0,
-    jvm: p.jvmMemoryUsedMb != null ? p.jvmMemoryUsedMb : 0,
-    errorRate: p.errorRate != null ? p.errorRate : 0,
-    connections: p.dbConnectionsInUse != null ? p.dbConnectionsInUse : 0,
-  }));
+  const series = useMemo(() => {
+    const raw = metrics?.series || [];
+    if (raw.length === 0) return [];
+
+    const MAX_CHART_POINTS = 150;
+    const formatter = new Intl.DateTimeFormat(
+      undefined,
+      range === '24h'
+        ? { hour: '2-digit', minute: '2-digit' }
+        : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }
+    );
+
+    const toPoint = (p) => ({
+      time: p.createdAt ? formatter.format(new Date(p.createdAt)) : '',
+      rpm: p.requestsPerMinute != null ? p.requestsPerMinute : 0,
+      p95: p.p95LatencyMs != null ? p.p95LatencyMs : 0,
+      jvm: p.jvmMemoryUsedMb != null ? p.jvmMemoryUsedMb : 0,
+      errorRate: p.errorRate != null ? p.errorRate : 0,
+      connections: p.dbConnectionsInUse != null ? p.dbConnectionsInUse : 0,
+    });
+
+    if (raw.length <= MAX_CHART_POINTS) {
+      return raw.map(toPoint);
+    }
+
+    const total = raw.length;
+    const downsampled = [];
+    for (let i = 0; i < MAX_CHART_POINTS; i += 1) {
+      const start = Math.floor((i * total) / MAX_CHART_POINTS);
+      const end = Math.max(start + 1, Math.floor(((i + 1) * total) / MAX_CHART_POINTS));
+      const sliceEnd = Math.min(end, total);
+      const count = sliceEnd - start;
+
+      let sumRpm = 0;
+      let maxP95 = 0;
+      let sumJvm = 0;
+      let maxError = 0;
+      let maxConnections = 0;
+
+      for (let j = start; j < sliceEnd; j += 1) {
+        const pt = raw[j];
+        sumRpm += pt.requestsPerMinute != null ? pt.requestsPerMinute : 0;
+        maxP95 = Math.max(maxP95, pt.p95LatencyMs != null ? pt.p95LatencyMs : 0);
+        sumJvm += pt.jvmMemoryUsedMb != null ? pt.jvmMemoryUsedMb : 0;
+        maxError = Math.max(maxError, pt.errorRate != null ? pt.errorRate : 0);
+        maxConnections = Math.max(maxConnections, pt.dbConnectionsInUse != null ? pt.dbConnectionsInUse : 0);
+      }
+
+      const anchor = raw[sliceEnd - 1];
+      downsampled.push({
+        time: anchor?.createdAt ? formatter.format(new Date(anchor.createdAt)) : '',
+        rpm: Math.round((sumRpm / count) * 10) / 10,
+        p95: Math.round(maxP95 * 10) / 10,
+        jvm: Math.round((sumJvm / count) * 10) / 10,
+        errorRate: Math.round(maxError * 100) / 100,
+        connections: maxConnections,
+      });
+    }
+    return downsampled;
+  }, [metrics?.series, range]);
 
   const parseComponent = (comp, defaultName, key, IconComponent, description) => {
     if (!comp) {
@@ -1215,7 +1270,10 @@ export default function DeveloperHealthView() {
               )}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Historical snapshots captured every 5 minutes by background scheduler.
+              {metrics?.bucketSeconds
+                ? `Aggregated into ${metrics.bucketSeconds >= 3600 ? `${Math.round(metrics.bucketSeconds / 3600)}-hour` : `${Math.round(metrics.bucketSeconds / 60)}-min`} buckets (${series.length} pts) • Peak errors preserved`
+                : 'Historical snapshots captured every 5 minutes by background scheduler.'}
+              {metricsFetching && !metricsLoading ? ' • Updating...' : ''}
             </p>
           </div>
 
@@ -1283,7 +1341,7 @@ export default function DeveloperHealthView() {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="time" stroke="#64748b" fontSize={11} tickLine={false} />
+                <XAxis dataKey="time" stroke="#64748b" fontSize={11} tickLine={false} minTickGap={32} />
                 <YAxis
                   stroke="#64748b"
                   fontSize={11}
@@ -1308,10 +1366,11 @@ export default function DeveloperHealthView() {
                   dataKey={currentMetric.key}
                   stroke={currentMetric.color}
                   strokeWidth={2}
-                  dot={{ r: 1.5, fill: currentMetric.color }}
+                  dot={series.length <= 48 ? { r: 2, fill: currentMetric.color } : false}
                   activeDot={{ r: 5, fill: '#fff', stroke: currentMetric.color, strokeWidth: 2 }}
                   fillOpacity={1}
                   fill="url(#metricGradient)"
+                  isAnimationActive={false}
                   name={currentMetric.label}
                 />
               </AreaChart>

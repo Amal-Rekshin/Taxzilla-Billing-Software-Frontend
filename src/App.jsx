@@ -32,6 +32,7 @@ import {
   isIdleExpiredNow,
 } from './utils/idleSession';
 import { recordLoginAndResolveHome } from './utils/postLogin';
+import { useFinancialYear } from './utils/financialYearStore';
 import { prefetchRoute, registerRoutePrefetch } from './utils/routePrefetch';
 
 // A loaded view renders directly (no Suspense fallback: React keeps a shown fallback for >= 300 ms); `preload` loads it
@@ -142,6 +143,8 @@ const MaintenancePageView = lazyWithRetry(() => import('./components/common/Main
 const UserReportsView = lazyWithRetry(() => import('./components/views/support/UserReportsView'));
 const AdminReportsView = lazyWithRetry(() => import('./components/views/admin-console/AdminReportsView'));
 const CustomerSupportView = lazyWithRetry(() => import('./components/views/superadmin/CustomerSupportView'));
+const SupportCenter = lazyWithRetry(() => import('./features/support/SupportCenter'));
+const SupportDeskRoute = lazyWithRetry(() => import('./features/support/SupportDeskRoute'));
 const SuspendedSupportPortalView = lazyWithRetry(() => import('./components/views/support/SuspendedSupportPortalView'));
 const PlatformAnalyticsView = lazyWithRetry(() => import('./components/views/superadmin/PlatformAnalyticsView'));
 const HelpDocumentationView = lazyWithRetry(() => import('./components/views/superadmin/HelpDocumentationView'));
@@ -740,6 +743,12 @@ export default function App() {
 
   // Dynamic Page Authority notification notice
   const [authorityNotice, setAuthorityNotice] = useState(null);
+
+  const {
+    selectedFinancialYear,
+    isHistoricalReadOnly,
+    returnToActiveFinancialYear,
+  } = useFinancialYear();
 
   useEffect(() => {
     const handleRevoked = (e) => {
@@ -1553,7 +1562,7 @@ export default function App() {
           )}
 
           {/* Dynamic Route View Content managed by React Router with Error Boundary */}
-          <main className={`flex-1 flex flex-col w-full min-h-0 ${location.pathname.startsWith('/developer') || location.pathname.startsWith('/owner') ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+          <main className={`flex-1 flex flex-col w-full min-w-0 min-h-0 ${location.pathname.startsWith('/developer') || location.pathname.startsWith('/owner') ? 'overflow-hidden' : 'overflow-y-auto'}`}>
             {/* Compact Module-Level Read-Only Notification */}
             {(auth?.isPlanExpired || auth?.isReadOnlyMode || isExpired) && !auth?.isDeveloper && !auth?.isOwner && location.pathname !== '/plans' && location.pathname !== '/super-admin/plans' && location.pathname !== '/super-admin/subscription/billing' && location.pathname !== '/home' && (
               <ReadOnlyModeBanner
@@ -1563,8 +1572,43 @@ export default function App() {
                 }}
               />
             )}
+            {isHistoricalReadOnly && selectedFinancialYear && !location.pathname.startsWith('/developer') && !location.pathname.startsWith('/owner') && (
+              <div
+                role="status"
+                data-testid="historical-fy-readonly-banner"
+                className="bg-purple-50 border-b border-purple-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-800 shrink-0 z-20"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded bg-[#753c8d] text-white font-bold text-[10px] uppercase">
+                    {selectedFinancialYear.status}
+                  </span>
+                  <span>
+                    Viewing historical <strong>{selectedFinancialYear.label}</strong> ({selectedFinancialYear.startDate} to {selectedFinancialYear.endDate}) in <strong>Read-Only Mode</strong>. Previous invoices, GST, stock, and reports remain accessible for viewing and export.
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {location.pathname !== '/close-financial-year' && (
+                    <button
+                      type="button"
+                      data-taxzilla-allow-readonly="true"
+                      onClick={() => navigate('/close-financial-year')}
+                      className="px-2.5 py-1 rounded border border-[#753c8d]/30 bg-white text-[#753c8d] font-bold hover:bg-purple-100 cursor-pointer"
+                    >
+                      Manage FY
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-taxzilla-allow-readonly="true"
+                    onClick={returnToActiveFinancialYear}
+                    className="px-3 py-1 rounded bg-[#753c8d] hover:bg-[#632d78] text-white font-bold cursor-pointer"
+                  >
+                    Return to Active FY
+                  </button>
+                </div>
+              </div>
+            )}
             <ErrorBoundary
-              key={location.pathname}
               resetKey={location.pathname}
               onBackToHome={() => {
                 if (location.pathname === '/home') {
@@ -1583,8 +1627,13 @@ export default function App() {
             >
               <SubscriptionAccessGuard>
                 <ReadOnlyPageGuard
+                  customReadOnlyMessage={
+                    isHistoricalReadOnly && selectedFinancialYear && !auth?.isReadOnlyMode && !auth?.isPlanExpired && !isExpired
+                      ? `Historical ${selectedFinancialYear.label} is Closed (Read-Only). Switch back to the Active Financial Year or reopen it with Owner approval.`
+                      : undefined
+                  }
                   isReadOnlyOverride={
-                    Boolean(auth?.isReadOnlyMode || auth?.isPlanExpired || isExpired) &&
+                    (Boolean(auth?.isReadOnlyMode || auth?.isPlanExpired || isExpired) &&
                     !auth?.isDeveloper &&
                     !auth?.isOwner &&
                     !location.pathname.startsWith('/plans') &&
@@ -1592,7 +1641,11 @@ export default function App() {
                     !location.pathname.startsWith('/super-admin/subscription/billing') &&
                     !location.pathname.startsWith('/account-security') &&
                     !location.pathname.startsWith('/developer') &&
-                    !location.pathname.startsWith('/owner')
+                    !location.pathname.startsWith('/owner')) ||
+                    (Boolean(isHistoricalReadOnly) &&
+                    !location.pathname.startsWith('/close-financial-year') &&
+                    !location.pathname.startsWith('/developer') &&
+                    !location.pathname.startsWith('/owner'))
                   }
                 >
                   <Suspense fallback={<ViewLoadingFallback />}>
@@ -2518,6 +2571,7 @@ export default function App() {
                       <Route path="/admin-panel" element={<Navigate to="/admin-console" replace />} />
                       <Route path="/admin-console" element={<AdminRouteWrapper onNavigateToRoute={(r) => navigate('/' + r)} />} />
                       <Route path="/admin-console/reports" element={<AdminReportsView />} />
+                      <Route path="/admin-console/support" element={<RequireRole roles={['ADMIN']} redirectTo="/support"><SupportDeskRoute /></RequireRole>} />
                       <Route path="/users" element={<Navigate to="/admin-console" replace />} />
                       <Route path="/user-management" element={<Navigate to="/admin-console" replace />} />
                       <Route path="/setup" element={<SetupPasswordPage />} />
@@ -2527,6 +2581,8 @@ export default function App() {
                       {/* Role-Based Issue Reporting (Level 1 User -> Admin) */}
                       <Route path="/issue-reports" element={<UserReportsView />} />
                       <Route path="/support/reports" element={<UserReportsView />} />
+                      {/* Hierarchical support desk: every role can raise and follow its own requests here */}
+                      <Route path="/support" element={<SupportCenter panel="requester" />} />
 
                       {/* 15. Super Admin Platform Management (Lazy Loaded, Protected) */}
                       <Route path="/super-admin" element={<SuperAdminLayout />}>
@@ -2539,7 +2595,8 @@ export default function App() {
                         <Route path="payments" element={<RequireRole roles={['OWNER']} redirectTo="/super-admin/plans"><PlatformPaymentsView /></RequireRole>} />
                         <Route path="platform-billing" element={<RequireRole roles={['OWNER']} redirectTo="/super-admin/plans"><PlatformBillingView /></RequireRole>} />
                         <Route path="users" element={<RequirePermission code="org.view"><GlobalUsersView /></RequirePermission>} />
-                        <Route path="support" element={<RequirePermission code="support.manage"><CustomerSupportView /></RequirePermission>} />
+                        <Route path="support" element={<RequirePermission code="support.manage"><SupportDeskRoute legacyHref="/super-admin/support/legacy" /></RequirePermission>} />
+                        <Route path="support/legacy" element={<RequirePermission code="support.manage"><CustomerSupportView /></RequirePermission>} />
                         <Route path="audit-logs" element={<RequirePermission code="audit.view"><GlobalAuditLogsView /></RequirePermission>} />
                         <Route path="communications" element={<RequirePermission code="announcement.send"><CommunicationCenterView /></RequirePermission>} />
                         <Route path="communication" element={<RequirePermission code="announcement.send"><CommunicationCenterView /></RequirePermission>} />
@@ -2577,7 +2634,7 @@ export default function App() {
                         <Route path="invoice-templates" element={<OwnerInvoiceTemplatesPreview isDev={true} />} />
                         <Route path="permission-matrix" element={<OwnerPermissionMatrixView />} />
                         <Route path="reports" element={<CustomerSupportView />} />
-                        <Route path="support" element={<CustomerSupportView />} />
+                        <Route path="support" element={<SupportDeskRoute legacyHref="/developer/reports" />} />
                         <Route path="help" element={<HelpDocumentationView />} />
                         <Route path="email-management" element={<DeveloperEmailManagementView />} />
                         <Route path="settings" element={<DeveloperSettingsView />} />
@@ -2605,7 +2662,8 @@ export default function App() {
                         <Route path="print-settings" element={<Navigate to="/owner/settings/print" replace />} />
                         <Route path="communications" element={<RequirePermission code="announcement.send"><CommunicationCenterView /></RequirePermission>} />
                         <Route path="communication" element={<RequirePermission code="announcement.send"><CommunicationCenterView /></RequirePermission>} />
-                        <Route path="support" element={<RequirePermission code="support.manage"><CustomerSupportView /></RequirePermission>} />
+                        <Route path="support" element={<RequirePermission code="support.manage"><SupportDeskRoute legacyHref="/owner/support/legacy" /></RequirePermission>} />
+                        <Route path="support/legacy" element={<RequirePermission code="support.manage"><CustomerSupportView /></RequirePermission>} />
                         <Route path="help" element={<RequirePermission code="support.manage"><HelpDocumentationView /></RequirePermission>} />
                         <Route path="coupons" element={<RequirePermission code="plan.view"><OwnerCouponsView /></RequirePermission>} />
                         <Route path="notifications" element={<OwnerNotificationsView />} />

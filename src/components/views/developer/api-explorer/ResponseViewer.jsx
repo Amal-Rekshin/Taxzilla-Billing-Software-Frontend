@@ -49,7 +49,7 @@ export default function ResponseViewer({ response, isExecuting = false, isDark =
   };
 
   return (
-    <div className={`flex flex-col h-full rounded-2xl overflow-hidden border ${
+    <div className={`flex flex-col h-full min-w-0 w-full rounded-2xl overflow-hidden border ${
       isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xs'
     }`}>
       {/* Response Header Bar */}
@@ -169,7 +169,7 @@ export default function ResponseViewer({ response, isExecuting = false, isDark =
       </div>
 
       {/* Main Response Content Surface */}
-      <div className={`flex-1 overflow-auto p-4 font-mono text-xs ${
+      <div className={`flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-4 font-mono text-xs ${
         isDark ? 'bg-slate-950 text-slate-200' : 'bg-slate-50/70 text-slate-800'
       }`}>
         {isExecuting && (
@@ -194,21 +194,27 @@ export default function ResponseViewer({ response, isExecuting = false, isDark =
         {!isExecuting && response && (
           <>
             {activeTab === 'pretty' && (
-              <pre className={`whitespace-pre-wrap leading-relaxed rounded-xl p-3 ${
-                isDark
-                  ? 'text-emerald-300 selection:bg-emerald-900 selection:text-white'
-                  : 'bg-white border border-slate-200 text-emerald-800 selection:bg-emerald-100 selection:text-emerald-950'
-              }`}>
+              <pre
+                style={{ overflowWrap: 'anywhere', wordBreak: 'break-all' }}
+                className={`w-full max-w-full min-w-0 whitespace-pre-wrap break-all [overflow-wrap:anywhere] text-left leading-relaxed rounded-xl p-3 ${
+                  isDark
+                    ? 'text-emerald-300 selection:bg-emerald-900 selection:text-white'
+                    : 'bg-white border border-slate-200 text-emerald-800 selection:bg-emerald-100 selection:text-emerald-950'
+                }`}
+              >
                 {getFormattedJson()}
               </pre>
             )}
 
             {activeTab === 'raw' && (
-              <pre className={`whitespace-pre-wrap leading-relaxed rounded-xl p-3 ${
-                isDark
-                  ? 'text-slate-300 selection:bg-slate-800 selection:text-white'
-                  : 'bg-white border border-slate-200 text-slate-800 selection:bg-slate-200 selection:text-slate-950'
-              }`}>
+              <pre
+                style={{ overflowWrap: 'anywhere', wordBreak: 'break-all' }}
+                className={`w-full max-w-full min-w-0 whitespace-pre-wrap break-all [overflow-wrap:anywhere] text-left leading-relaxed rounded-xl p-3 ${
+                  isDark
+                    ? 'text-slate-300 selection:bg-slate-800 selection:text-white'
+                    : 'bg-white border border-slate-200 text-slate-800 selection:bg-slate-200 selection:text-slate-950'
+                }`}
+              >
                 {response.body || '(Empty body)'}
               </pre>
             )}

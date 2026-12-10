@@ -1,7 +1,8 @@
 import { AlertTriangle, ArrowRight, Eye, ShieldAlert, X } from 'lucide-react';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { Navigate, Outlet, useNavigate } from 'react-router-dom';
 import PageErrorBoundary from '../../common/PageErrorBoundary';
+import TaxzillaLoader from '../../loading/TaxzillaLoader';
 import { useAuth } from '../../../context/AuthContext';
 import api, { authStore } from '../../../services/api';
 import { isSubDayExpiry, parseExpiryTargetMs } from '../../../utils/expiryCountdown';
@@ -197,7 +198,7 @@ export default function SuperAdminLayout() {
           <button
             type="button"
             onClick={() => navigate('/super-admin/plans')}
-            className="px-3 py-1 rounded-lg bg-[#753C8D] hover:bg-[#602e75] text-white font-bold text-xs shadow-xs transition cursor-pointer shrink-0 inline-flex items-center gap-1"
+            className="px-3 py-1 rounded-lg bg-theme-purple hover:bg-theme-purple-dark text-white font-bold text-xs shadow-xs transition cursor-pointer shrink-0 inline-flex items-center gap-1"
           >
             <span>Renew Plan</span>
             <ArrowRight className="w-3 h-3" />
@@ -266,8 +267,18 @@ export default function SuperAdminLayout() {
       )}
 
       {/* Nested Workspace Container */}
-      <main className="flex-1 w-full mx-auto p-3.5 sm:p-4 lg:p-6 flex flex-col min-h-0 overflow-y-auto">
-        <PageErrorBoundary homePath="/super-admin"><Outlet /></PageErrorBoundary>
+      <main className="flex-1 w-full min-w-0 mx-auto p-3.5 sm:p-4 lg:p-6 flex flex-col min-h-0 overflow-y-auto">
+        <PageErrorBoundary homePath="/super-admin">
+          <Suspense
+            fallback={
+              <div className="flex-1 w-full h-full min-h-[300px] flex items-center justify-center p-6">
+                <TaxzillaLoader message="Loading view..." fullScreen={false} />
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
+        </PageErrorBoundary>
       </main>
     </div>
   );

@@ -34,6 +34,7 @@ import { isSubDayExpiry } from '../../../utils/expiryCountdown';
 import { buildSummaryPdfBlob, downloadPdfFile } from '../../../utils/reportDocumentShare';
 import LiveExpiryCountdown from '../../common/LiveExpiryCountdown';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import SubscriptionCouponBox from '../../subscription/SubscriptionCouponBox';
 import { useNotification } from '../../../context/NotificationContext';
 
 // Fast SWR In-Memory Cache for Instant Super Admin Navigation
@@ -222,6 +223,10 @@ export default function PlansSubscriptionsView() {
   }, []);
 
   const [submitting, setSubmitting] = useState(false);
+  const [purchaseCoupon, setPurchaseCoupon] = useState({ code: null, quote: null, error: null, rawCode: '' });
+  const [purchaseCouponResetKey, setPurchaseCouponResetKey] = useState(0);
+  const [extendCoupon, setExtendCoupon] = useState({ code: null, quote: null, error: null, rawCode: '' });
+  const [extendCouponResetKey, setExtendCouponResetKey] = useState(0);
   const purchaseAbortRef = useRef(null);
   const extendAbortRef = useRef(null);
 
@@ -347,6 +352,8 @@ export default function PlansSubscriptionsView() {
     setPaymentMethod('CARD');
     setError(null);
     setModalError(null);
+    setPurchaseCoupon({ code: null, quote: null, error: null, rawCode: '' });
+    setPurchaseCouponResetKey((k) => k + 1);
     setPurchaseModalOpen(true);
   };
 
@@ -355,6 +362,10 @@ export default function PlansSubscriptionsView() {
     if (submitting) return; // Prevent duplicate clicks
     const targetPlan = selectedPlanForPurchase || plans.find((p) => p.id === selectedPlanId) || plans[0];
     if (!targetPlan) return;
+    if (purchaseCoupon.error) {
+      setModalError(purchaseCoupon.error);
+      return;
+    }
 
     if (purchaseAbortRef.current) {
       purchaseAbortRef.current.abort();
@@ -367,10 +378,12 @@ export default function PlansSubscriptionsView() {
     setModalError(null);
     try {
       const user = authStore.getUser?.() || {};
+      const effectiveCouponCode = (purchaseCoupon.code || purchaseCoupon.rawCode || '').trim() || undefined;
       // Razorpay Checkout on Taxzilla's account; the plan changes only after the server verified the payment.
       const result = await buyPlan({
         planId: targetPlan.id,
         cycle: selectedCycle,
+        couponCode: effectiveCouponCode,
         prefill: { name: user.name, email: user.email, contact: user.phone },
       });
       if (!result) return; // not completed: the user was told nothing changed; the dialog stays open to try again
@@ -459,6 +472,8 @@ export default function PlansSubscriptionsView() {
   const handleOpenExtendModal = async () => {
     setError(null);
     setModalError(null);
+    setExtendCoupon({ code: null, quote: null, error: null, rawCode: '' });
+    setExtendCouponResetKey((k) => k + 1);
     let currentPlanId = masterSub?.planId;
     let currentPlanCode = masterSub?.planCode;
     let isSubActive = masterSub?.status === 'ACTIVE' && !masterSub?.isExpired;
@@ -527,6 +542,10 @@ export default function PlansSubscriptionsView() {
       showToast('Please select a subscription plan', 'warning', 'Plan Required');
       return;
     }
+    if (extendCoupon.error) {
+      setModalError(extendCoupon.error);
+      return;
+    }
     const targetPlan = plans.find((p) => p.id === extendModal.selectedPlanId);
 
     if (extendAbortRef.current) {
@@ -540,10 +559,12 @@ export default function PlansSubscriptionsView() {
     setModalError(null);
     try {
       const user = authStore.getUser?.() || {};
+      const effectiveCouponCode = (extendCoupon.code || extendCoupon.rawCode || '').trim() || undefined;
       // Razorpay Checkout on Taxzilla's account; the plan changes only after the server verified the payment.
       const result = await buyPlan({
         planId: extendModal.selectedPlanId,
         cycle: extendModal.cycle,
+        couponCode: effectiveCouponCode,
         prefill: { name: user.name, email: user.email, contact: user.phone },
       });
       if (!result) return; // not completed: the user was told nothing changed; the dialog stays open to try again
@@ -1623,6 +1644,12 @@ export default function PlansSubscriptionsView() {
               const pv = activeTargetPlan.latestVersion || activeTargetPlan || {};
               const monthlyPrice = pv.priceMonthly ?? activeTargetPlan.priceMonthly ?? 0;
               const yearlyPrice = pv.priceYearly ?? activeTargetPlan.priceYearly ?? 0;
+              const baseDue = Number(selectedCycle === 'YEARLY' ? yearlyPrice : monthlyPrice) || 0;
+              const purchaseDiscount = Number(purchaseCoupon.quote?.discountAmount) || 0;
+              const hasPurchaseDiscount = purchaseDiscount > 0;
+              const finalDue = hasPurchaseDiscount
+                ? Number(purchaseCoupon.quote?.finalAmount ?? Math.max(0, baseDue - purchaseDiscount))
+                : baseDue;
 
               return (
                 <div className="space-y-4">
@@ -1638,8 +1665,14 @@ export default function PlansSubscriptionsView() {
                       </div>
                       <div className="text-right">
                         <span className="text-[10px] text-slate-400 font-bold uppercase block">Total Due</span>
+                        {hasPurchaseDiscount && (
+                          <div className="flex items-center justify-end gap-1.5 text-[11px]">
+                            <span className="line-through text-slate-400 font-mono">{planPrice(baseDue)}</span>
+                            <span className="text-emerald-700 font-bold">-{planPrice(purchaseDiscount)}</span>
+                          </div>
+                        )}
                         <span className="text-xl font-black text-slate-900">
-                          ₹{Number(selectedCycle === 'YEARLY' ? yearlyPrice : monthlyPrice).toLocaleString('en-IN')}
+                          {planPrice(finalDue)}
                         </span>
                       </div>
                     </div>
@@ -1737,6 +1770,14 @@ export default function PlansSubscriptionsView() {
                       </div>
                     </div>
 
+                    {/* Promotional Coupon */}
+                    <SubscriptionCouponBox
+                      planId={activeTargetPlan.id}
+                      cycle={selectedCycle}
+                      resetKey={purchaseCouponResetKey}
+                      onCouponChange={setPurchaseCoupon}
+                    />
+
                     {/* Modal Actions */}
                     <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
                       <button
@@ -1753,6 +1794,11 @@ export default function PlansSubscriptionsView() {
                       >
                         {submitting ? (
                           <span>Processing...</span>
+                        ) : hasPurchaseDiscount && finalDue === 0 ? (
+                          <>
+                            <CheckCircle className="w-3.5 h-3.5 text-emerald-300" />
+                            <span>Activate with Coupon (₹0)</span>
+                          </>
                         ) : (
                           <>
                             <Zap className="w-3.5 h-3.5 text-amber-300" />
@@ -1919,10 +1965,19 @@ export default function PlansSubscriptionsView() {
                     </div>
                     <div className="sm:text-right shrink-0">
                       <span className="text-xs text-emerald-700 font-medium">Renewal Rate: </span>
-                      <span className="text-sm font-black text-emerald-950 font-mono">
-                        {planPrice(extendModal.cycle === 'YEARLY'
+                      {Number(extendCoupon.quote?.discountAmount) > 0 && (
+                        <span className="text-xs line-through text-emerald-700/70 font-mono mr-1.5">
+                          {planPrice(extendModal.cycle === 'YEARLY'
                             ? extendModal.activePlan.priceYearly
                             : extendModal.activePlan.priceMonthly)}
+                        </span>
+                      )}
+                      <span className="text-sm font-black text-emerald-950 font-mono">
+                        {Number(extendCoupon.quote?.discountAmount) > 0
+                          ? planPrice(extendCoupon.quote.finalAmount)
+                          : planPrice(extendModal.cycle === 'YEARLY'
+                              ? extendModal.activePlan.priceYearly
+                              : extendModal.activePlan.priceMonthly)}
                       </span>
                       <span className="text-[11px] text-emerald-700 font-medium">
                         /{extendModal.cycle === 'YEARLY' ? 'yr' : 'mo'}
@@ -1994,6 +2049,32 @@ export default function PlansSubscriptionsView() {
                       </span>
                     </div>
                   </div>
+
+                  {/* Promotional Coupon */}
+                  <SubscriptionCouponBox
+                    planId={extendModal.selectedPlanId}
+                    cycle={extendModal.cycle}
+                    resetKey={extendCouponResetKey}
+                    onCouponChange={setExtendCoupon}
+                    compact
+                  />
+
+                  {Number(extendCoupon.quote?.discountAmount) > 0 && (
+                    <div className="p-3 bg-purple-50/70 rounded-xl border border-purple-200/80 text-xs space-y-1">
+                      <div className="flex items-center justify-between text-slate-600">
+                        <span>Base Renewal Price</span>
+                        <span className="font-mono line-through">{planPrice(extendCoupon.quote.baseAmount)}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-emerald-700 font-semibold">
+                        <span>Coupon Discount ({extendCoupon.quote.couponCode})</span>
+                        <span className="font-mono">-{planPrice(extendCoupon.quote.discountAmount)}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-purple-950 font-black pt-1 border-t border-purple-200/60">
+                        <span>Payable Amount</span>
+                        <span className="font-mono text-sm">{planPrice(extendCoupon.quote.finalAmount)}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -2106,7 +2187,7 @@ export default function PlansSubscriptionsView() {
                                 Firms: <strong>Unlimited</strong>
                               </span>
                               <span>
-                                Users: <strong>{p.maxUsers ?? 5}</strong>
+                                Users: <strong>{p.maxUsers ?? "Unlimited"}</strong>
                               </span>
                             </div>
                           </div>
@@ -2114,25 +2195,56 @@ export default function PlansSubscriptionsView() {
                       })}
                   </div>
 
+                  {/* Promotional Coupon */}
+                  <SubscriptionCouponBox
+                    planId={extendModal.selectedPlanId}
+                    cycle={extendModal.cycle}
+                    resetKey={extendCouponResetKey}
+                    onCouponChange={setExtendCoupon}
+                    compact
+                  />
+
                   {/* Summary Bar */}
-                  {extendModal.selectedPlanId && (
-                    <div className="flex items-center justify-between p-3 bg-purple-50/70 rounded-xl border border-purple-200/80 text-xs">
-                      <div>
-                        <span className="text-slate-500 block text-[10px] uppercase font-bold">Selected Upgrade</span>
-                        <span className="font-black text-purple-950">
-                          {plans.find((p) => p.id === extendModal.selectedPlanId)?.name}
-                        </span>
+                  {extendModal.selectedPlanId && (() => {
+                    const selectedCatalogPlan = plans.find((p) => p.id === extendModal.selectedPlanId);
+                    const baseSelectedPrice = extendModal.cycle === 'YEARLY'
+                      ? selectedCatalogPlan?.priceYearly
+                      : selectedCatalogPlan?.priceMonthly;
+                    const discountAmt = Number(extendCoupon.quote?.discountAmount) || 0;
+                    const hasExtendDiscount = discountAmt > 0;
+                    const payableSelectedPrice = hasExtendDiscount
+                      ? Number(extendCoupon.quote?.finalAmount ?? Math.max(0, Number(baseSelectedPrice || 0) - discountAmt))
+                      : baseSelectedPrice;
+                    return (
+                      <div className="p-3 bg-purple-50/70 rounded-xl border border-purple-200/80 text-xs space-y-1.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <span className="text-slate-500 block text-[10px] uppercase font-bold">Selected Upgrade</span>
+                            <span className="font-black text-purple-950">
+                              {selectedCatalogPlan?.name}
+                            </span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-slate-500 block text-[10px] uppercase font-bold">Payable Amount</span>
+                            {hasExtendDiscount && (
+                              <span className="font-mono line-through text-slate-400 text-xs mr-1.5">
+                                {planPrice(baseSelectedPrice)}
+                              </span>
+                            )}
+                            <span className="font-mono font-black text-purple-950 text-sm">
+                              {planPrice(payableSelectedPrice)}
+                            </span>
+                          </div>
+                        </div>
+                        {hasExtendDiscount && (
+                          <div className="flex items-center justify-between text-[11px] text-emerald-700 font-semibold pt-1 border-t border-purple-200/60">
+                            <span>Coupon Discount ({extendCoupon.quote?.couponCode})</span>
+                            <span className="font-mono">-{planPrice(discountAmt)}</span>
+                          </div>
+                        )}
                       </div>
-                      <div className="text-right">
-                        <span className="text-slate-500 block text-[10px] uppercase font-bold">Payable Amount</span>
-                        <span className="font-mono font-black text-purple-950 text-sm">
-                          {planPrice(extendModal.cycle === 'YEARLY'
-                              ? plans.find((p) => p.id === extendModal.selectedPlanId)?.priceYearly
-                              : plans.find((p) => p.id === extendModal.selectedPlanId)?.priceMonthly)}
-                        </span>
-                      </div>
-                    </div>
-                  )}
+                    );
+                  })()}
                 </div>
               )}
 
@@ -2160,6 +2272,11 @@ export default function PlansSubscriptionsView() {
                 >
                   {submitting ? (
                     <span>Processing...</span>
+                  ) : Number(extendCoupon.quote?.discountAmount) > 0 && Number(extendCoupon.quote?.finalAmount) === 0 ? (
+                    <>
+                      <CheckCircle className="w-3.5 h-3.5 text-emerald-300" />
+                      <span>{extendModal.mode === 'renew' ? 'Renew with Coupon (₹0)' : 'Activate with Coupon (₹0)'}</span>
+                    </>
                   ) : extendModal.mode === 'renew' ? (
                     <>
                       <Lock className="w-3.5 h-3.5" />

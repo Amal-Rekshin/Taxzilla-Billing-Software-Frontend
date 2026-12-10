@@ -10,7 +10,6 @@ export default function PageErrorBoundary({ children, homePath = '/home' }) {
   const navigate = useNavigate();
   return (
     <ErrorBoundary
-      key={location.pathname}
       resetKey={location.pathname}
       onBackToHome={() => navigate(homePath)}
       onGoBack={() => (window.history.length > 1 ? navigate(-1) : navigate(homePath))}

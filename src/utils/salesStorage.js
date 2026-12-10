@@ -1445,8 +1445,9 @@ function moveItemToRecycleBin(item, txnType) {
       paymentType: item.paymentType || item.paymentMode || 'Credit',
       amount: `₹ ${numAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       numericAmount: numAmt,
-      firm: item.firm || 'Main Branch',
+      firm: item.firm || item.businessName || item.firmName || 'Main Branch',
       deletedOn: new Date().toLocaleDateString('en-IN'),
+      deletedAtIso: new Date().toISOString(),
       originalData: item,
     };
     const filteredBin = Array.isArray(bin) ? bin.filter((x) => String(x.id) !== String(entry.id)) : [];

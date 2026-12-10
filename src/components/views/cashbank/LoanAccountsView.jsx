@@ -11,10 +11,12 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import accountsStorage from '../../../utils/accountsStorage';
 import { formatDateDisplay } from '../../../utils/dateUtils';
 import { useCurrencySymbol } from '../../../hooks/useFirmSettings';
+import useIsMobile from '../../../hooks/useIsMobile';
 import TopNavbar from '../../common/TopNavbar';
 import PageSectionHeader from '../../common/PageSectionHeader';
 
@@ -32,8 +34,14 @@ const POPULAR_LENDERS = [
   'Other Financial Institution',
 ];
 
-export default function LoanAccountsView() {
+export default function LoanAccountsView({
+  onNavigateToCreateSale,
+  onNavigateToCreatePurchase,
+  onNavigateToSettings,
+}) {
   const currencySymbol = useCurrencySymbol();
+  const isMobile = useIsMobile();
+  const location = useLocation();
   const [searchTerm, setSearchTerm] = useState('');
   const [loanAccounts, setLoanAccounts] = useState(() => accountsStorage.getLoanAccounts());
 
@@ -150,12 +158,29 @@ export default function LoanAccountsView() {
 
   const [isRepaymentModalOpen, setIsRepaymentModalOpen] = useState(false);
   const [selectedRepaymentLoan, setSelectedRepaymentLoan] = useState(null);
+  const [isRepaying, setIsRepaying] = useState(false);
   const [repaymentForm, setRepaymentForm] = useState({
     amount: '',
     date: formatDateDisplay(new Date()),
     refNo: '',
     notes: 'Monthly loan installment / EMI',
   });
+
+  // Support Sidebar "+" quick-create shortcut (?create=true or custom event)
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('create') === 'true') {
+      handleOpenAddLoan();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
+
+  useEffect(() => {
+    const onQuickAdd = () => handleOpenAddLoan();
+    window.addEventListener('taxzilla_open_create_loan_account', onQuickAdd);
+    return () => window.removeEventListener('taxzilla_open_create_loan_account', onQuickAdd);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Open Add Loan
   const handleOpenAddLoan = () => {
@@ -276,7 +301,8 @@ export default function LoanAccountsView() {
   // Submit Repayment
   const handleRepaymentSubmit = async (e) => {
     e.preventDefault();
-    if (!selectedRepaymentLoan) return;
+    if (!selectedRepaymentLoan || isRepaying) return;
+    setIsRepaying(true);
     try {
       await accountsStorage.recordLoanRepayment(selectedRepaymentLoan.id, {
         amount: repaymentForm.amount,
@@ -292,6 +318,8 @@ export default function LoanAccountsView() {
       setIsRepaymentModalOpen(false);
     } catch (err) {
       showToast(`Could not record the repayment: ${err?.message || 'unknown error'}`, 'error');
+    } finally {
+      setIsRepaying(false);
     }
   };
 
@@ -332,8 +360,45 @@ export default function LoanAccountsView() {
     );
   });
 
+  const renderLoanActions = (l) => (
+    <div className="flex items-center justify-end sm:justify-center gap-1.5">
+      <button
+        type="button"
+        onClick={() => handleOpenRepayment(l)}
+        className="px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[11px] transition cursor-pointer"
+        title="Record EMI / Loan Repayment"
+      >
+        Repay EMI
+      </button>
+      <button
+        type="button"
+        onClick={() => setHistoryLoanId(l.id)}
+        className="p-1 text-slate-500 hover:text-slate-800 transition cursor-pointer"
+        title="Repayment history"
+      >
+        <History className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={() => handleOpenEditLoan(l)}
+        className="p-1 text-slate-500 hover:text-slate-800 transition cursor-pointer"
+        title="Edit loan details"
+      >
+        <Edit2 className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={() => handleDeleteLoan(l)}
+        className="p-1 text-slate-400 hover:text-rose-600 transition cursor-pointer"
+        title="Delete loan account"
+      >
+        <Trash2 className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+
   return (
-    <div className="flex-1 bg-slate-50 flex flex-col font-sans overflow-hidden min-h-[calc(100vh-3.5rem)] select-none">
+    <div className="flex-1 bg-slate-50 flex flex-col font-sans min-h-[calc(100vh-3.5rem)] md:h-[calc(100vh-3.5rem)] md:overflow-hidden select-none">
       {/* Toast Alert Feedback */}
       {toastMessage && (
         <div className="fixed top-14 right-5 z-[10000] flex items-center gap-3 px-5 py-3 rounded-xl shadow-2xl border bg-white border-slate-200 text-slate-800 transition-all duration-300 animate-in fade-in slide-in-from-top-4">
@@ -353,10 +418,13 @@ export default function LoanAccountsView() {
         searchValue={searchTerm}
         onSearchChange={(e) => setSearchTerm(e.target.value)}
         searchPlaceholder="Search Loan Accounts by name, bank, or account no..."
+        onNavigateToSale={onNavigateToCreateSale}
+        onNavigateToPurchase={onNavigateToCreatePurchase}
+        onNavigateToSettings={onNavigateToSettings}
       />
 
       {/* Title & Actions Bar */}
-      <div className="px-3 sm:px-6 pt-3 shrink-0">
+      <div className="px-3 sm:px-6 py-3 shrink-0">
       <PageSectionHeader
         icon={Landmark}
         title="Loan Accounts"
@@ -365,7 +433,7 @@ export default function LoanAccountsView() {
           <button
             type="button"
             onClick={handleExportExcel}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition shadow-2xs cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition shadow-2xs cursor-pointer"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
             <span>Export Excel</span>
@@ -374,9 +442,9 @@ export default function LoanAccountsView() {
           <button
             type="button"
             onClick={handleOpenAddLoan}
-            className="bg-[#753c8d] hover:bg-[#632d78] text-white font-bold text-xs px-4 py-2 rounded-lg shadow-xs transition cursor-pointer flex items-center gap-1.5"
+            className="bg-[#753c8d] hover:bg-[#632d78] text-white font-bold text-xs px-4 py-2 rounded-full shadow-xs transition cursor-pointer flex items-center gap-1.5"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
             <span>Add Loan Account</span>
           </button>
         </>}
@@ -385,60 +453,126 @@ export default function LoanAccountsView() {
       </div>
 
       {/* Metrics Row */}
-      <div className="p-6 pb-2">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+      <div className="px-3 sm:px-6 pt-2 pb-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+          <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200 shadow-2xs">
             <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Borrowings (Sanctioned)</div>
-            <div className="text-xl font-black text-slate-900 mt-1">
+            <div className="text-lg sm:text-xl font-black text-slate-900 mt-1 tabular-nums">
               {currencySymbol} {loanMetrics.totalSanctioned.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
             <div className="text-[11px] text-slate-500 font-medium mt-0.5">{loanAccounts.length} Total Facilities</div>
           </div>
 
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+          <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200 shadow-2xs">
             <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Current Outstanding Balance</div>
-            <div className="text-xl font-black text-rose-600 mt-1">
+            <div className="text-lg sm:text-xl font-black text-rose-600 mt-1 tabular-nums">
               {currencySymbol} {loanMetrics.totalOutstanding.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
             <div className="text-[11px] text-rose-500 font-medium mt-0.5">Principal Liability Remaining</div>
           </div>
 
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+          <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200 shadow-2xs">
             <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Monthly EMI Commitment</div>
-            <div className="text-xl font-black text-blue-600 mt-1">
+            <div className="text-lg sm:text-xl font-black text-blue-600 mt-1 tabular-nums">
               {currencySymbol} {loanMetrics.totalMonthlyEmi.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
             <div className="text-[11px] text-blue-500 font-medium mt-0.5">Auto-debited from bank</div>
           </div>
 
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+          <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200 shadow-2xs">
             <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Active Borrowing Portfolios</div>
-            <div className="text-xl font-black text-purple-700 mt-1">{loanMetrics.activeCount}</div>
+            <div className="text-lg sm:text-xl font-black text-purple-700 mt-1 tabular-nums">{loanMetrics.activeCount}</div>
             <div className="text-[11px] text-emerald-600 font-medium mt-0.5">All accounts in good standing</div>
           </div>
         </div>
       </div>
 
       {/* Table Content */}
-      <div className="flex-1 overflow-auto p-6 pt-3">
+      <div className="flex-1 md:overflow-auto p-3 sm:p-6 pt-3">
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+          {isMobile ? (
+            <div className="divide-y divide-slate-100">
+              {(loadState.loading || loadState.error) && filteredLoanAccounts.length === 0 && (
+                <div className="py-8 px-4 text-center text-sm text-slate-500" role={loadState.error ? 'alert' : 'status'}>
+                  {loadState.error ? (
+                    <span>
+                      Could not load loan accounts: {loadState.error}{' '}
+                      <button type="button" onClick={loadLoans} className="text-[#753c8d] font-bold underline cursor-pointer">Retry</button>
+                    </span>
+                  ) : 'Loading loan accounts…'}
+                </div>
+              )}
+              {filteredLoanAccounts.map((l) => (
+                <div key={l.id} className="p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2 min-w-0">
+                      <Landmark className="w-4 h-4 text-purple-700 shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 break-words">{l.name}</div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {l.bank} {l.acNo ? `• ${l.acNo}` : ''}
+                        </div>
+                        <div className="text-[10px] text-slate-400">Disbursed: {l.disbursedDate}</div>
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full shrink-0">
+                      {l.interestRate}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2.5 text-[11px]">
+                    <div>
+                      <div className="text-slate-400 font-medium">Sanctioned</div>
+                      <div className="font-bold text-slate-800 tabular-nums">
+                        {currencySymbol} {Number(l.loanAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-slate-400 font-medium">Outstanding</div>
+                      <div className="font-black text-rose-600 tabular-nums">
+                        {currencySymbol} {Number(l.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-400 font-medium">Monthly EMI</div>
+                      <div className="font-semibold text-slate-700 tabular-nums">
+                        {l.emiAmount > 0 ? `${currencySymbol} ${Number(l.emiAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-1 border-t border-slate-50 flex justify-end">
+                    {renderLoanActions(l)}
+                  </div>
+                </div>
+              ))}
+              {!loadState.loading && !loadState.error && filteredLoanAccounts.length === 0 && (
+                <div className="py-12 px-4 text-center text-slate-400">
+                  <Landmark className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                  <p className="font-bold text-slate-600 text-xs">No Loan Accounts Found</p>
+                  <p className="text-slate-400 text-[11px] mt-0.5">Tap "+ Add Loan Account" to create your first borrowing entry</p>
+                </div>
+              )}
+            </div>
+          ) : (
+          <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
               <tr>
-                <th className="py-3 px-4 w-[22%]">Loan Account Name</th>
-                <th className="py-3 px-4 w-[15%]">Lender Bank</th>
-                <th className="py-3 px-4 w-[12%]">Account No.</th>
-                <th className="py-3 px-4 text-right w-[13%]">Sanctioned Amount</th>
-                <th className="py-3 px-4 text-center w-[8%]">Interest</th>
-                <th className="py-3 px-4 text-right w-[12%]">Monthly EMI</th>
-                <th className="py-3 px-4 text-right w-[13%]">Outstanding Balance</th>
-                <th className="py-3 px-4 text-center w-[5%]">Actions</th>
+                <th className="py-3 px-4 min-w-[200px]">Loan Account Name</th>
+                <th className="py-3 px-4 min-w-[150px]">Lender Bank</th>
+                <th className="py-3 px-4 min-w-[120px]">Account No.</th>
+                <th className="py-3 px-4 text-right min-w-[130px]">Sanctioned Amount</th>
+                <th className="py-3 px-4 text-center min-w-[80px]">Interest</th>
+                <th className="py-3 px-4 text-right min-w-[115px]">Monthly EMI</th>
+                <th className="py-3 px-4 text-right min-w-[135px]">Outstanding Balance</th>
+                <th className="py-3 px-4 text-center min-w-[180px]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {(loadState.loading || loadState.error) && filteredLoanAccounts.length === 0 && (
                 <tr>
-                  <td colSpan={20} className="py-6 px-4 text-center text-sm text-slate-500" role={loadState.error ? 'alert' : 'status'}>
+                  <td colSpan={8} className="py-6 px-4 text-center text-sm text-slate-500" role={loadState.error ? 'alert' : 'status'}>
                     {loadState.error ? (
                       <span>
                         Could not load loan accounts: {loadState.error}{' '}
@@ -450,60 +584,29 @@ export default function LoanAccountsView() {
               )}
               {filteredLoanAccounts.map((l) => (
                 <tr key={l.id} className="hover:bg-slate-50/80 transition">
-                  <td className="py-3.5 px-4 font-bold text-slate-900 flex items-center gap-2 align-middle">
-                    <Landmark className="w-4 h-4 text-purple-700 shrink-0" />
-                    <div>
-                      <div>{l.name}</div>
-                      <div className="text-[10px] text-slate-400 font-normal">Disbursed: {l.disbursedDate}</div>
+                  <td className="py-3.5 px-4 font-bold text-slate-900 align-middle">
+                    <div className="flex items-center gap-2">
+                      <Landmark className="w-4 h-4 text-purple-700 shrink-0" />
+                      <div>
+                        <div>{l.name}</div>
+                        <div className="text-[10px] text-slate-400 font-normal">Disbursed: {l.disbursedDate}</div>
+                      </div>
                     </div>
                   </td>
                   <td className="py-3.5 px-4 text-slate-700 font-medium align-middle">{l.bank}</td>
                   <td className="py-3.5 px-4 font-mono text-slate-600 font-bold align-middle">{l.acNo}</td>
-                  <td className="py-3.5 px-4 text-right font-bold text-slate-800 align-middle">
+                  <td className="py-3.5 px-4 text-right font-bold text-slate-800 align-middle whitespace-nowrap tabular-nums">
                     {currencySymbol} {Number(l.loanAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </td>
                   <td className="py-3.5 px-4 text-center font-bold text-blue-600 align-middle">{l.interestRate}</td>
-                  <td className="py-3.5 px-4 text-right font-semibold text-slate-700 align-middle">
+                  <td className="py-3.5 px-4 text-right font-semibold text-slate-700 align-middle whitespace-nowrap tabular-nums">
                     {l.emiAmount > 0 ? `${currencySymbol} ${Number(l.emiAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
                   </td>
-                  <td className="py-3.5 px-4 text-right font-black text-rose-600 align-middle">
+                  <td className="py-3.5 px-4 text-right font-black text-rose-600 align-middle whitespace-nowrap tabular-nums">
                     {currencySymbol} {Number(l.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </td>
                   <td className="py-3.5 px-4 text-center align-middle">
-                    <div className="flex items-center justify-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenRepayment(l)}
-                        className="px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[11px] transition cursor-pointer"
-                        title="Record EMI / Loan Repayment"
-                      >
-                        Repay EMI
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setHistoryLoanId(l.id)}
-                        className="p-1 text-slate-500 hover:text-slate-800 transition cursor-pointer"
-                        title="Repayment history"
-                      >
-                        <History className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditLoan(l)}
-                        className="p-1 text-slate-500 hover:text-slate-800 transition cursor-pointer"
-                        title="Edit loan details"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteLoan(l)}
-                        className="p-1 text-slate-400 hover:text-rose-600 transition cursor-pointer"
-                        title="Delete loan account"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    {renderLoanActions(l)}
                   </td>
                 </tr>
               ))}
@@ -519,6 +622,8 @@ export default function LoanAccountsView() {
               )}
             </tbody>
           </table>
+          </div>
+          )}
         </div>
       </div>
 
@@ -526,11 +631,11 @@ export default function LoanAccountsView() {
           MODAL: ADD / EDIT LOAN ACCOUNT
           ==================================================== */}
       {isAddEditModalOpen && (
-        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden animate-in zoom-in-95 my-8">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden animate-in zoom-in-95 my-auto">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center font-bold">
+                <div className="w-8 h-8 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center font-bold shrink-0">
                   <Landmark className="w-5 h-5" />
                 </div>
                 <div>
@@ -543,13 +648,13 @@ export default function LoanAccountsView() {
               <button
                 type="button"
                 onClick={() => setIsAddEditModalOpen(false)}
-                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer"
+                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveLoanSubmit} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleSaveLoanSubmit} className="p-4 sm:p-6 space-y-4 text-xs">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   Loan Facility Name <span className="text-rose-500">*</span>
@@ -564,7 +669,7 @@ export default function LoanAccountsView() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Lender Bank / Institution</label>
                   <select
@@ -593,7 +698,7 @@ export default function LoanAccountsView() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Sanctioned Loan Amount ({currencySymbol}) <span className="text-rose-500">*</span>
@@ -622,7 +727,7 @@ export default function LoanAccountsView() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Interest Rate (% p.a.)</label>
                   <input
@@ -658,14 +763,27 @@ export default function LoanAccountsView() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Disbursement Date</label>
-                <input
-                  type="text"
-                  value={loanForm.disbursedDate}
-                  onChange={(e) => setLoanForm({ ...loanForm, disbursedDate: e.target.value })}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 outline-none focus:border-purple-600"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Disbursement Date</label>
+                  <input
+                    type="text"
+                    value={loanForm.disbursedDate}
+                    onChange={(e) => setLoanForm({ ...loanForm, disbursedDate: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 outline-none focus:border-purple-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Notes</label>
+                  <input
+                    type="text"
+                    placeholder="Optional loan terms or collateral notes"
+                    value={loanForm.notes}
+                    onChange={(e) => setLoanForm({ ...loanForm, notes: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 outline-none focus:border-purple-600"
+                  />
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
@@ -693,25 +811,25 @@ export default function LoanAccountsView() {
           MODAL: RECORD REPAYMENT / EMI
           ==================================================== */}
       {historyLoan && (
-        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto" role="dialog" aria-label="Repayment history">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <div>
+        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto" role="dialog" aria-label="Repayment history">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl overflow-hidden my-auto">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div className="min-w-0">
                 <h3 className="text-sm font-extrabold text-slate-900">Repayment History</h3>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-500 truncate">
                   {historyLoan.name} · Outstanding {currencySymbol} {Number(historyLoan.balance || 0).toLocaleString('en-IN')}
                 </p>
               </div>
               <button type="button" onClick={() => setHistoryLoanId(null)} aria-label="Close"
-                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white flex items-center justify-center cursor-pointer">
+                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white flex items-center justify-center cursor-pointer shrink-0">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 max-h-[60vh] overflow-y-auto">
+            <div className="p-3 sm:p-4 max-h-[60vh] overflow-auto">
               {(historyLoan.repayments || []).length === 0 ? (
                 <p className="text-xs text-slate-500 py-6 text-center">No repayments recorded yet.</p>
               ) : (
-                <table className="w-full text-xs">
+                <table className="w-full text-xs min-w-[560px]">
                   <thead>
                     <tr className="text-left text-[10px] uppercase text-slate-500 border-b border-slate-200">
                       <th className="py-2 pr-2">Date</th>
@@ -755,26 +873,26 @@ export default function LoanAccountsView() {
       )}
 
       {isRepaymentModalOpen && selectedRepaymentLoan && (
-        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in zoom-in-95">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-emerald-50">
-              <div className="flex items-center gap-2">
-                <ArrowDownLeft className="w-5 h-5 text-emerald-700" />
-                <div>
+        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in zoom-in-95 my-auto">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-emerald-50">
+              <div className="flex items-center gap-2 min-w-0">
+                <ArrowDownLeft className="w-5 h-5 text-emerald-700 shrink-0" />
+                <div className="min-w-0">
                   <h3 className="text-sm font-extrabold text-slate-900">Record Loan Repayment / EMI</h3>
-                  <p className="text-[11px] text-emerald-800">{selectedRepaymentLoan.name}</p>
+                  <p className="text-[11px] text-emerald-800 truncate">{selectedRepaymentLoan.name}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsRepaymentModalOpen(false)}
-                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white flex items-center justify-center transition cursor-pointer"
+                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white flex items-center justify-center transition cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleRepaymentSubmit} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleRepaymentSubmit} className="p-4 sm:p-6 space-y-4 text-xs">
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
                 <div className="flex justify-between text-slate-500">
                   <span>Current Outstanding:</span>
@@ -843,7 +961,7 @@ export default function LoanAccountsView() {
                 <p className="text-[10px] text-slate-500 mt-1">This account's balance goes down by the repayment amount.</p>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Date</label>
                   <input
@@ -885,9 +1003,10 @@ export default function LoanAccountsView() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg shadow-sm transition cursor-pointer"
+                  disabled={isRepaying}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold rounded-lg shadow-sm transition cursor-pointer"
                 >
-                  Record Payment
+                  {isRepaying ? 'Recording…' : 'Record Payment'}
                 </button>
               </div>
             </form>

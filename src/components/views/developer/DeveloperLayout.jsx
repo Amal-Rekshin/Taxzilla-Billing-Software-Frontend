@@ -30,9 +30,10 @@ import {
   Users,
   X
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import PageErrorBoundary from '../../common/PageErrorBoundary';
+import TaxzillaLoader from '../../loading/TaxzillaLoader';
 import useSchedulerPendingCount from '../scheduler/useSchedulerPendingCount';
 import { useAuth } from '../../../context/AuthContext';
 import api, { authStore } from '../../../services/api';
@@ -68,7 +69,7 @@ const NAV_GROUPS = [
       { to: '/developer/health', label: 'Health', icon: Activity },
       { to: '/developer/logs', label: 'Logs & Errors', icon: FileWarning },
       { to: '/developer/alerts', label: 'Alerts', icon: Bell },
-      { to: '/developer/reports', label: 'Support & Reports', icon: LifeBuoy },
+      { to: '/developer/support', label: 'Global Support', icon: LifeBuoy },
       { to: '/developer/help', label: 'Runbooks & Docs', icon: BookOpen },
     ],
   },
@@ -265,7 +266,7 @@ export default function DeveloperLayout() {
   };
 
   return (
-    <div className="h-full w-full min-h-screen bg-slate-950 text-slate-100 flex overflow-hidden relative">
+    <div className="h-screen w-full bg-slate-950 text-slate-100 flex overflow-hidden relative">
       {/* Mobile Drawer Backdrop Overlay */}
       {mobileOpen && (
         <div
@@ -484,8 +485,18 @@ export default function DeveloperLayout() {
             </button>
           </div>
         )}
-        <main className="flex-1 p-6 overflow-y-auto min-h-0">
-          <PageErrorBoundary homePath="/developer"><Outlet /></PageErrorBoundary>
+        <main className="flex-1 flex flex-col p-6 overflow-y-auto overflow-x-hidden min-w-0 min-h-0">
+          <PageErrorBoundary homePath="/developer">
+            <Suspense
+              fallback={
+                <div className="flex-1 w-full h-full min-h-[300px] flex items-center justify-center p-6">
+                  <TaxzillaLoader message="Loading view..." fullScreen={false} />
+                </div>
+              }
+            >
+              <Outlet />
+            </Suspense>
+          </PageErrorBoundary>
         </main>
       </div>
     </div>

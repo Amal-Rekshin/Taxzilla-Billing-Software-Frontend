@@ -120,7 +120,7 @@ export default function AuditTrailTable() {
   const totalPages = data?.totalPages || 0;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col flex-1 min-h-0 overflow-hidden">
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col flex-1 min-h-0 min-w-0 w-full overflow-hidden">
       {/* Level Chips + Export */}
       <div className="p-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by actor level">
@@ -242,7 +242,7 @@ export default function AuditTrailTable() {
       </div>
 
       {/* Table */}
-      <div className="overflow-auto flex-1">
+      <div className="overflow-auto flex-1 min-w-0">
         <table className="w-full text-left border-collapse text-xs">
           <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200 sticky top-0">
             <tr>

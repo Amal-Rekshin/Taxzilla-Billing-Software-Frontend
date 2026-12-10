@@ -12,6 +12,7 @@ import {
   History,
   Mail,
   Megaphone,
+  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -42,9 +43,13 @@ export default function CommunicationCenterView() {
   // Filter & sub-audience lists
   const [plansList, setPlansList] = useState([]);
   const [superAdminsList, setSuperAdminsList] = useState([]);
+  const [adminsList, setAdminsList] = useState([]);
+  const [adminPickerQuery, setAdminPickerQuery] = useState('');
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [selectedSuperAdminId, setSelectedSuperAdminId] = useState('');
+  const [selectedAdminStatus, setSelectedAdminStatus] = useState('ACTIVE');
   const [selectedAdminIdsText, setSelectedAdminIdsText] = useState('');
+  const [editingAnnouncementId, setEditingAnnouncementId] = useState(null);
 
   // Announcements State
   const [announcements, setAnnouncements] = useState([]);
@@ -88,6 +93,11 @@ export default function CommunicationCenterView() {
         return 'All Platform Users (Admins & Staff)';
       case 'SELECTED_ADMINS':
         return 'Selected Administrators';
+      case 'ADMINS_ON_PLAN':
+      case 'PLAN_ADMINS':
+        return 'Admins on a Plan';
+      case 'SUPER_ADMIN_ADMINS':
+        return 'Admins of a Super Admin';
       case 'ADMIN_STATUS':
         return 'Administrators by Account Status';
       default:
@@ -141,11 +151,20 @@ export default function CommunicationCenterView() {
 
   // Templates State
   const [templates, setTemplates] = useState([]);
-  const [, setTemplatesLoading] = useState(false);
+  const [templatesLoading, setTemplatesLoading] = useState(false);
+  const [templateSearch, setTemplateSearch] = useState('');
+  const [templateError, setTemplateError] = useState(null);
   const [selectedTemplate, setSelectedTemplate] = useState(null);
   const [templateEditSubject, setTemplateEditSubject] = useState('');
   const [templateEditBody, setTemplateEditBody] = useState('');
   const [savingTemplate, setSavingTemplate] = useState(false);
+  const [resettingTemplate, setResettingTemplate] = useState(false);
+  const [creatingTemplate, setCreatingTemplate] = useState(false);
+  const [newTemplateForm, setNewTemplateForm] = useState({
+    key: '',
+    subject: '',
+    body: '<p>Hello {{name}},</p>\n<p>Your notification message here.</p>',
+  });
 
   // Email Queue State
   const [emailOutbox, setEmailOutbox] = useState([]);
@@ -157,6 +176,7 @@ export default function CommunicationCenterView() {
   // Reminders Dry Run State
   const [remindersDryRun, setRemindersDryRun] = useState([]);
   const [remindersLoading, setRemindersLoading] = useState(false);
+  const [remindersEvaluatedAt, setRemindersEvaluatedAt] = useState(null);
 
   // Status notifications
   const [successNotice, setSuccessNotice] = useState(null);
@@ -172,8 +192,52 @@ export default function CommunicationCenterView() {
       if (api.owner?.superAdmins?.list) {
         api.owner.superAdmins.list({ size: 100 }).then((res) => setSuperAdminsList(res?.content || [])).catch(() => { });
       }
+      if (api.owner?.admins?.list) {
+        api.owner.admins.list({ size: 200 }).then((res) => setAdminsList(Array.isArray(res) ? res : res?.content || [])).catch(() => { });
+      }
     }
   }, [isOwner]);
+
+  const toLocalDateTimeValue = (val) => {
+    if (!val) return '';
+    try {
+      const d = new Date(val);
+      if (isNaN(d.getTime())) return '';
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    } catch {
+      return '';
+    }
+  };
+
+  const resetComposerSubFilters = () => {
+    setSelectedPlanId('');
+    setSelectedSuperAdminId('');
+    setSelectedAdminStatus('ACTIVE');
+    setSelectedAdminIdsText('');
+    setAdminPickerQuery('');
+    setEditingAnnouncementId(null);
+  };
+
+  const validateAudienceSelection = () => {
+    if (!isOwner) return null;
+    if (announcementForm.audienceType === 'ADMINS_ON_PLAN' && !selectedPlanId) {
+      return 'Please select a target plan first.';
+    }
+    if (announcementForm.audienceType === 'SUPER_ADMIN_ADMINS' && !selectedSuperAdminId) {
+      return 'Please select a Super Admin first.';
+    }
+    if (announcementForm.audienceType === 'SELECTED_ADMINS') {
+      const ids = selectedAdminIdsText.split(',').map((s) => s.trim()).filter(Boolean);
+      if (ids.length === 0) {
+        return 'Please select at least one Admin or enter Admin/Org UUIDs.';
+      }
+    }
+    if (announcementForm.audienceType === 'ADMIN_STATUS' && !selectedAdminStatus) {
+      return 'Please select an account status.';
+    }
+    return null;
+  };
 
   const getComputedAudienceFilter = () => {
     if (announcementForm.audienceType === 'ADMINS_ON_PLAN') {
@@ -182,11 +246,74 @@ export default function CommunicationCenterView() {
     if (announcementForm.audienceType === 'SUPER_ADMIN_ADMINS') {
       return selectedSuperAdminId ? { superAdminId: selectedSuperAdminId } : null;
     }
+    if (announcementForm.audienceType === 'ADMIN_STATUS') {
+      return selectedAdminStatus ? { status: selectedAdminStatus } : null;
+    }
     if (announcementForm.audienceType === 'SELECTED_ADMINS') {
       const ids = selectedAdminIdsText.split(',').map((s) => s.trim()).filter(Boolean);
       return ids.length > 0 ? { adminIds: ids } : null;
     }
     return null;
+  };
+
+  const parseAdminIdsSet = () =>
+    new Set(selectedAdminIdsText.split(',').map((s) => s.trim()).filter(Boolean));
+
+  const togglePickedAdminId = (id) => {
+    if (!id) return;
+    const set = parseAdminIdsSet();
+    const key = String(id);
+    if (set.has(key)) set.delete(key);
+    else set.add(key);
+    setSelectedAdminIdsText(Array.from(set).join(', '));
+    setAudiencePreview(null);
+    if (modalError) setModalError(null);
+  };
+
+  const openEditModal = (a) => {
+    setModalError(null);
+    setAudiencePreview(null);
+    setEditingAnnouncementId(a.id);
+
+    let parsedFilter = {};
+    if (a.audienceFilter) {
+      if (typeof a.audienceFilter === 'string') {
+        try {
+          parsedFilter = JSON.parse(a.audienceFilter);
+        } catch {
+          parsedFilter = {};
+        }
+      } else if (typeof a.audienceFilter === 'object') {
+        parsedFilter = a.audienceFilter;
+      }
+    }
+
+    setSelectedPlanId(parsedFilter?.planId ? String(parsedFilter.planId) : '');
+    setSelectedSuperAdminId(parsedFilter?.superAdminId ? String(parsedFilter.superAdminId) : '');
+    setSelectedAdminStatus(parsedFilter?.status ? String(parsedFilter.status) : 'ACTIVE');
+    const rawIds = Array.isArray(parsedFilter?.adminIds)
+      ? parsedFilter.adminIds
+      : Array.isArray(parsedFilter?.orgIds)
+        ? parsedFilter.orgIds
+        : Array.isArray(parsedFilter)
+          ? parsedFilter
+          : [];
+    setSelectedAdminIdsText(rawIds.join(', '));
+
+    const parsedChannels = parseChannels(a.channels);
+    setAnnouncementForm({
+      type: a.type || 'ANNOUNCEMENT',
+      title: a.title || '',
+      body: a.body || '',
+      audienceType: a.audienceType || (isOwner ? 'EVERYONE' : 'ALL_ADMINS'),
+      audienceFilter: parsedFilter || null,
+      includeUsers: Boolean(a.includeUsers),
+      channels: parsedChannels.length > 0 ? parsedChannels : ['IN_APP_BANNER', 'IN_APP'],
+      scheduledAt: toLocalDateTimeValue(a.scheduledAt),
+      startsAt: toLocalDateTimeValue(a.startsAt),
+      endsAt: toLocalDateTimeValue(a.endsAt),
+    });
+    setAnnouncementModalOpen(true);
   };
 
   useEffect(() => {
@@ -228,6 +355,13 @@ export default function CommunicationCenterView() {
   };
 
   const handlePreviewAudience = async () => {
+    const audienceErr = validateAudienceSelection();
+    if (audienceErr) {
+      setModalError(audienceErr);
+      setAudiencePreview(null);
+      return;
+    }
+    setModalError(null);
     setPreviewLoading(true);
     try {
       const filter = getComputedAudienceFilter();
@@ -238,7 +372,9 @@ export default function CommunicationCenterView() {
       });
       setAudiencePreview(res);
     } catch (err) {
-      showError(err.message || 'Failed to preview audience');
+      const msg = err.data?.message || err.message || 'Failed to preview audience';
+      setModalError(msg);
+      showError(msg);
     } finally {
       setPreviewLoading(false);
     }
@@ -260,20 +396,41 @@ export default function CommunicationCenterView() {
       showError('Body is required');
       return;
     }
+    const audienceErr = validateAudienceSelection();
+    if (audienceErr) {
+      setModalError(audienceErr);
+      showError(audienceErr);
+      return;
+    }
     if (!announcementForm.channels || announcementForm.channels.length === 0) {
       setModalError('Please select at least one delivery channel (e.g. In-App Banner, In-App Notification, or Email Outbox)');
       showError('At least one delivery channel must be selected');
       return;
     }
 
+    const safeIso = (dateStr) => {
+      if (!dateStr || typeof dateStr !== 'string' || !dateStr.trim()) return null;
+      const d = new Date(dateStr);
+      return isNaN(d.getTime()) ? null : d.toISOString();
+    };
+    const scheduledIso = safeIso(announcementForm.scheduledAt);
+    const endsIso = safeIso(announcementForm.endsAt);
+
+    if (!sendImmediately && scheduledIso && new Date(scheduledIso) <= new Date()) {
+      setModalError('Scheduled broadcast time must be in the future, or click Send Now.');
+      return;
+    }
+    if (endsIso) {
+      const startRef = !sendImmediately && scheduledIso ? new Date(scheduledIso) : new Date();
+      if (new Date(endsIso) <= startRef) {
+        setModalError('Banner expiry must be later than the start / schedule time.');
+        return;
+      }
+    }
+
     setSubmittingAnnouncement(true);
     try {
       const filter = getComputedAudienceFilter();
-      const safeIso = (dateStr) => {
-        if (!dateStr || typeof dateStr !== 'string' || !dateStr.trim()) return null;
-        const d = new Date(dateStr);
-        return isNaN(d.getTime()) ? null : d.toISOString();
-      };
 
       const payload = {
         ...announcementForm,
@@ -285,22 +442,29 @@ export default function CommunicationCenterView() {
           ? announcementForm.channels
           : ['IN_APP_BANNER', 'IN_APP'],
         audienceFilter: filter,
-        scheduledAt: safeIso(announcementForm.scheduledAt),
+        scheduledAt: sendImmediately ? null : scheduledIso,
         startsAt: safeIso(announcementForm.startsAt),
-        endsAt: safeIso(announcementForm.endsAt),
+        endsAt: endsIso,
       };
 
-      const created = await getSuperApi().announcements.create(payload);
+      const saved = editingAnnouncementId
+        ? await getSuperApi().announcements.update(editingAnnouncementId, payload)
+        : await getSuperApi().announcements.create(payload);
 
       if (sendImmediately) {
-        await getSuperApi().announcements.send(created.id);
+        await getSuperApi().announcements.send(saved.id);
         showSuccess('Announcement dispatched successfully');
       } else {
-        showSuccess('Announcement saved as ' + (created?.status || 'DRAFT'));
+        showSuccess(
+          saved?.status === 'SCHEDULED'
+            ? 'Announcement scheduled for broadcast'
+            : (editingAnnouncementId ? 'Announcement draft updated' : 'Announcement saved as ' + (saved?.status || 'DRAFT'))
+        );
       }
 
       setAnnouncementModalOpen(false);
       setAnnouncementForm(getInitialAnnouncementForm());
+      resetComposerSubFilters();
       setAudiencePreview(null);
       setModalError(null);
       loadAnnouncements();
@@ -340,20 +504,29 @@ export default function CommunicationCenterView() {
 
   const loadTemplates = async () => {
     setTemplatesLoading(true);
+    setTemplateError(null);
     try {
       const list = await getSuperApi().templates.list();
-      setTemplates(list || []);
-      if (list && list.length > 0 && !selectedTemplate) {
-        selectTemplate(list[0]);
+      const safeList = Array.isArray(list) ? list : [];
+      setTemplates(safeList);
+      if (safeList.length > 0) {
+        const currentMatch = selectedTemplate
+          ? safeList.find((t) => t.key === selectedTemplate.key)
+          : null;
+        selectTemplate(currentMatch || safeList[0]);
       }
     } catch (err) {
-      showError(err.message || 'Failed to load notification templates');
+      const msg = err.data?.message || err.message || 'Failed to load notification templates';
+      setTemplateError(msg);
+      showError(msg);
     } finally {
       setTemplatesLoading(false);
     }
   };
 
   const selectTemplate = (tmpl) => {
+    setCreatingTemplate(false);
+    setTemplateError(null);
     setSelectedTemplate(tmpl);
     setTemplateEditSubject(tmpl.subject || '');
     setTemplateEditBody(tmpl.body || '');
@@ -361,6 +534,15 @@ export default function CommunicationCenterView() {
 
   const handleSaveTemplate = async () => {
     if (!selectedTemplate) return;
+    if (!templateEditSubject.trim()) {
+      setTemplateError('Email subject cannot be empty');
+      return;
+    }
+    if (!templateEditBody.trim()) {
+      setTemplateError('Template body cannot be empty');
+      return;
+    }
+    setTemplateError(null);
     setSavingTemplate(true);
     try {
       const updated = await getSuperApi().templates.update(selectedTemplate.key, {
@@ -371,10 +553,120 @@ export default function CommunicationCenterView() {
       setTemplates((prev) => prev.map((t) => (t.key === updated.key ? updated : t)));
       showSuccess(`Template '${updated.key}' saved successfully`);
     } catch (err) {
-      showError(err.message || 'Failed to save template');
+      const msg = err.data?.message || err.message || 'Failed to save template';
+      setTemplateError(msg);
+      showError(msg);
     } finally {
       setSavingTemplate(false);
     }
+  };
+
+  const handleResetTemplate = async () => {
+    if (!selectedTemplate || !getSuperApi().templates?.reset) return;
+    setTemplateError(null);
+    setResettingTemplate(true);
+    try {
+      const reset = await getSuperApi().templates.reset(selectedTemplate.key);
+      setSelectedTemplate(reset);
+      setTemplateEditSubject(reset.subject || '');
+      setTemplateEditBody(reset.body || '');
+      setTemplates((prev) => prev.map((t) => (t.key === reset.key ? reset : t)));
+      showSuccess(`Template '${reset.key}' restored to built-in default`);
+    } catch (err) {
+      const msg = err.data?.message || err.message || 'Failed to reset template';
+      setTemplateError(msg);
+      showError(msg);
+    } finally {
+      setResettingTemplate(false);
+    }
+  };
+
+  const handleCreateTemplate = async () => {
+    if (!getSuperApi().templates?.create) return;
+    const key = newTemplateForm.key.trim().toLowerCase();
+    if (!/^[a-z0-9_.-]{2,128}$/.test(key)) {
+      setTemplateError('Template key must be 2–128 lowercase letters, digits, underscores, dots, or hyphens.');
+      return;
+    }
+    if (!newTemplateForm.subject.trim() || !newTemplateForm.body.trim()) {
+      setTemplateError('Subject and body are required.');
+      return;
+    }
+    setTemplateError(null);
+    setSavingTemplate(true);
+    try {
+      const created = await getSuperApi().templates.create({
+        key,
+        subject: newTemplateForm.subject.trim(),
+        body: newTemplateForm.body.trim(),
+      });
+      setTemplates((prev) => [...prev, created].sort((a, b) => a.key.localeCompare(b.key)));
+      setNewTemplateForm({
+        key: '',
+        subject: '',
+        body: '<p>Hello {{name}},</p>\n<p>Your notification message here.</p>',
+      });
+      selectTemplate(created);
+      showSuccess(`Template '${created.key}' created successfully`);
+    } catch (err) {
+      const msg = err.data?.message || err.message || 'Failed to create template';
+      setTemplateError(msg);
+      showError(msg);
+    } finally {
+      setSavingTemplate(false);
+    }
+  };
+
+  const insertPlaceholderIntoBody = (placeholderKey) => {
+    const token = `{{${placeholderKey}}}`;
+    if (creatingTemplate) {
+      setNewTemplateForm((prev) => ({
+        ...prev,
+        body: prev.body ? `${prev.body}${prev.body.endsWith(' ') || prev.body.endsWith('\n') ? '' : ' '}${token}` : token,
+      }));
+    } else {
+      setTemplateEditBody((prev) => (prev ? `${prev}${prev.endsWith(' ') || prev.endsWith('\n') ? '' : ' '}${token}` : token));
+    }
+  };
+
+  const applySamplePlaceholders = (text) => {
+    if (!text) return '';
+    const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://app.taxzilla.in';
+    const sampleVars = {
+      name: 'John Doe',
+      organizationName: 'Taxzilla Org',
+      email: 'john@acmeretailers.in',
+      setupLink: `${origin}/setup?token=demo`,
+      loginUrl: `${origin}/login`,
+      validUntil: '2027-11-03',
+      daysLeft: '30',
+      firmName: 'Acme Retailers',
+      branchName: 'Main Branch',
+      reason: 'Scheduled platform maintenance',
+      supportEmail: 'info@taxzilla.in',
+      invoiceNumber: 'TZ-2026-0001',
+      amount: '₹499.00',
+      planName: 'Starter Business',
+      billingCycle: 'MONTHLY',
+      role: 'ADMIN',
+      accountTypeLabel: 'Admin',
+      status: 'ACTIVE',
+      ticketNo: 'TKT-1042',
+      subject: 'GST Filing Assistance',
+      category: 'BILLING',
+      priority: 'HIGH',
+      noticeTitle: 'Important Platform Update',
+      title: 'Platform Update',
+      body: 'Scheduled upgrade completes smoothly.',
+      message: 'We have updated your ticket with the latest details.',
+      otp: '482910',
+      expiresAt: '10 Dec 2026, 04:00 PM IST',
+      createdAt: '10 Dec 2026',
+      date: '10 Dec 2026, 03:45 PM IST',
+    };
+    return String(text).replace(/\{\{([a-zA-Z0-9_]+)\}\}/g, (full, key) =>
+      Object.prototype.hasOwnProperty.call(sampleVars, key) ? sampleVars[key] : full
+    );
   };
 
   // --- EMAIL OUTBOX ---
@@ -421,9 +713,11 @@ export default function CommunicationCenterView() {
 
   const loadRemindersDryRun = async () => {
     setRemindersLoading(true);
+    setErrorNotice(null);
     try {
       const res = await getSuperApi().reminders.dryRun();
-      setRemindersDryRun(res || []);
+      setRemindersDryRun(Array.isArray(res) ? res : []);
+      setRemindersEvaluatedAt(new Date());
     } catch (err) {
       showError(err.message || 'Failed to run reminders dry run');
     } finally {
@@ -457,6 +751,7 @@ export default function CommunicationCenterView() {
               onClick={() => {
                 setModalError(null);
                 setAudiencePreview(null);
+                resetComposerSubFilters();
                 setAnnouncementForm(getInitialAnnouncementForm());
                 setAnnouncementModalOpen(true);
               }}
@@ -624,6 +919,16 @@ export default function CommunicationCenterView() {
                               <Eye className="w-3.5 h-3.5" />
                               <span>Details</span>
                             </button>
+                            {(a.status === 'DRAFT' || a.status === 'SCHEDULED') && (
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(a)}
+                                className="px-2 py-1 bg-slate-100 text-slate-700 border border-slate-200 rounded text-[11px] font-semibold hover:bg-slate-200 flex items-center gap-1 cursor-pointer"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                <span>Edit</span>
+                              </button>
+                            )}
                             {a.status === 'DRAFT' && (
                               <button
                                 type="button"
@@ -658,46 +963,219 @@ export default function CommunicationCenterView() {
       {activeTab === 'templates' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Templates List Sidebar */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2">
-            <h3 className="text-xs font-bold uppercase text-slate-400 tracking-wider mb-2">Available Templates</h3>
-            <div className="space-y-1">
-              {templates.map((tmpl) => (
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold uppercase text-slate-400 tracking-wider">
+                Available Templates ({templates.length})
+              </h3>
+              <div className="flex items-center gap-1.5">
                 <button
-                  key={tmpl.key}
                   type="button"
-                  onClick={() => selectTemplate(tmpl)}
-                  className={`w-full text-left p-2.5 rounded-lg text-xs font-semibold transition ${selectedTemplate?.key === tmpl.key
-                    ? 'bg-purple-50 text-purple-700 border border-purple-200'
-                    : 'text-slate-700 hover:bg-slate-50'
-                    }`}
+                  onClick={loadTemplates}
+                  disabled={templatesLoading}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                  title="Refresh templates"
                 >
-                  <div className="truncate">{tmpl.key}</div>
-                  <div className="text-[10px] text-slate-400 font-normal truncate">{tmpl.subject}</div>
+                  <RefreshCw className={`w-3.5 h-3.5 ${templatesLoading ? 'animate-spin text-purple-600' : ''}`} />
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTemplateError(null);
+                    setCreatingTemplate(true);
+                  }}
+                  className="px-2 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>New</span>
+                </button>
+              </div>
             </div>
+
+            <input
+              type="text"
+              value={templateSearch}
+              onChange={(e) => setTemplateSearch(e.target.value)}
+              placeholder="Search templates..."
+              className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-slate-50 focus:bg-white focus:outline-none"
+            />
+
+            {templatesLoading && templates.length === 0 ? (
+              <div className="py-8 text-center text-xs text-slate-400">
+                <RefreshCw className="w-4 h-4 animate-spin mx-auto mb-2 text-purple-600" />
+                Loading templates...
+              </div>
+            ) : (
+              <div className="space-y-1 max-h-[520px] overflow-y-auto pr-0.5">
+                {templates
+                  .filter((tmpl) => {
+                    const q = templateSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      tmpl.key?.toLowerCase().includes(q) ||
+                      tmpl.subject?.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((tmpl) => (
+                    <button
+                      key={tmpl.key}
+                      type="button"
+                      onClick={() => selectTemplate(tmpl)}
+                      className={`w-full text-left p-2.5 rounded-lg text-xs font-semibold transition cursor-pointer ${!creatingTemplate && selectedTemplate?.key === tmpl.key
+                        ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                        : 'text-slate-700 hover:bg-slate-50 border border-transparent'
+                        }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-mono text-[11px]">{tmpl.key}</span>
+                        <span
+                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${tmpl.id
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-slate-100 text-slate-500 border border-slate-200'
+                            }`}
+                        >
+                          {tmpl.id ? 'Customized' : 'Default'}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-400 font-normal truncate mt-0.5">{tmpl.subject}</div>
+                    </button>
+                  ))}
+                {!templatesLoading && templates.length === 0 && (
+                  <div className="py-8 text-center text-xs text-slate-400">
+                    No templates found
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Template Editor */}
           <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
-            {selectedTemplate ? (
+            {templateError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between text-rose-800 text-xs font-medium">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{templateError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTemplateError(null)}
+                  className="text-rose-500 hover:text-rose-800 ml-2 font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
+            {creatingTemplate ? (
               <>
                 <div className="flex items-center justify-between border-b pb-3">
                   <div>
-                    <h3 className="font-bold text-slate-800 text-base">{selectedTemplate.key}</h3>
+                    <h3 className="font-bold text-slate-800 text-base">Create Notification Template</h3>
                     <span className="text-xs text-slate-400">
-                      Last updated: {new Date(selectedTemplate.updatedAt || Date.now()).toLocaleString('en-IN')}
+                      Define a custom email/notification key, subject line, and HTML body
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleSaveTemplate}
-                    disabled={savingTemplate}
-                    className="px-4 py-2 bg-purple-600 text-white rounded-lg text-xs font-bold hover:bg-purple-700 transition flex items-center gap-1.5"
-                  >
-                    <Save className="w-4 h-4" />
-                    <span>Save Template</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCreatingTemplate(false);
+                        setTemplateError(null);
+                      }}
+                      className="px-3 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCreateTemplate}
+                      disabled={savingTemplate}
+                      className="px-4 py-2 bg-purple-600 text-white rounded-lg text-xs font-bold hover:bg-purple-700 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Save className="w-4 h-4" />
+                      <span>{savingTemplate ? 'Creating...' : 'Create Template'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Template Key</label>
+                  <input
+                    type="text"
+                    value={newTemplateForm.key}
+                    onChange={(e) => setNewTemplateForm({ ...newTemplateForm, key: e.target.value })}
+                    placeholder="e.g. gst_reminder_monthly"
+                    className="w-full px-3.5 py-2 border rounded-lg text-sm font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Email Subject</label>
+                  <input
+                    type="text"
+                    value={newTemplateForm.subject}
+                    onChange={(e) => setNewTemplateForm({ ...newTemplateForm, subject: e.target.value })}
+                    placeholder="e.g. Monthly GST Summary for {{organizationName}}"
+                    className="w-full px-3.5 py-2 border rounded-lg text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                    Template Body (HTML + Placeholders)
+                  </label>
+                  <textarea
+                    rows="7"
+                    value={newTemplateForm.body}
+                    onChange={(e) => setNewTemplateForm({ ...newTemplateForm, body: e.target.value })}
+                    className="w-full font-mono text-xs px-3.5 py-2.5 border rounded-lg focus:ring-2 focus:ring-purple-500"
+                  />
+                </div>
+              </>
+            ) : selectedTemplate ? (
+              <>
+                <div className="flex items-center justify-between border-b pb-3 gap-3 flex-wrap">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-bold text-slate-800 text-base font-mono">{selectedTemplate.key}</h3>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${selectedTemplate.id
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-slate-100 text-slate-600 border border-slate-200'
+                          }`}
+                      >
+                        {selectedTemplate.id ? 'Customized Override' : 'Built-in Default'}
+                      </span>
+                    </div>
+                    <span className="text-xs text-slate-400">
+                      {selectedTemplate.updatedAt
+                        ? `Last updated: ${new Date(selectedTemplate.updatedAt).toLocaleString('en-IN')}`
+                        : 'Save edits to override the built-in system wording'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {selectedTemplate.id && (
+                      <button
+                        type="button"
+                        onClick={handleResetTemplate}
+                        disabled={resettingTemplate}
+                        className="px-3 py-2 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg text-xs font-bold transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>{resettingTemplate ? 'Resetting...' : 'Reset Default'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleSaveTemplate}
+                      disabled={savingTemplate}
+                      className="px-4 py-2 bg-purple-600 text-white rounded-lg text-xs font-bold hover:bg-purple-700 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Save className="w-4 h-4" />
+                      <span>{savingTemplate ? 'Saving...' : 'Save Template'}</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div>
@@ -724,40 +1202,50 @@ export default function CommunicationCenterView() {
 
                 {/* Placeholder Cheat-Sheet */}
                 <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600">
-                  <div className="font-bold text-slate-700 mb-1">Supported Placeholders (HTML Escaped on Render):</div>
+                  <div className="font-bold text-slate-700 mb-1.5">Supported Placeholders (click to insert into body):</div>
                   <div className="flex flex-wrap gap-1.5">
                     {[
                       'name',
                       'organizationName',
+                      'email',
                       'setupLink',
+                      'loginUrl',
+                      'planName',
+                      'billingCycle',
+                      'invoiceNumber',
+                      'amount',
                       'validUntil',
                       'daysLeft',
                       'firmName',
+                      'ticketNo',
+                      'status',
                       'reason',
                       'supportEmail',
+                      'date',
                     ].map((p) => (
-                      <code key={p} className="bg-white px-1.5 py-0.5 rounded border border-slate-200 text-purple-700 font-bold">
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => insertPlaceholderIntoBody(p)}
+                        className="bg-white hover:bg-purple-50 px-1.5 py-0.5 rounded border border-slate-200 hover:border-purple-300 text-purple-700 font-bold font-mono cursor-pointer transition"
+                      >
                         {`{{${p}}}`}
-                      </code>
+                      </button>
                     ))}
                   </div>
                 </div>
 
                 {/* Live Preview Box */}
-                <div className="border-t pt-4">
-                  <h4 className="text-xs font-bold uppercase text-slate-400 mb-2">Live Render Preview</h4>
+                <div className="border-t pt-4 space-y-2">
+                  <h4 className="text-xs font-bold uppercase text-slate-400">Live Render Preview</h4>
+                  <div className="px-3.5 py-2 bg-slate-100 rounded-lg text-xs text-slate-700 border border-slate-200">
+                    <span className="font-bold text-slate-500 uppercase mr-1.5">Subject:</span>
+                    <span className="font-semibold text-slate-900">{applySamplePlaceholders(templateEditSubject)}</span>
+                  </div>
                   <div
-                    className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-sm leading-relaxed"
+                    className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-sm leading-relaxed space-y-2"
                     dangerouslySetInnerHTML={{
-                      __html: templateEditBody
-                        .replace(/\{\{name\}\}/g, 'John Doe')
-                        .replace(/\{\{organizationName\}\}/g, 'Taxzilla Org')
-                        // .replace(/\{\{setupLink\}\}/g, window.location.origin + '/setup?token=demo')
-                        .replace(/\{\{validUntil\}\}/g, '2027-11-03')
-                        .replace(/\{\{daysLeft\}\}/g, '30')
-                        .replace(/\{\{firmName\}\}/g, 'Acme Retailers')
-                        .replace(/\{\{reason\}\}/g, 'Scheduled platform maintenance')
-                        .replace(/\{\{supportEmail\}\}/g, 'info@taxzilla.in'),
+                      __html: applySamplePlaceholders(templateEditBody),
                     }}
                   />
                 </div>
@@ -903,15 +1391,21 @@ export default function CommunicationCenterView() {
               <h2 className="text-base font-bold text-slate-800">Subscription Validity Reminders (Live Inspection)</h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Inspects expiring and expired organizations according to schedule (7d, 3d, 1d, expired 1d).
+                {remindersEvaluatedAt && (
+                  <span className="ml-2 text-purple-700 font-semibold">
+                    Last evaluated: {remindersEvaluatedAt.toLocaleTimeString('en-IN')} ({remindersDryRun.length} pending)
+                  </span>
+                )}
               </p>
             </div>
             <button
               type="button"
               onClick={loadRemindersDryRun}
-              className="px-4 py-2 bg-purple-600 text-white rounded-lg text-xs font-bold hover:bg-purple-700 transition flex items-center gap-1.5"
+              disabled={remindersLoading}
+              className="px-4 py-2 bg-purple-600 text-white rounded-lg text-xs font-bold hover:bg-purple-700 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${remindersLoading ? 'animate-spin' : ''}`} />
-              <span>Evaluate Today's Reminders</span>
+              <span>{remindersLoading ? 'Evaluating...' : "Evaluate Today's Reminders"}</span>
             </button>
           </div>
 
@@ -969,12 +1463,13 @@ export default function CommunicationCenterView() {
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="font-bold text-slate-800 text-base flex items-center gap-2">
                 <Megaphone className="w-5 h-5 text-purple-600" />
-                <span>Compose Announcement</span>
+                <span>{editingAnnouncementId ? 'Edit Announcement' : 'Compose Announcement'}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => {
                   setAnnouncementModalOpen(false);
+                  resetComposerSubFilters();
                   setModalError(null);
                 }}
                 className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
@@ -1062,7 +1557,8 @@ export default function CommunicationCenterView() {
                         <option value="ALL_ADMINS">All Admins</option>
                         <option value="ADMINS_ON_PLAN">Admins on a Plan</option>
                         <option value="SUPER_ADMIN_ADMINS">Admins of a Super Admin</option>
-                        <option value="SELECTED_ADMINS">Hand-picked Admins (by ID)</option>
+                        <option value="ADMIN_STATUS">Admins by Account Status</option>
+                        <option value="SELECTED_ADMINS">Hand-picked Admins</option>
                         <option value="ALL_USERS">All End Users</option>
                       </>
                     ) : (
@@ -1139,21 +1635,95 @@ export default function CommunicationCenterView() {
                 </div>
               )}
 
-              {isOwner && announcementForm.audienceType === 'SELECTED_ADMINS' && (
+              {isOwner && announcementForm.audienceType === 'ADMIN_STATUS' && (
                 <div className="mt-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Selected Admin IDs (comma-separated UUIDs)
-                  </label>
-                  <input
-                    type="text"
-                    value={selectedAdminIdsText}
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Select Account Status</label>
+                  <select
+                    value={selectedAdminStatus}
                     onChange={(e) => {
-                      setSelectedAdminIdsText(e.target.value);
+                      setSelectedAdminStatus(e.target.value);
                       setAudiencePreview(null);
+                      if (modalError) setModalError(null);
                     }}
-                    placeholder="e.g. 84155b11-..., 9c011e42-..."
-                    className="w-full px-3 py-1.5 border rounded-lg text-xs bg-white font-mono"
-                  />
+                    className="w-full px-3 py-1.5 border rounded-lg text-xs bg-white"
+                  >
+                    <option value="ACTIVE">Active Organizations</option>
+                    <option value="EXPIRED">Expired Organizations</option>
+                    <option value="SUSPENDED">Suspended Organizations</option>
+                  </select>
+                </div>
+              )}
+
+              {isOwner && announcementForm.audienceType === 'SELECTED_ADMINS' && (
+                <div className="mt-3 bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Select Admins ({parseAdminIdsSet().size} selected)
+                    </label>
+                    {adminsList.length > 0 && (
+                      <input
+                        type="text"
+                        value={adminPickerQuery}
+                        onChange={(e) => setAdminPickerQuery(e.target.value)}
+                        placeholder="Filter admins..."
+                        className="px-2.5 py-1 border rounded-lg text-[11px] bg-white w-44"
+                      />
+                    )}
+                  </div>
+                  {adminsList.length > 0 && (
+                    <div className="max-h-36 overflow-y-auto bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
+                      {adminsList
+                        .filter((adm) => {
+                          const q = adminPickerQuery.trim().toLowerCase();
+                          if (!q) return true;
+                          return [adm.name, adm.email, adm.businessName, adm.plan]
+                            .filter(Boolean)
+                            .some((v) => String(v).toLowerCase().includes(q));
+                        })
+                        .map((adm) => {
+                          const idToUse = adm.id || adm.adminId || adm.organizationId;
+                          const picked = parseAdminIdsSet();
+                          const isChecked = (idToUse && picked.has(String(idToUse))) || (adm.organizationId && picked.has(String(adm.organizationId)));
+                          return (
+                            <label
+                              key={idToUse}
+                              className="flex items-center justify-between px-2.5 py-1.5 text-xs hover:bg-purple-50/50 cursor-pointer gap-2"
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(isChecked)}
+                                  onChange={() => togglePickedAdminId(idToUse)}
+                                  className="w-3.5 h-3.5 text-purple-600 rounded shrink-0"
+                                />
+                                <span className="truncate font-semibold text-slate-800">{adm.name || adm.businessName}</span>
+                                <span className="truncate text-[11px] text-slate-400">{adm.email}</span>
+                              </span>
+                              {adm.plan && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                                  {adm.plan}
+                                </span>
+                              )}
+                            </label>
+                          );
+                        })}
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      Selected Admin / Organization UUIDs (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={selectedAdminIdsText}
+                      onChange={(e) => {
+                        setSelectedAdminIdsText(e.target.value);
+                        setAudiencePreview(null);
+                      }}
+                      placeholder="e.g. 84155b11-..., 9c011e42-..."
+                      className="w-full px-3 py-1.5 border rounded-lg text-xs bg-white font-mono"
+                    />
+                  </div>
                 </div>
               )}
             </div>
@@ -1217,20 +1787,59 @@ export default function CommunicationCenterView() {
             </div>
 
             {/* Audience Preview */}
-            <div className="border-t pt-3 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={handlePreviewAudience}
-                disabled={previewLoading}
-                className="text-xs text-purple-700 font-bold hover:underline flex items-center gap-1 cursor-pointer"
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>Preview Recipient Count</span>
-              </button>
+            <div className="border-t pt-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handlePreviewAudience}
+                  disabled={previewLoading}
+                  className="text-xs text-purple-700 font-bold hover:underline flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>{previewLoading ? 'Checking Recipients...' : 'Preview Recipient Count'}</span>
+                </button>
+
+                {audiencePreview && (
+                  <div className="text-xs text-slate-700 font-semibold px-2.5 py-1 rounded-full bg-purple-50 border border-purple-200">
+                    Audience matches: <span className="text-purple-700 font-bold">{audiencePreview.count}</span> recipient{audiencePreview.count === 1 ? '' : 's'}
+                  </div>
+                )}
+              </div>
 
               {audiencePreview && (
-                <div className="text-xs text-slate-700 font-semibold">
-                  Audience matches: <span className="text-purple-700 font-bold">{audiencePreview.count}</span> recipients
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                  {Array.isArray(audiencePreview.sampleRecipients) && audiencePreview.sampleRecipients.length > 0 ? (
+                    <>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Sample Matching Recipients ({Math.min(audiencePreview.sampleRecipients.length, audiencePreview.count)} of {audiencePreview.count})
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {audiencePreview.sampleRecipients.map((r) => (
+                          <div
+                            key={r.userId || r.email}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] shadow-2xs"
+                          >
+                            <span className="font-semibold text-slate-800">{r.name || 'Unnamed'}</span>
+                            {r.email && <span className="text-slate-400">({r.email})</span>}
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">
+                              {r.accountType}
+                            </span>
+                          </div>
+                        ))}
+                        {audiencePreview.count > audiencePreview.sampleRecipients.length && (
+                          <span className="inline-flex items-center px-2 py-1 text-[11px] font-semibold text-slate-500">
+                            +{audiencePreview.count - audiencePreview.sampleRecipients.length} more
+                          </span>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-xs text-slate-500">
+                      {audiencePreview.count === 0
+                        ? 'No active accounts match this target audience.'
+                        : `${audiencePreview.count} recipient(s) matched.`}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1240,6 +1849,7 @@ export default function CommunicationCenterView() {
                 type="button"
                 onClick={() => {
                   setAnnouncementModalOpen(false);
+                  resetComposerSubFilters();
                   setModalError(null);
                 }}
                 className="px-4 py-2 border rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
@@ -1252,7 +1862,13 @@ export default function CommunicationCenterView() {
                 disabled={submittingAnnouncement}
                 className="px-4 py-2 bg-slate-800 text-white rounded-lg text-xs font-bold hover:bg-slate-900 disabled:opacity-50 cursor-pointer"
               >
-                {submittingAnnouncement ? 'Saving...' : 'Save Draft'}
+                {submittingAnnouncement
+                  ? 'Saving...'
+                  : announcementForm.scheduledAt
+                    ? 'Schedule Broadcast'
+                    : editingAnnouncementId
+                      ? 'Update Draft'
+                      : 'Save Draft'}
               </button>
               <button
                 type="button"
@@ -1505,6 +2121,20 @@ export default function CommunicationCenterView() {
             {/* Modal Footer */}
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-2">
+                {(selectedAnnouncement.status === 'DRAFT' || selectedAnnouncement.status === 'SCHEDULED') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = selectedAnnouncement;
+                      setSelectedAnnouncement(null);
+                      openEditModal(target);
+                    }}
+                    className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
+                )}
                 {selectedAnnouncement.status === 'DRAFT' && (
                   <button
                     type="button"
