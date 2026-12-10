@@ -1,4 +1,4 @@
-import { lazy, Profiler, Suspense, useEffect, useRef, useState } from 'react';
+import { createElement, lazy, Profiler, Suspense, useEffect, useRef, useState } from 'react';
 import { env } from './config/env';
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { DocumentNumberNotice } from './components/common/DocumentNumberHint';
@@ -32,12 +32,17 @@ import {
   isIdleExpiredNow,
 } from './utils/idleSession';
 import { recordLoginAndResolveHome } from './utils/postLogin';
-import { registerRoutePrefetch } from './utils/routePrefetch';
+import { prefetchRoute, registerRoutePrefetch } from './utils/routePrefetch';
 
-const lazyWithRetry = (factory) =>
-  lazy(async () => {
+// A loaded view renders directly (no Suspense fallback: React keeps a shown fallback for >= 300 ms); `preload` loads it
+// early, e.g. the view of the URL the app opens on.
+const lazyWithRetry = (factory) => {
+  let loaded = null;
+  let pending = null;
+  const load = () => (pending ||= factory().then((m) => { loaded = m; return m; }, (e) => { pending = null; throw e; }));
+  const Lazy = lazy(async () => {
     try {
-      return await factory();
+      return await load();
     } catch (err) {
       const isDynamicImportError =
         err?.message?.includes('Importing a module script failed') ||
@@ -57,6 +62,22 @@ const lazyWithRetry = (factory) =>
       throw err;
     }
   });
+  // Already loading (preloaded): wait with a state update instead of suspending, so the page shows as soon as it is
+  // ready. Not started (or failed): React.lazy as before (retry/reload and error boundaries unchanged).
+  const View = (props) => {
+    const [state, setState] = useState(() => (loaded ? 'ready' : pending ? 'waiting' : 'lazy'));
+    useEffect(() => {
+      if (state !== 'waiting' || loaded) return undefined;
+      let live = true;
+      pending.then(() => live && setState('ready'), () => live && setState('lazy'));
+      return () => { live = false; };
+    }, [state]);
+    if (loaded) return createElement(loaded.default, props);
+    return state === 'waiting' ? createElement(ViewLoadingFallback) : createElement(Lazy, props);
+  };
+  View.preload = load;
+  return View;
+};
 
 // Lazy load secondary views & creation screens
 const DashboardPage = lazyWithRetry(() => import('./features/dashboard/components/DashboardPage'));
@@ -83,14 +104,16 @@ const SyncSubView = lazyWithRetry(() => import('./components/views/SyncSubView')
 const UtilitiesSubView = lazyWithRetry(() => import('./components/views/UtilitiesSubView'));
 
 // Item 12: hovering a menu entry starts loading that section (same modules as the lazy views above, so same chunks).
-registerRoutePrefetch(['home'], () => import('./features/dashboard/components/DashboardPage'));
-registerRoutePrefetch(['parties', 'party-details', 'loyalty-points', 'taxzilla-network', 'whatsapp-connect'], () => import('./components/views/PartiesSubView'));
-registerRoutePrefetch(['items', 'item-categories', 'item-units', 'godown-management'], () => import('./components/views/ItemsView'));
-registerRoutePrefetch(['sale', 'sale-invoices', 'estimate-quotation', 'proforma-invoice', 'payment-in', 'sale-order', 'delivery-challan', 'sale-return', 'job-work-out', 'taxzilla-pos'], () => import('./components/views/SaleSubView'));
-registerRoutePrefetch(['purchase', 'payment-out', 'expenses', 'purchase-order', 'purchase-return'], () => import('./components/views/PurchaseSubView'));
-registerRoutePrefetch(['cashBank', 'cash-in-hand', 'cheques', 'loan-accounts'], () => import('./components/views/CashBankSubView'));
-registerRoutePrefetch(['accounting', 'chart-of-accounts'], () => import('./components/views/AccountingSubView'));
-registerRoutePrefetch(['reports'], () => import('./components/views/ReportsView'));
+registerRoutePrefetch(['home'], DashboardPage.preload);
+registerRoutePrefetch(['parties', 'party-details', 'loyalty-points', 'taxzilla-network', 'whatsapp-connect'], PartiesSubView.preload);
+registerRoutePrefetch(['items', 'item-categories', 'item-units', 'godown-management'], ItemsView.preload);
+registerRoutePrefetch(['sale', 'sale-invoices', 'estimate-quotation', 'proforma-invoice', 'payment-in', 'sale-order', 'delivery-challan', 'sale-return', 'job-work-out', 'taxzilla-pos'], SaleSubView.preload);
+registerRoutePrefetch(['purchase', 'payment-out', 'expenses', 'purchase-order', 'purchase-return'], PurchaseSubView.preload);
+registerRoutePrefetch(['cashBank', 'cash-in-hand', 'cheques', 'loan-accounts'], CashBankSubView.preload);
+registerRoutePrefetch(['accounting', 'chart-of-accounts', 'journal-entries', 'account-statements'], AccountingSubView.preload);
+registerRoutePrefetch(['reports'], ReportsView.preload);
+// The view of the URL the app opens on loads with the app code, not after the shell has rendered.
+if (typeof window !== 'undefined') prefetchRoute(window.location.pathname);
 const ImportItemsView = lazyWithRetry(() => import('./components/views/utilities/ImportItemsView'));
 const ImportPartiesView = lazyWithRetry(() => import('./components/views/utilities/ImportPartiesView'));
 const SettingsView = lazyWithRetry(() => import('./components/views/SettingsView'));

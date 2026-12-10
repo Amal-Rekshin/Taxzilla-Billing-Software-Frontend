@@ -12,7 +12,7 @@ import {
   X,
   ScrollText
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import accountsStorage from '../../../utils/accountsStorage';
 import { DEFAULT_PROFILE } from '../../../utils/businessProfile';
@@ -55,6 +55,9 @@ export default function AccountStatementsView({ onNavigateToCreateSale }) {
   const [statementDoc, setStatementDoc] = useState(null);
   const closeStatement = useCallback(() => setStatementDoc(null), []);
   const [storageTick, setStorageTick] = useState(0);
+  // -1 on the first render only: the page paints at once, the statement of a busy firm is gathered right after.
+  const ledgerTick = useDeferredValue(storageTick, -1);
+  const statementPending = ledgerTick < 0;
 
   const dropdownRef = useRef(null);
 
@@ -278,7 +281,7 @@ export default function AccountStatementsView({ onNavigateToCreateSale }) {
 
   // 1. Gather all transactions touching selectedAccount across all storage systems
   const allRawTransactions = useMemo(() => {
-    void storageTick;
+    if (ledgerTick < 0) return [];
     if (!selectedAccount) return [];
 
     const targetLower = selectedAccount.trim().toLowerCase();
@@ -657,7 +660,7 @@ export default function AccountStatementsView({ onNavigateToCreateSale }) {
     });
 
     return txns;
-  }, [selectedAccount, storageTick]);
+  }, [selectedAccount, ledgerTick]);
 
   // 2. Compute Opening Balance, Filter by Date Range, Calculate Running Balances
   const { currentTransactions, openingBalance, totals, closingBalance } = useMemo(() => {
@@ -1111,6 +1114,10 @@ export default function AccountStatementsView({ onNavigateToCreateSale }) {
                 </div>
               </div>
             </div>
+          </div>
+        ) : statementPending ? (
+          <div className="flex-1 flex items-center justify-center bg-white border border-slate-200 rounded-2xl p-10 shadow-xs" role="status" data-testid="account-statement-loading">
+            <p className="text-xs text-slate-500">Loading statement…</p>
           </div>
         ) : currentTransactions.length === 0 ? (
           /* Empty Transactions State for selected account */
