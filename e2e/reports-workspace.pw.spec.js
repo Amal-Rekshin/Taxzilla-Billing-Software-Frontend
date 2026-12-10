@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const catalogSrc = fs.readFileSync(path.join(here, '../src/features/reports/reportCatalog.js'), 'utf8');
 const REPORT_IDS = Array.from(catalogSrc.matchAll(/\bid: '([a-z0-9-]+)'/g), (m) => m[1]);
+// Each report category is gated by its own menu key (reportCatalog.js); this account holds all of them.
+const CATEGORY_MENU_KEYS = Array.from(catalogSrc.matchAll(/menuKey: '([a-z0-9.-]+)'/g), (m) => m[1]);
 
 const FIRM = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const P1 = '11111111-1111-4111-8111-111111111111';
@@ -63,7 +65,7 @@ test.beforeEach(async ({ page }) => {
       return json({
         user: { id: 'u1', email: 'admin@test.in', name: 'Admin', accountType: 'ADMIN', role: 'ROLE_ADMIN', roleId: 'ROLE_ADMIN', firmIds: [FIRM] },
         firms: [{ id: FIRM, name: 'Test Firm' }], activeFirm: { id: FIRM, name: 'Test Firm' },
-        menuKeys: ['home', 'reports', 'sale', 'sale.sale-invoices', 'parties', 'items', 'purchase'], organization: { id: 'o1', name: 'Org' },
+        menuKeys: ['home', 'reports', 'sale', 'sale.sale-invoices', 'parties', 'items', 'purchase', ...CATEGORY_MENU_KEYS], organization: { id: 'o1', name: 'Org' },
       });
     }
     if (req.method() === 'GET' && p === '/sales/invoices') {

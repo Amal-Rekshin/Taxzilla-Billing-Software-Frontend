@@ -4,22 +4,14 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const FIRM = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const FIRM2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-const CATEGORIES = [
-  ['GENERAL', 'General'],
-  ['TRANSACTION', 'Transaction'],
-  ['PRINT', 'Print'],
-  ['TAXES_GST', 'Taxes & GST'],
-  ['TRANSACTION_MESSAGE', 'Transaction Message'],
-  ['PARTY', 'Party'],
-  ['ITEM', 'Item'],
-  ['SERVICE_REMINDERS', 'Service Reminders'],
-  ['ACCOUNTING', 'Accounting'],
-  ['MULTI_CURRENCY', 'Multi Currency'],
-  ['ONLINE_PAYMENTS', 'Online Payments'],
-];
+// Every category the Settings sidebar has, read from its single source (settingsCategories.js), so none is missed.
+const categoriesSrc = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/components/views/settings/ui/settingsCategories.js'), 'utf8');
+const CATEGORIES = Array.from(categoriesSrc.matchAll(/id: '([A-Z_]+)',\s*label: '([^']+)'/g), (m) => [m[1], m[2]]);
+if (CATEGORIES.length < 10) throw new Error(`settings categories not read (${CATEGORIES.length})`);
 const WIDTHS = [375, 430, 768, 1024, 1366, 1440, 1920, 2560];
 const SHOTS = process.env.SETTINGS_SHOTS_DIR || '';
 
@@ -191,7 +183,8 @@ test.describe('Settings redesign', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openSettings(page, 'PRINT');
     await page.getByRole('tab', { name: 'Document Override' }).click();
-    await page.locator('.tz-form select').first().selectOption('html'); // Default Format, for the selected document
+    // A setting changed for the selected document only (Default Orientation; the html/pdf format choice no longer exists).
+    await page.locator('.tz-form select').filter({ has: page.locator('option[value="Landscape"]') }).first().selectOption('Landscape');
     await expect(page.getByText('Customized', { exact: true })).toBeVisible();
     await expect(page.locator('#live-print-document-preview')).toBeVisible();
     expect(errors.filter((m) => /deepMerge|is not defined/.test(m))).toEqual([]);
