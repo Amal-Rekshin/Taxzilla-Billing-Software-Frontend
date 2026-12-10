@@ -329,10 +329,12 @@ test('business flow on a new firm: every step checked, books to the paisa, a PDF
     await expect.poll(async () => (await text()).includes(firm.name)).toBe(true);
     // The return is filed in whole rupees. Net of the credit note: taxable 28,495.50 - 1,000; CGST/SGST 1,664.60 - 90.
     await expect.poll(text, { timeout: 20_000 }).toContain('Outward taxable supplies (other than zero rated, nil rated and exempted) 27,496 1,800 1,575 1,575 0');
-    // ITC on the bill 1,080 each less the debit note 108 each.
-    expect(await text()).toContain('(5) All other ITC (regular purchases) 0 972 972 0');
+    // ITC: the bill 1,080 each less the debit note 108 each, plus the rent's 90 each = the ledger's Input CGST / SGST (1,062).
+    expect(await text()).toContain('(5) All other ITC (purchases and expenses) 0 1,062 1,062 0');
+    expect(await text()).toContain('(1) As per rules 38, 42 & 43 of CGST Rules and section 17(5) 0 0 0 0');
+    expect(await text()).toContain('(C) Net ITC Available (A) - (B) 0 1,062 1,062 0');
     expect(await text()).toMatch(/OUTPUT TAX LIABILITY ₹ 4,949/);
-    expect(await text()).toMatch(/ELIGIBLE ITC \(CREDIT\) ₹ 1,944/);
+    expect(await text()).toMatch(/ELIGIBLE ITC \(CREDIT\) ₹ 2,124/);
 
     await open('/reports/sale-summary-by-hsn');
     await expect.poll(text, { timeout: 20_000 }).toContain('TOTAL TAXABLE VALUE ₹ 28,495.50');

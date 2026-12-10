@@ -1377,6 +1377,15 @@ export function mapBackendExpenseToFrontend(e) {
     rows: Array.isArray(parsedNotes.items) ? parsedNotes.items : [],
     ...Object.fromEntries(EXPENSE_NOTE_FIELDS.filter((k) => parsedNotes[k] !== undefined).map((k) => [k, parsedNotes[k]])),
     isGst: Boolean(parsedNotes.isGstEnabled ?? parsedNotes.isGst),
+    // The eligibility the expense was posted with (server), and the tax split GSTR-3B and the expense report use.
+    itcEligibility: e.itcEligible === false ? 'Ineligible' : 'Eligible',
+    itcEligible: e.itcEligible !== false,
+    taxCgst: Number(e.taxCgst || 0),
+    taxSgst: Number(e.taxSgst || 0),
+    taxIgst: Number(e.taxIgst || 0),
+    itcCgst: Number(e.itcCgst || 0),
+    itcSgst: Number(e.itcSgst || 0),
+    itcIgst: Number(e.itcIgst || 0),
     accountId: e.accountId || null,
     bankAccountId: e.accountId || '',
   };
@@ -3610,6 +3619,8 @@ export const salesStorage = {
         amount: Number(updated.total ?? updated.amount ?? 0),
         taxAmount: Number(updated.taxAmount ?? 0),
         supplyType: updated.gstSupplyType === 'INTRA' || updated.gstSupplyType === 'INTER' ? updated.gstSupplyType : undefined,
+        // Input tax credit: 'Ineligible' = blocked under section 17(5) (the tax stays in the expense cost). Absent: the category's default.
+        itcEligible: updated.itcEligibility === 'Ineligible' ? false : updated.itcEligibility === 'Eligible' ? true : undefined,
         notes: JSON.stringify({
           expenseNo: updated.expenseNo || updated.docNo,
           categoryName: updated.categoryName || updated.category,

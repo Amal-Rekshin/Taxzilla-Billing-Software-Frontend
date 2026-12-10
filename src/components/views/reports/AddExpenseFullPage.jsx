@@ -831,11 +831,15 @@ function AddExpenseFullPage({ onClose, onSave, editData = null }) {
 
   // Dynamic Categories
   const [customCategories, setCustomCategories] = useState(DEFAULT_CATEGORIES);
+  // Saved categories by lower-case name: { id, itcEligible } (a category's default ITC eligibility, section 17(5)).
+  const [categoryMeta, setCategoryMeta] = useState({});
   useEffect(() => {
     api.expenses.listCategories().then((res) => {
       if (Array.isArray(res) && res.length > 0) {
         const names = res.map((c) => c.name || c).filter(Boolean);
         setCustomCategories(() => Array.from(new Set([...DEFAULT_CATEGORIES, ...names])));
+        setCategoryMeta(Object.fromEntries(res.filter((c) => c && c.name && c.id)
+          .map((c) => [c.name.trim().toLowerCase(), { id: c.id, itcEligible: c.itcEligible !== false }])));
       }
     }).catch(() => {});
   }, []);
@@ -881,7 +885,11 @@ function AddExpenseFullPage({ onClose, onSave, editData = null }) {
   // Scoped setters
   const setIsGstEnabled = (val) =>
     updateCurrentTab((t) => ({ isGstEnabled: typeof val === 'function' ? val(t.isGstEnabled) : val }));
-  const setExpenseCategory = (val) => updateCurrentTab({ expenseCategory: val });
+  // Choosing a category applies its default ITC eligibility (the user can still change it for this expense).
+  const setExpenseCategory = (val) => {
+    const meta = categoryMeta[String(val || '').trim().toLowerCase()];
+    updateCurrentTab(meta ? { expenseCategory: val, itcEligibility: meta.itcEligible ? 'Eligible' : 'Ineligible' } : { expenseCategory: val });
+  };
   const setExpenseNo = (val) => updateCurrentTab({ expenseNo: val });
   const setPartyNameOrPhone = (val) => updateCurrentTab({ partyNameOrPhone: val });
   const setPartyPhone = (val) => updateCurrentTab({ partyPhone: val });
@@ -1734,8 +1742,25 @@ function AddExpenseFullPage({ onClose, onSave, editData = null }) {
                       className="w-full text-xs text-slate-800 bg-transparent outline-none cursor-pointer font-semibold"
                     >
                       <option value="Eligible">Eligible for ITC</option>
-                      <option value="Ineligible">Ineligible</option>
+                      <option value="Ineligible">Ineligible (blocked, section 17(5))</option>
                     </select>
+                    {(() => {
+                      const meta = categoryMeta[String(expenseCategory || '').trim().toLowerCase()];
+                      const wanted = itcEligibility !== 'Ineligible';
+                      if (!meta || meta.itcEligible === wanted) return null;
+                      return (
+                        <button
+                          type="button"
+                          data-testid="itc-category-default"
+                          onClick={() => api.expenses.updateCategory(meta.id, { itcEligible: wanted })
+                            .then(() => setCategoryMeta((m) => ({ ...m, [String(expenseCategory).trim().toLowerCase()]: { ...meta, itcEligible: wanted } })))
+                            .catch(() => {})}
+                          className="mt-1 text-[10px] font-semibold text-theme-purple hover:underline cursor-pointer"
+                        >
+                          Make this the default for {expenseCategory}
+                        </button>
+                      );
+                    })()}
                   </div>
                 </div>
 

@@ -2315,10 +2315,18 @@ export const api = {
       return apiRequest('/expenses/categories');
     },
 
-    async createCategory(name) {
+    async createCategory(name, { itcEligible } = {}) {
       return apiRequest('/expenses/categories', {
         method: 'POST',
-        body: JSON.stringify({ name }),
+        body: JSON.stringify(itcEligible === false ? { name, itcEligible } : { name }),
+      });
+    },
+
+    /** Sets a category's default input tax credit eligibility (section 17(5) blocked credits). */
+    async updateCategory(id, { itcEligible }) {
+      return apiRequest(`/expenses/categories/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ itcEligible: Boolean(itcEligible) }),
       });
     },
   },
