@@ -225,20 +225,28 @@ export default function PartyDetailsView({
       return normalized;
     };
 
+    // One row per document: a record held by two stores (or twice in one) is listed once (same type and id).
     const txns = [];
-    (salesStorage.getSaleInvoices?.() || []).filter(matchesParty).forEach(tx => txns.push(normalizeTxn(tx, 'Sale Invoice')));
-    (salesStorage.getEstimates?.() || []).filter(matchesParty).forEach(tx => txns.push(normalizeTxn(tx, 'Estimate')));
-    (salesStorage.getSaleOrders?.() || []).filter(matchesParty).forEach(tx => txns.push(normalizeTxn(tx, 'Sale Order')));
-    (salesStorage.getDeliveryChallans?.() || []).filter(matchesParty).forEach(tx => txns.push(normalizeTxn(tx, 'Delivery Challan')));
-    (salesStorage.getJobWorkOuts?.() || []).filter(matchesParty).forEach(tx => txns.push(normalizeTxn(tx, 'Job Work Out')));
-    (salesStorage.getProformas?.() || []).filter(matchesParty).forEach(tx => txns.push(normalizeTxn(tx, 'Proforma Invoice')));
-    (salesStorage.getSaleReturns?.() || []).filter(matchesParty).forEach(tx => txns.push(normalizeTxn(tx, 'Sale Return')));
-    (salesStorage.getPaymentsIn?.() || []).filter(matchesParty).forEach(tx => txns.push(normalizeTxn(tx, 'Payment In')));
-    (salesStorage.getPurchaseBills?.() || []).filter(matchesParty).forEach(tx => txns.push(normalizeTxn(tx, 'Purchase Bill')));
-    (salesStorage.getPurchaseOrders?.() || []).filter(matchesParty).forEach(tx => txns.push(normalizeTxn(tx, 'Purchase Order')));
-    (salesStorage.getPurchaseReturns?.() || []).filter(matchesParty).forEach(tx => txns.push(normalizeTxn(tx, 'Purchase Return')));
-    (salesStorage.getPaymentsOut?.() || []).filter(matchesParty).forEach(tx => txns.push(normalizeTxn(tx, 'Payment Out')));
-    (salesStorage.getExpenses?.() || []).filter(matchesParty).forEach(tx => txns.push(normalizeTxn(tx, 'Expense')));
+    const seen = new Set();
+    const push = (row) => {
+      const key = `${row.rowContext?.canonicalType}-${row.id}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      txns.push(row);
+    };
+    (salesStorage.getSaleInvoices?.() || []).filter(matchesParty).forEach(tx => push(normalizeTxn(tx, 'Sale Invoice')));
+    (salesStorage.getEstimates?.() || []).filter(matchesParty).forEach(tx => push(normalizeTxn(tx, 'Estimate')));
+    (salesStorage.getSaleOrders?.() || []).filter(matchesParty).forEach(tx => push(normalizeTxn(tx, 'Sale Order')));
+    (salesStorage.getDeliveryChallans?.() || []).filter(matchesParty).forEach(tx => push(normalizeTxn(tx, 'Delivery Challan')));
+    (salesStorage.getJobWorkOuts?.() || []).filter(matchesParty).forEach(tx => push(normalizeTxn(tx, 'Job Work Out')));
+    (salesStorage.getProformas?.() || []).filter(matchesParty).forEach(tx => push(normalizeTxn(tx, 'Proforma Invoice')));
+    (salesStorage.getSaleReturns?.() || []).filter(matchesParty).forEach(tx => push(normalizeTxn(tx, 'Sale Return')));
+    (salesStorage.getPaymentsIn?.() || []).filter(matchesParty).forEach(tx => push(normalizeTxn(tx, 'Payment In')));
+    (salesStorage.getPurchaseBills?.() || []).filter(matchesParty).forEach(tx => push(normalizeTxn(tx, 'Purchase Bill')));
+    (salesStorage.getPurchaseOrders?.() || []).filter(matchesParty).forEach(tx => push(normalizeTxn(tx, 'Purchase Order')));
+    (salesStorage.getPurchaseReturns?.() || []).filter(matchesParty).forEach(tx => push(normalizeTxn(tx, 'Purchase Return')));
+    (salesStorage.getPaymentsOut?.() || []).filter(matchesParty).forEach(tx => push(normalizeTxn(tx, 'Payment Out')));
+    (salesStorage.getExpenses?.() || []).filter(matchesParty).forEach(tx => push(normalizeTxn(tx, 'Expense')));
 
     // Include any attached party ledger transactions without collapsing distinct document types with the same number
     (selectedParty.txns || []).forEach(tx => {
@@ -247,7 +255,7 @@ export default function PartyDetailsView({
         String(existing.id) === String(norm.id) ||
         (existing.rowContext.canonicalType === norm.rowContext.canonicalType && existing.number === norm.number)
       )) {
-        txns.push(norm);
+        push(norm);
       }
     });
 
