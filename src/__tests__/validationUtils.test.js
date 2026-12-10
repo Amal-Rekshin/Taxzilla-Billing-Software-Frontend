@@ -8,8 +8,6 @@ import {
   isValidGstin,
   getGstinValidationError,
   extractStateCodeFromGstin,
-  GSTIN_MAX_LENGTH,
-  GSTIN_REGEX,
 } from '../utils/validationUtils';
 
 describe('validationUtils', () => {

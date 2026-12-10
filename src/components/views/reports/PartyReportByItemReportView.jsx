@@ -45,8 +45,8 @@ export default function PartyReportByItemReportView() {
   const [storageTick, setStorageTick] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
 
-  const [categories, setCategories] = useState(() => itemsStorage.getCategories());
-  const [products, setProducts] = useState(() => itemsStorage.getProducts());
+  const [, setCategories] = useState(() => itemsStorage.getCategories());
+  const [, setProducts] = useState(() => itemsStorage.getProducts());
 
   // Listen to live storage changes
   useEffect(() => {
@@ -88,7 +88,7 @@ export default function PartyReportByItemReportView() {
             setDbProducts(prodRes.value.map(mapBackendItemToFrontend).filter(Boolean));
           }
         }
-      } catch (e) {
+      } catch  {
         // Fallback to local storage
       } finally {
         if (active) setIsLoading(false);

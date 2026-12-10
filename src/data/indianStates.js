@@ -36,7 +36,6 @@ function safeSetStorage(key, value) {
 
 // In-memory state cache
 const subscribers = new Set();
-let isFetching = false;
 let fetchPromise = null;
 
 // Complete list of Indian states & Union Territories with 2-digit GST state codes
@@ -172,7 +171,6 @@ export async function fetchIndianStates(force = false) {
     return fetchPromise;
   }
 
-  isFetching = true;
   fetchPromise = (async () => {
     try {
       // 1. First attempt: Use api service if available
@@ -192,7 +190,6 @@ export async function fetchIndianStates(force = false) {
     } catch (err) {
       console.warn('Could not fetch states from backend gst_states table (/states):', err?.message || err);
     } finally {
-      isFetching = false;
       fetchPromise = null;
     }
     return [...INDIAN_STATES];

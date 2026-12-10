@@ -11,15 +11,10 @@ import {
   Search,
   Filter,
   Layers,
-  ArrowRight,
   Server,
   Activity,
-  Send,
   Lock,
-  RefreshCw,
-  ExternalLink,
-  ChevronDown,
-  Info
+  RefreshCw
 } from 'lucide-react';
 import api from '../../../services/api';
 import { EMAIL_LOG_FILTERS, emailStatusLabel, isEmailAccepted } from '../../../utils/emailStatus';
@@ -49,7 +44,7 @@ export default function DeveloperEmailManagementView() {
   const [logStatusFilter, setLogStatusFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [retryingId, setRetryingId] = useState(null);
   const [statusMessage, setStatusMessage] = useState(null);

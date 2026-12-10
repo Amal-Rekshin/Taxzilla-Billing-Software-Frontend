@@ -30,9 +30,8 @@ export default function DeveloperDataExplorerView() {
   const [isExecuting, setIsExecuting] = useState(false);
   const [selectedCell, setSelectedCell] = useState(null); // { column, value, rowIndex }
   const [copiedCell, setCopiedCell] = useState(false);
-  const [copiedQuery, setCopiedQuery] = useState(false);
 
-  const { data: savedData, isLoading: savedLoading } = useQuery({
+  const { data: savedData } = useQuery({
     queryKey: ['dev', 'data-explorer', 'saved-queries'],
     queryFn: () => api.dev.dataExplorer.savedQueries(),
   });

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { WifiOff, RefreshCw, CheckCircle2, AlertTriangle, X } from 'lucide-react';
+import { WifiOff, RefreshCw, CheckCircle2, X } from 'lucide-react';
 import { useBackendConnectivity } from '../../context/BackendConnectivityContext';
 
 /**
@@ -13,12 +13,10 @@ import { useBackendConnectivity } from '../../context/BackendConnectivityContext
  */
 export default function BackendConnectionIndicator() {
   const {
-    status,
     isConnected,
     isDisconnected,
     isReconnecting,
     nextRetryCountdown,
-    failureCount,
     checkNow,
   } = useBackendConnectivity();
 

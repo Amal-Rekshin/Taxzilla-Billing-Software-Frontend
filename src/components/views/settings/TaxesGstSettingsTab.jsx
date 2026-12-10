@@ -1,4 +1,4 @@
-import { AlertTriangle, BookOpen, CheckCircle, Edit2, Info, Layers, ListChecks, Percent, Play, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Edit2, Info, Layers, ListChecks, Percent, Plus, Trash2 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import settingsStorage from '../../../utils/settingsStorage';
 import {
@@ -14,9 +14,8 @@ import {
   SettingsToggleRow,
 } from './ui/SettingsUI';
 
-export default function TaxesGstSettingsTab({ settingsState = {}, handleCheckboxChange, handleValueChange, showNotification, InfoTag }) {
+export default function TaxesGstSettingsTab({ settingsState = {}, handleCheckboxChange, showNotification }) {
   const [showTaxList, setShowTaxList] = useState(false);
-  const [showTdsVideoModal, setShowTdsVideoModal] = useState(false);
 
   // Add Modals state
   const [showAddTaxRateModal, setShowAddTaxRateModal] = useState(false);

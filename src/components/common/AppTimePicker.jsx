@@ -98,10 +98,6 @@ export default function AppTimePicker({
     emitChange(hour, nextMin, ampm);
   };
 
-  const handleToggleAmPm = () => {
-    const nextPeriod = ampm === 'AM' ? 'PM' : 'AM';
-    emitChange(hour, minute, nextPeriod);
-  };
 
   const handleSetNow = () => {
     const now = new Date();

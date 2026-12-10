@@ -18,7 +18,6 @@ export default function ItemSettingsTab({
   handleCheckboxChange,
   handleValueChange,
   showNotification,
-  InfoTag,
 }) {
   const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
   const [customField1, setCustomField1] = useState(settingsState.itemCustomField_1 || 'Color');

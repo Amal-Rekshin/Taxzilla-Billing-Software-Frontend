@@ -146,7 +146,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
       }
     }
     keysToRemove.forEach((k) => window.localStorage.removeItem(k));
-  } catch (e) {
+  } catch  {
     // ignore storage access errors
   }
 }

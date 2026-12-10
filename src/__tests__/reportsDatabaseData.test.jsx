@@ -6,7 +6,6 @@ import CashFlowReportView from '../components/views/reports/CashFlowReportView';
 import { accountsStorage } from '../utils/accountsStorage';
 import { formatDateDisplay } from '../utils/dateUtils';
 import itemsStorage from '../utils/itemsStorage';
-import partiesStorage from '../utils/partiesStorage';
 import salesStorage from '../utils/salesStorage';
 
 describe('Reports Database & Live Data Integration', () => {

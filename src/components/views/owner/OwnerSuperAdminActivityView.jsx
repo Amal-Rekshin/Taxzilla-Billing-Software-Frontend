@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
   Building,
@@ -55,7 +55,7 @@ const extractTargetDisplay = (entry) => {
     try {
       const parsed = typeof entry.metadata === 'string' ? JSON.parse(entry.metadata) : entry.metadata;
       email = parsed?.targetEmail || parsed?.email || parsed?.actorEmail;
-    } catch (e) {}
+    } catch  {}
   }
   return {
     type: entry.targetType || 'SYSTEM',
@@ -65,7 +65,6 @@ const extractTargetDisplay = (entry) => {
 };
 
 export default function OwnerSuperAdminActivityView() {
-  const queryClient = useQueryClient();
 
   const [searchParams, setSearchParams] = useSearchParams();
   const urlSaId = searchParams.get('superAdminId') || searchParams.get('id');
@@ -90,7 +89,6 @@ export default function OwnerSuperAdminActivityView() {
   const [selectedLog, setSelectedLog] = useState(null);
   const [copiedField, setCopiedField] = useState(null);
   const [feedback, setFeedback] = useState(null);
-  const [saSearch, setSaSearch] = useState('');
 
   // Close modal on ESC key
   useEffect(() => {

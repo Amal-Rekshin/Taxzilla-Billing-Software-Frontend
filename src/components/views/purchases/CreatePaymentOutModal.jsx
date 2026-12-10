@@ -68,7 +68,6 @@ export default function CreatePaymentOutModal({ onClose, onSave, editData = null
   };
 
   // Dropdowns & Calculator
-  const [showShareMenu, setShowShareMenu] = useState(false);
   const [showCalculator, setShowCalculator] = useState(false);
   const calculatorBtnRef = useRef(null);
   const modalRef = useRef(null);

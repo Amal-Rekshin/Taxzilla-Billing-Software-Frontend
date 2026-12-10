@@ -175,7 +175,7 @@ export default function BillingView() {
         ...prev,
         couponResult: initialCalc,
       }));
-    } catch (err) {
+    } catch  {
       // Non-blocking offline calculation
       const rawPrice = billingCycle === 'YEARLY'
         ? (plan.priceYearly ?? pv.priceYearly ?? 0)
@@ -305,7 +305,7 @@ export default function BillingView() {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `TaxInvoice_${safeInvNo.replace(/[\/\\]/g, '_')}.pdf`;
+        a.download = `TaxInvoice_${safeInvNo.replace(/[/\\]/g, '_')}.pdf`;
         document.body.appendChild(a);
         a.click();
         a.remove();

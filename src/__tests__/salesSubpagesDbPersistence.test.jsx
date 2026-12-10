@@ -9,7 +9,7 @@ import ProformaInvoiceView from '../components/views/sales/ProformaInvoiceView';
 import SaleOrderView from '../components/views/sales/SaleOrderView';
 import SaleReturnView from '../components/views/sales/SaleReturnView';
 import salesStorage from '../utils/salesStorage';
-import api, { authStore } from '../services/api';
+import { authStore } from '../services/api';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 

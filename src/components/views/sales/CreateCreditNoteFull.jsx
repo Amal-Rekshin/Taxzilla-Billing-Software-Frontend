@@ -40,7 +40,7 @@ import salesStorage, { describeSaveError, isMockDraftRow, sanitizeDraftRows } fr
 import { isPartySelectionError, notifyPartyError, partyErrorMessage, requireParty } from '../../../utils/partyValidation';
 import { buildReturnPrefillRows, validateReturnQuantities } from '../../../utils/returnQuantities';
 import settingsStorage from '../../../utils/settingsStorage';
-import { ensureUniqueTabNumbers, getNextUniqueTabNumber } from '../../../utils/tabUtils';
+import { ensureUniqueTabNumbers } from '../../../utils/tabUtils';
 import { formatPhoneInput, getPhoneMaxLength } from '../../../utils/validationUtils';
 import AppMonthPicker from '../../common/AppMonthPicker';
 import DocumentNumberHint from '../../common/DocumentNumberHint';
@@ -269,7 +269,6 @@ function CreateCreditNoteFull({ onClose, onSave, editData = null, mode = 'sale-r
   } = currentTab;
 
   // Setters routing to current active tab
-  const setPartyName = (val) => updateCurrentTab({ partyName: val });
   const setPhoneNo = (val) => updateCurrentTab({ phoneNo: val });
   const setReturnNo = (val) => updateCurrentTab({ returnNo: val, autoNumber: false });
 
@@ -305,14 +304,12 @@ function CreateCreditNoteFull({ onClose, onSave, editData = null, mode = 'sale-r
   const setBillDiscountAmount = (val) => updateCurrentTab({ billDiscountAmount: val });
   const setTaxType = (val) => updateCurrentTab({ taxType: val });
   const setRoundOff = (val) => updateCurrentTab((t) => ({ roundOff: typeof val === 'function' ? val(t.roundOff) : val }));
-  const setReceivedAmount = (val) => updateCurrentTab({ receivedAmount: val });
   const setRows = (newRowsOrUpdater) => {
     updateCurrentTab((t) => ({
       rows: typeof newRowsOrUpdater === 'function' ? newRowsOrUpdater(t.rows) : newRowsOrUpdater,
     }));
   };
 
-  const [showGodownDropdown, setShowGodownDropdown] = useState(false);
   const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
   const [pendingNewItemRowId, setPendingNewItemRowId] = useState(null);
   const [pendingNewItemName, setPendingNewItemName] = useState('');
@@ -349,8 +346,6 @@ function CreateCreditNoteFull({ onClose, onSave, editData = null, mode = 'sale-r
 
   // Calculator modal state
   const [showCalculator, setShowCalculator] = useState(false);
-  const [calcInput, setCalcInput] = useState('');
-  const [calcResult, setCalcResult] = useState('');
 
   // Settings modal state
   const [showSettingsModal, setShowSettingsModal] = useState(false);

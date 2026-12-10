@@ -62,7 +62,7 @@ export default function Gstr2ReportView() {
     return `${mm}/${now.getFullYear()}`;
   });
   const [considerNonTaxAsExempted, setConsiderNonTaxAsExempted] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery] = useState('');
   const [activeFilterCol, setActiveFilterCol] = useState(null);
 
   const handlePeriodSelect = (val) => {

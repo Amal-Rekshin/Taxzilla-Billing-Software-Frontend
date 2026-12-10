@@ -925,7 +925,7 @@ async function _doApiRequest(endpoint, options = {}) {
         headers['X-View-As-Token'] = viewAsToken;
       }
     }
-  } catch (_) {}
+  } catch  {}
 
   let businessId = authStore.getBusinessId();
   if (!businessId) {

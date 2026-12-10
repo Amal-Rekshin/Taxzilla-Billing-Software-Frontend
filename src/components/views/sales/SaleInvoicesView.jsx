@@ -19,12 +19,11 @@ import {
   ReceiptText
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
 import useFirmFilter from '../../../hooks/useFirmFilter';
 import { useFirmScopedRecords } from '../../../hooks/useFirmScopedCollection';
 import useOtherFirmGuard from '../../../hooks/useOtherFirmGuard';
-import FirmFilter, { FirmFilterStatus } from '../../common/FirmFilter';
+import { FirmFilterStatus } from '../../common/FirmFilter';
 import useClickOutside from '../../../hooks/useClickOutside';
 import useDebounce from '../../../hooks/useDebounce';
 import { TableSortIcon, useTableSort } from '../../../hooks/useTableSort';
@@ -175,12 +174,10 @@ export default function SaleInvoicesView({
   onNavigateToCreateSale,
   onNavigateToCreatePurchase,
   onNavigateToCreateCreditNote,
-  onNavigateToCreateDeliveryChallan,
   onNavigateToSettings,
   transactions = []
 }) {
   const auth = useAuth();
-  const navigate = useNavigate();
   const bankAccounts = useBankAccounts();
   const isReadOnly = Boolean(auth?.isPlanExpired || auth?.isReadOnlyMode);
   const readOnlyTooltip = "Your subscription has expired. Renew your plan to perform this action.";
@@ -192,7 +189,7 @@ export default function SaleInvoicesView({
   const [colFilters, setColFilters] = useState({});
 
   const [isPeriodDropdownOpen, setIsPeriodDropdownOpen] = useState(false);
-  const [isFirmDropdownOpen, setIsFirmDropdownOpen] = useState(false);
+  const [isFirmDropdownOpen] = useState(false);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
   // Close dropdowns/calendar when clicking outside
@@ -204,7 +201,6 @@ export default function SaleInvoicesView({
 
   // Table Print Modal & Table Toolbar States
   const [isTablePrintModalOpen, setIsTablePrintModalOpen] = useState(false);
-  const [showTableSearch, setShowTableSearch] = useState(false);
 
   // Export filtered invoices to Excel (.csv)
   const handleExportExcel = () => {
@@ -272,7 +268,6 @@ export default function SaleInvoicesView({
   };
 
   // Default initial records (empty for fresh dynamic data)
-  const defaultInitialRecords = useMemo(() => [], []);
 
   // Stateful list of invoices to support live delete, duplicate, cancel, payment update
   const [localInvoices, setLocalInvoices] = useState(() => salesStorage.getSaleInvoices());
@@ -1047,11 +1042,9 @@ export default function SaleInvoicesView({
   const {
     paginatedItems,
     totalPages,
-    effectivePageSize,
     displayStartRow,
     displayEndRow,
-    pageTotalSum,
-    pageBalanceSum
+    pageTotalSum
   } = useMemo(() => {
     if (isCustomRangeActive) {
       const from = Math.max(1, parseInt(customRangeFrom, 10) || 1);

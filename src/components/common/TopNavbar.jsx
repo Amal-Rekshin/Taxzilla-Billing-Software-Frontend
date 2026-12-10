@@ -35,7 +35,6 @@ function TopNavbar({
   onNavigateToSettings,
   showAddSale = true,
   showAddPurchase = true,
-  showQuickAdd = true,
   showMore = true,
   saleLabel = "Add Sale",
   purchaseLabel = "Add Purchase",

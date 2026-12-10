@@ -21,7 +21,7 @@ import {
   Users
 } from 'lucide-react';
 import React from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import PlatformStatusPill from './PlatformStatusPill';
 
 const ROUTE_CONFIG = {
@@ -46,14 +46,12 @@ const ROUTE_CONFIG = {
 };
 
 export default function SuperAdminBreadcrumbs({
-  customCrumbs = null,
   activeEntityName = null,
   activeEntityCode = null,
   onRefresh = null,
   rightActions = null,
 }) {
   const location = useLocation();
-  const navigate = useNavigate();
   const pathname = location.pathname;
 
   // Split path: /super-admin/admins/123 -> ['super-admin', 'admins', '123']

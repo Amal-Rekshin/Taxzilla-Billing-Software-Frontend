@@ -3,10 +3,8 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Gstr3BReportView from '../components/views/reports/Gstr3BReportView';
 import PartyReportByItemReportView from '../components/views/reports/PartyReportByItemReportView';
-import { accountsStorage } from '../utils/accountsStorage';
 import { formatDateDisplay } from '../utils/dateUtils';
 import itemsStorage from '../utils/itemsStorage';
-import partiesStorage from '../utils/partiesStorage';
 import salesStorage from '../utils/salesStorage';
 
 describe('Reports Database & Live Showcase Tests - Part 2', () => {

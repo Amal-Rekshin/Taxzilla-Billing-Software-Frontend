@@ -24,7 +24,7 @@ import salesStorage from '../../../utils/salesStorage';
 import useFirmFilter from '../../../hooks/useFirmFilter';
 import { useFirmScopedRecords } from '../../../hooks/useFirmScopedCollection';
 import useOtherFirmGuard from '../../../hooks/useOtherFirmGuard';
-import FirmFilter, { FirmFilterStatus } from '../../common/FirmFilter';
+import { FirmFilterStatus } from '../../common/FirmFilter';
 import DocumentPages from '../../../documents/DocumentPages';
 import { downloadDocumentPdf, loadDocument, printDocument, printDocuments } from '../../../documents/documentService';
 import { loadDocConfig, resetDocConfig, saveDocConfig } from '../../../utils/gstDocumentConfig';
@@ -82,7 +82,6 @@ function UnifiedCustomizationModalBody({
   docConfig,
   initialTab = 'columns',
   onSave,
-  onReset,
   onApplyThemeToOther,
 }) {
   const config = DOC_TYPE_CONFIG[docType] || {};

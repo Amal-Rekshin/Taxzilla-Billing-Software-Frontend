@@ -1,9 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Mail,
-  Shield,
-  ShieldAlert,
-  ShieldCheck,
   CheckCircle2,
   XCircle,
   AlertTriangle,
@@ -17,12 +14,7 @@ import {
   Lock,
   RefreshCw,
   Save,
-  Undo2,
-  Check,
-  Key,
-  Globe,
-  HelpCircle,
-  Clock
+  Undo2
 } from 'lucide-react';
 import api from '../../../services/api';
 import EmailHealthPanel from './EmailHealthPanel';
@@ -60,7 +52,7 @@ export default function OwnerEmailManagementView() {
   const [statistics, setStatistics] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [savingPolicies, setSavingPolicies] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);

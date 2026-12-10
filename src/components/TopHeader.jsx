@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import FirmPicker from './common/FirmPicker';
 import NotificationBell from './common/NotificationBell';
 
-export default function TopHeader({ onLogout, onNavigate }) {
+export default function TopHeader({ onNavigate }) {
   const [supportInfo, setSupportInfo] = useState(() => {
     try {
       const saved = localStorage.getItem('taxzilla_platform_settings');

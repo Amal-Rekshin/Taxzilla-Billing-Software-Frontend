@@ -200,7 +200,7 @@ export function safeGetStorage(key, fallback = []) {
       const item = window.localStorage.getItem(key);
       if (item) return JSON.parse(item);
     }
-  } catch (e) {}
+  } catch  {}
   return fallback;
 }
 
@@ -213,7 +213,7 @@ export function safeSetStorage(key, val) {
         window.localStorage.setItem(key, JSON.stringify(val));
       }
     }
-  } catch (e) {}
+  } catch  {}
 }
 
 const isUUID = (val) =>
@@ -237,7 +237,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.removeItem(k);
       window.sessionStorage.removeItem(k);
     });
-  } catch (e) {}
+  } catch  {}
 }
 
 export const DEFAULT_JOB_WORK_OUT = [
@@ -1344,7 +1344,7 @@ export function mapBackendExpenseToFrontend(e) {
       if (e.notes.startsWith('{') && e.notes.endsWith('}')) {
         parsedNotes = JSON.parse(e.notes);
       }
-    } catch (err) {}
+    } catch  {}
   }
   const totalAmt = Number(e.amount || 0);
   const taxAmt = Number(e.taxAmount || 0);
@@ -1437,7 +1437,7 @@ function moveItemToRecycleBin(item, txnType) {
     };
     const filteredBin = Array.isArray(bin) ? bin.filter((x) => String(x.id) !== String(entry.id)) : [];
     sessionStorage.setItem('taxzilla_recycle_bin', JSON.stringify([entry, ...filteredBin]));
-  } catch (e) {}
+  } catch  {}
 }
 
 

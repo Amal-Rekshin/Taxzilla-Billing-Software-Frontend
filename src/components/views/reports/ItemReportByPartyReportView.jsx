@@ -77,7 +77,7 @@ export default function ItemReportByPartyReportView() {
             setDbBills(billRes.value.map(mapBackendTransactionToFrontend).filter(Boolean));
           }
         }
-      } catch (e) {
+      } catch  {
         // Fallback to local storage
       } finally {
         if (active) setIsLoading(false);

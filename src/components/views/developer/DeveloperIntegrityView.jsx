@@ -34,7 +34,6 @@ export default function DeveloperIntegrityView() {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeRunIdParam = searchParams.get('runId');
-  const activeEngineParam = searchParams.get('engine');
 
   const [inspectingFinding, setInspectingFinding] = useState(null);
   const [previewData, setPreviewData] = useState(null);
@@ -142,7 +141,6 @@ export default function DeveloperIntegrityView() {
       setTimeout(() => setFeedback(null), 5000);
     } catch (err) {
       if (isAbortError(err) || controller.signal.aborted) {
-        console.log('[DeveloperIntegrityView] Recalculation cancelled by developer');
         setFeedback('Recalculation cancelled.');
         return;
       }
@@ -386,9 +384,7 @@ export default function DeveloperIntegrityView() {
   // FULL DETAILED PAGE VIEW (When ?runId=<id> is present)
   // ───────────────────────────────────────────────────────────────────────────
   if (activeRunIdParam && activeRun) {
-    const isPassed = activeRun.status === 'PASSED' || activeRun.status === 'SUCCESS';
     const runDate = activeRun.startedAt || activeRun.createdAt;
-    const finishDate = activeRun.finishedAt;
 
     return (
       <div className="space-y-6 animate-in fade-in">

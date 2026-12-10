@@ -623,7 +623,7 @@ describe('salesStorage - Sale Invoices & DTO Mappers', () => {
       };
       const apiSpy = vi.spyOn(api.sales, 'updateChallan').mockResolvedValue(mockUpdated);
 
-      const saved = await salesStorage.saveDeliveryChallan({
+      await salesStorage.saveDeliveryChallan({
         originalRecordId: existingId,
         challanNo: 'DC-0005',
         partyName: 'Updated Party',

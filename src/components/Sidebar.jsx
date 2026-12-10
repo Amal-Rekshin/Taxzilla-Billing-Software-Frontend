@@ -13,7 +13,6 @@ import {
   Package,
   Palette,
   PanelLeftClose,
-  PanelLeftOpen,
   Plus,
   RefreshCw,
   Search,
@@ -86,14 +85,14 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
     try {
       const saved = localStorage.getItem('taxzilla_sidebar_collapsed');
       if (saved !== null) return saved === 'true';
-    } catch (_) {}
+    } catch  {}
     return false;
   });
 
   useEffect(() => {
     try {
       localStorage.setItem('taxzilla_sidebar_collapsed', String(isCollapsed));
-    } catch (_) {}
+    } catch  {}
   }, [isCollapsed]);
 
   // On mobile drawer, sidebar is NEVER collapsed. isCollapsed only controls desktop sidebar.
@@ -644,7 +643,6 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
         )
       : [];
 
-    const suggestedItems = allSearchableItems.slice(0, 7);
 
   return (
     <>
@@ -756,7 +754,6 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
 
           const isLowerHalf = idx > filteredNavItems.length / 2;
           const placement = flyoutPlacement[item.id];
-          const openUpward = placement ? placement.openUpward : isLowerHalf;
           const isFlyoutOpen = isEffectiveCollapsed && activeFlyoutId === item.id;
 
           return (
@@ -878,7 +875,7 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
                   {/* Left Continuous Vertical Spine Guide */}
                   <div className="absolute left-[22px] top-2 bottom-4 w-[1px] bg-slate-300/80 pointer-events-none" />
 
-                  {item.subItems.map((sub, sIdx) => {
+                  {item.subItems.map((sub) => {
                     const isSubActive = isSubItemActive(sub, item.subItems);
 
                     return (

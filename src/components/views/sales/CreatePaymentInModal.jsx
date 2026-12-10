@@ -109,7 +109,7 @@ export default function CreatePaymentInModal({
     }
     return d;
   });
-  const [paymentTime, setPaymentTime] = useState(
+  const [paymentTime] = useState(
     editData?.time ||
       new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })
   );
@@ -236,7 +236,7 @@ export default function CreatePaymentInModal({
     } else {
       const alreadyAllocated = Object.entries(invoiceAllocations)
         .filter(([k]) => String(k) !== String(invId))
-        .reduce((sum, [_, v]) => sum + (parseFloat(v) || 0), 0);
+        .reduce((sum, [, v]) => sum + (parseFloat(v) || 0), 0);
       if (totalSettledAmount <= 0) {
         // User checked an invoice before entering Received Amount: populate Received Amount cleanly so allocation never exceeds payment.
         const nextReceived = Math.max(0, alreadyAllocated + bal - effectiveDiscount);
@@ -293,7 +293,7 @@ export default function CreatePaymentInModal({
 
   // File / Photo Attachment
   const [attachedFileName, setAttachedFileName] = useState('');
-  const [attachedFile, setAttachedFile] = useState(null);
+  const [, setAttachedFile] = useState(null);
 
   // Menus, Modals & Toast State
   const [showCalculator, setShowCalculator] = useState(false);
@@ -478,7 +478,7 @@ export default function CreatePaymentInModal({
     const splitSummary = effectiveRows.map((row) => `${row.type}: ₹${row.amount}`).join(', ');
 
     const linkedInvoicesList = Object.entries(invoiceAllocations)
-      .filter(([_, amt]) => (parseFloat(amt) || 0) > 0)
+      .filter(([, amt]) => (parseFloat(amt) || 0) > 0)
       .map(([invId, amt]) => {
         const inv = unpaidInvoices.find((x) => String(x.id) === String(invId));
         return {

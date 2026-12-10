@@ -26,7 +26,7 @@ export default function OwnerAdminOwnershipView() {
   // Filters & Pagination state
   const [search, setSearch] = useState('');
   const [superAdminId, setSuperAdminId] = useState('');
-  const [plan, setPlan] = useState('');
+  const [plan] = useState('');
   const [status, setStatus] = useState('ALL');
   const [needsReassignment, setNeedsReassignment] = useState('');
   const [backfilled, setBackfilled] = useState('');
@@ -47,7 +47,7 @@ export default function OwnerAdminOwnershipView() {
   const [error, setError] = useState(null);
 
   // Fetch Admins list
-  const { data: adminsResponse, isLoading, isFetching } = useQuery({
+  const { data: adminsResponse, isLoading } = useQuery({
     queryKey: ['owner', 'admins', { search, superAdminId, plan, status, needsReassignment, backfilled, page }],
     queryFn: () =>
       api.owner.admins.list({

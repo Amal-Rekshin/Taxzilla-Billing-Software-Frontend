@@ -13,7 +13,7 @@ import { useAuth } from '../../../context/AuthContext';
 import useDebounce from '../../../hooks/useDebounce';
 import useOtherFirmGuard from '../../../hooks/useOtherFirmGuard';
 import { useTableSort } from '../../../hooks/useTableSort';
-import api, { authStore } from '../../../services/api';
+import api from '../../../services/api';
 import { challanOf, openDocumentPdf, printDocument, printReport, tableDocument } from '../../../documents/documentService';
 import { accountsStorage } from '../../../utils/accountsStorage';
 import { getUserFriendlyErrorMessage } from '../../../utils/userFriendlyMessages';

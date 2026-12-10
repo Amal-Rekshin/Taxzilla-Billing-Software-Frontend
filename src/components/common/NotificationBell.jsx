@@ -8,7 +8,6 @@ export default function NotificationBell({ onNavigate }) {
   const [isOpen, setIsOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(false);
 
   const fetchNotifications = useCallback(async () => {
     try {

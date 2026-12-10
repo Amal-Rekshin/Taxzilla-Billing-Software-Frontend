@@ -10,7 +10,7 @@ import { CustomizeMenu } from '../features/dashboard/components/CustomizeMenu';
 
 // Mock TanStack Query / useDashboardQuery
 vi.mock('../features/dashboard/hooks/useDashboardQuery', () => ({
-  useDashboardQuery: ({ queryKey, queryFn }) => {
+  useDashboardQuery: ({ queryKey }) => {
     const key = queryKey[1];
     if (key === 'dayBook') {
       return {
@@ -233,7 +233,7 @@ describe('User Dashboard Phase 2 Unit & Component Tests', () => {
         button.click();
       });
 
-      const closeBtn = container.querySelector('button[type="button"]:has(svg.lucide-x), button:has(svg)');
+      const _closeBtn = container.querySelector('button[type="button"]:has(svg.lucide-x), button:has(svg)');
       const allButtons = container.querySelectorAll('button');
       const xBtn = Array.from(allButtons).find((b) => b.querySelector('svg.lucide-x'));
       expect(xBtn).toBeTruthy();

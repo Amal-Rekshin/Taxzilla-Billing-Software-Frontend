@@ -29,7 +29,7 @@ import partiesStorage, { GST_CODE_TO_STATE } from '../../../utils/partiesStorage
 import withDraftScope, { useUnsavedTabs } from '../../common/withDraftScope';
 import salesStorage, { describeSaveError, isMockDraftRow, sanitizeDraftRows } from '../../../utils/salesStorage';
 import { isPartySelectionError, notifyPartyError, partyErrorMessage, requireParty } from '../../../utils/partyValidation';
-import { ensureUniqueTabNumbers, getNextUniqueTabNumber } from '../../../utils/tabUtils';
+import { ensureUniqueTabNumbers } from '../../../utils/tabUtils';
 import { formatGstinInput, formatPhoneInput, getPhoneMaxLength, GSTIN_MAX_LENGTH, isValidGstin } from '../../../utils/validationUtils';
 import DocumentNumberHint from '../../common/DocumentNumberHint';
 import { usePartySelectPopup } from '../../common/MasterSelectPopup';
@@ -301,7 +301,6 @@ function CreateSaleOrderFull({ onClose, onSave, editData = null }) {
   } = currentTab;
 
   // Setters scoped to current tab
-  const setPartyName = (val) => updateCurrentTab({ partyName: val });
   const setBillingName = (val) => updateCurrentTab({ billingName: val });
   const setPhoneNo = (val) => updateCurrentTab({ phoneNo: val });
   const setEmail = (val) => updateCurrentTab({ email: val });
@@ -340,7 +339,6 @@ function CreateSaleOrderFull({ onClose, onSave, editData = null }) {
   });
   const setInvoiceDate = (val) => updateCurrentTab({ invoiceDate: val });
   const setDueDate = (val) => updateCurrentTab({ dueDate: val });
-  const setOrderTime = (val) => updateCurrentTab({ orderTime: val });
   const setStateOfSupply = (val) => updateCurrentTab({ stateOfSupply: val });
   const handlePriceTaxTypeChange = (newType) => {
     updateCurrentTab((t) => {
@@ -357,7 +355,6 @@ function CreateSaleOrderFull({ onClose, onSave, editData = null }) {
       };
     });
   };
-  const setPriceTaxType = handlePriceTaxTypeChange;
   const setSelectedGodown = (val) => {
     const cleanG = (val || 'Main Godown').replace(/^Godown:\s*/i, '').trim();
     const catalog = getCatalogItemsForGodown(cleanG, { onlyInStock: false });
@@ -393,9 +390,6 @@ function CreateSaleOrderFull({ onClose, onSave, editData = null }) {
   const [partiesList, setPartiesList] = useState(() => partiesStorage.getParties());
   const [showPartyDropdown, setShowPartyDropdown] = useState(false);
   const [showDetailedAddresses, setShowDetailedAddresses] = useState(false);
-  const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
-  const [pendingNewItemRowId, setPendingNewItemRowId] = useState(null);
-  const [pendingNewItemName, setPendingNewItemName] = useState('');
   const partyInputRef = useRef(null);
   const partyDropdownRef = useRef(null);
 
@@ -508,69 +502,8 @@ function CreateSaleOrderFull({ onClose, onSave, editData = null }) {
   };
 
   // Row Manipulation
-  const handleAddRow = () => {
-    setRows((prev) => [...prev, createEmptyRow(Date.now(), priceTaxType)]);
-  };
 
-  const handleRemoveRow = (rowId) => {
-    setRows((prev) => {
-      const filtered = prev.filter((r) => String(r.id) !== String(rowId));
-      return filtered.length > 0 ? filtered : [createEmptyRow(Date.now(), priceTaxType)];
-    });
-  };
 
-  const getRowAvailableStock = (r) => {
-    if (!r || (!r.item && !r.itemCode)) return null;
-    const currentGodown = (r.godown || selectedGodown || 'Main Godown').replace(/^Godown:\s*/i, '').trim();
-    const catalog = getCatalogItemsForGodown(currentGodown, { onlyInStock: false });
-    const rName = (r.item || '').trim().toLowerCase();
-    const rCode = (r.itemCode || '').trim().toLowerCase();
-    const found = catalog.find(
-      (itm) => {
-        const itmName = (itm.name || '').trim().toLowerCase();
-        const itmCode = (itm.code || '').trim().toLowerCase();
-        return (
-          (rCode && itmCode === rCode) ||
-          (rName && itmName === rName) ||
-          (rName && itmName && (itmName.startsWith(rName) || rName.startsWith(itmName)))
-        );
-      }
-    );
-    let baseStock = null;
-    if (found) {
-      const gStock = found.stockInGodown !== undefined ? found.stockInGodown : found.stock;
-      if (gStock !== null && gStock !== undefined && !isNaN(gStock)) {
-        baseStock = Number(gStock);
-      }
-    } else if (r.availableStock !== undefined && r.availableStock !== null && !isNaN(r.availableStock)) {
-      baseStock = Number(r.availableStock);
-    }
-    if (baseStock === null) return null;
-
-    let priorQty = 0;
-    let currentRowQty = (parseFloat(r.qty) || 0) + (parseFloat(r.freeQty) || 0);
-    let foundCurrent = false;
-
-    for (const other of rows) {
-      if (!other || (!other.item && !other.itemCode)) continue;
-      const oName = (other.item || '').trim().toLowerCase();
-      const oCode = (other.itemCode || '').trim().toLowerCase();
-      const isSame =
-        (rCode && oCode === rCode) ||
-        (rName && oName === rName) ||
-        (rName && oName && (oName.startsWith(rName) || rName.startsWith(oName)));
-      if (isSame) {
-        const q = (parseFloat(other.qty) || 0) + (parseFloat(other.freeQty) || 0);
-        if (String(other.id) === String(r.id)) {
-          foundCurrent = true;
-        } else if (!foundCurrent) {
-          priorQty += q;
-        }
-      }
-    }
-
-    return baseStock - priorQty - currentRowQty;
-  };
 
   const handleRowChange = (rowId, field, value) => {
     setRows((prev) =>
@@ -596,7 +529,6 @@ function CreateSaleOrderFull({ onClose, onSave, editData = null }) {
     setRows((prev) => {
       const updatedList = prev.map((r) => {
         if (String(r.id) !== String(rowId)) return r;
-        const currentGodown = (r.godown || selectedGodown || 'Main Godown').replace(/^Godown:\s*/i, '').trim();
         const isItemService = Boolean(itm.isService || itm.type === 'Service');
         const availableStock = isItemService
           ? null
@@ -786,7 +718,6 @@ function CreateSaleOrderFull({ onClose, onSave, editData = null }) {
   };
 
   // Grand Totals Calculation
-  const totalItemCount = rows.filter((r) => r.item && r.item.trim() !== '').length;
   const totalCountSum = rows.reduce((acc, r) => {
     const c = parseFloat(r.count);
     const effectiveCount = (!isNaN(c) && c > 0) ? c : 1;

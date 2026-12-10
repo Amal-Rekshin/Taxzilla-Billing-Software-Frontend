@@ -2,7 +2,6 @@ import {
   BookOpen,
   Calendar,
   Lock,
-  ShieldCheck,
   Sliders
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
@@ -12,7 +11,6 @@ import {
   SettingsCardGrid,
   SettingsInput,
   SettingsModal,
-  SettingsNotice,
   SettingsRow,
   SettingsRows,
   SettingsSectionCard,
@@ -25,7 +23,6 @@ export default function AccountingSettingsTab({
   handleCheckboxChange,
   handleValueChange,
   showNotification,
-  InfoTag,
 }) {
   const [isLockModalOpen, setIsLockModalOpen] = useState(false);
   const [lockDateInput, setLockDateInput] = useState(settingsState.periodLockDate);

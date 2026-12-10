@@ -70,7 +70,7 @@ export default function UserReportsView() {
 
   // Detail Drawer state
   const [activeReport, setActiveReport] = useState(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [, setLoadingDetail] = useState(false);
   const [replyMessage, setReplyMessage] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
 

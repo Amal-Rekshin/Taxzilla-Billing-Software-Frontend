@@ -81,7 +81,7 @@ export default function SuperAdminAccountView() {
 
   // Super Admin Isolated SMTP State
   const [saSmtp, setSaSmtp] = useState(() => ({ ...EMPTY_SMTP_FORM }));
-  const [loadingSaSmtp, setLoadingSaSmtp] = useState(false);
+  const [, setLoadingSaSmtp] = useState(false);
   const [savingSaSmtp, setSavingSaSmtp] = useState(false);
   const [saSmtpSuccess, setSaSmtpSuccess] = useState(false);
   const [saSmtpError, setSaSmtpError] = useState(null);

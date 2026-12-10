@@ -33,7 +33,7 @@ import {
   Zap
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   Area,
   AreaChart,
@@ -47,7 +47,6 @@ import { formatMinutesDuration } from '../../../utils/dateUtils';
 import PageSectionHeader from '../../common/PageSectionHeader';
 
 export default function DeveloperDashboardView() {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const [range, setRange] = useState('24h');
@@ -110,7 +109,6 @@ export default function DeveloperDashboardView() {
   // 3. 8-Component detailed system health report
   const {
     data: systemHealth,
-    isLoading: systemHealthLoading,
     isFetching: systemHealthFetching,
     refetch: refetchSystemHealth,
   } = useQuery({
@@ -123,7 +121,6 @@ export default function DeveloperDashboardView() {
   // 4. Metrics history & performance telemetry
   const {
     data: metricsData,
-    isLoading: metricsLoading,
     isFetching: metricsFetching,
     refetch: refetchMetrics,
   } = useQuery({
@@ -288,7 +285,7 @@ export default function DeveloperDashboardView() {
     setRunningJobName(jobName);
     setActionFeedback(null);
     try {
-      const res = await api.dev.jobs.runNow(jobName);
+      await api.dev.jobs.runNow(jobName);
       setActionFeedback({
         type: 'success',
         message: `Job "${jobName}" started successfully.`,

@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { getCatalogItemsForGodown } from '../../../data/catalogItems';
-import { formatDateDisplay } from '../../../utils/dateUtils';
 import itemsStorage from '../../../utils/itemsStorage';
 import { formatGstinInput, formatPhoneInput, formatPincodeInput, getPhoneMaxLength, GSTIN_MAX_LENGTH, isValidGstin } from '../../../utils/validationUtils';
 import TopNavbar from '../../common/TopNavbar';

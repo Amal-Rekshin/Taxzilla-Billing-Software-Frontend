@@ -63,7 +63,7 @@ const createInitialTab = (id, name, withSample = false) => ({
   remarks: '',
 });
 
-function TaxzillaPosView({ onNavigateToCreateSale, onNavigateToCreatePurchase, onNavigateToSettings }) {
+function TaxzillaPosView({ onNavigateToCreateSale, onNavigateToSettings }) {
   // Tabs management with independent per-tab data (persisted in salesStorage)
   const [tabs, setTabs] = useState(() => {
     const saved = salesStorage.getPosDraftTabs();
@@ -75,7 +75,7 @@ function TaxzillaPosView({ onNavigateToCreateSale, onNavigateToCreatePurchase, o
     if (Array.isArray(saved) && saved.length > 0) return saved[0].id;
     return 1;
   });
-  const [catalogVersion, setCatalogVersion] = useState(0);
+  const [, setCatalogVersion] = useState(0);
 
   // Live real-time clock for POS bills unless manually set
   useEffect(() => {
@@ -175,13 +175,7 @@ function TaxzillaPosView({ onNavigateToCreateSale, onNavigateToCreatePurchase, o
     updateCurrentTab({ amountReceived: val });
   };
 
-  const setBillDate = (val) => {
-    updateCurrentTab({ billDate: val });
-  };
 
-  const setBillTime = (val) => {
-    updateCurrentTab({ billTime: val, isTimeManual: true });
-  };
 
   // Active Modal & Selection state
   const [activeModal, setActiveModal] = useState(null); // 'qty' | 'price' | 'itemDisc' | 'addCharges' | 'billDisc' | 'loyalty' | 'remarks' | 'breakup'
@@ -2099,7 +2093,7 @@ function TaxzillaPosView({ onNavigateToCreateSale, onNavigateToCreatePurchase, o
                     shippingAddress: sameAsBilling ? newBillingAddress.trim() : newShippingAddress.trim(),
                     partyType: 'Customer',
                   });
-                } catch (err) {}
+                } catch  {}
                 setCustomerSearch(formattedCust);
                 setIsAddCustomerModalOpen(false);
                 setNewCustomerName('');

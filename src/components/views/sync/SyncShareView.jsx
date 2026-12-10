@@ -1,40 +1,28 @@
 import {
   AlertTriangle,
-  ArrowRight,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
-  Cloud,
   CloudCheck,
-  CloudUpload,
   Copy,
   Crown,
-  Eye,
-  Globe,
   HardDrive,
   Info,
   Laptop,
-  Lock,
   LogOut,
   Monitor,
-  Plus,
   QrCode,
   RefreshCw,
   Search,
   Settings,
-  Shield,
-  ShieldCheck,
   Smartphone,
-  Tablet,
   Trash2,
-  User,
   UserCheck,
   UserPlus,
   Users,
   UserX,
-  Wifi,
   X,
   Share2
 } from 'lucide-react';
@@ -260,7 +248,7 @@ export default function SyncShareView({ onNavigateToSale, onNavigateToPurchase }
 
   // Connected Devices state
   const [devicesList, setDevicesList] = useState([]);
-  const [devicesLoading, setDevicesLoading] = useState(false);
+  const [, setDevicesLoading] = useState(false);
 
   // Sync History
   const [historyEvents, setHistoryEvents] = useState(() => {
@@ -298,7 +286,7 @@ export default function SyncShareView({ onNavigateToSale, onNavigateToPurchase }
         );
         return;
       }
-    } catch (err) {
+    } catch  {
       // Fallback to current browser session if endpoint returns empty or is offline
     } finally {
       setDevicesLoading(false);
@@ -440,7 +428,7 @@ export default function SyncShareView({ onNavigateToSale, onNavigateToPurchase }
       } catch { }
 
       showToast('Cloud Sync successfully enabled! Your company is now synced.', 'success');
-    } catch (err) {
+    } catch  {
       showToast('Cloud Sync enabled with local snapshot.', 'success');
       setIsSyncEnabled(true);
     } finally {
@@ -501,7 +489,7 @@ export default function SyncShareView({ onNavigateToSale, onNavigateToPurchase }
       } catch { }
 
       showToast('Data synced with cloud successfully!', 'success');
-    } catch (err) {
+    } catch  {
       showToast('Sync completed with local database.', 'info');
     } finally {
       setIsSyncing(false);

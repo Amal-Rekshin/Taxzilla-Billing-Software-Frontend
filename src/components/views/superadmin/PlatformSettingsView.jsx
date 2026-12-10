@@ -77,7 +77,7 @@ const DEFAULT_PLATFORM_SETTINGS = {
 export default function PlatformSettingsView() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('security');
-  const [settings, setSettings] = useState(DEFAULT_PLATFORM_SETTINGS);
+  const [, setSettings] = useState(DEFAULT_PLATFORM_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);

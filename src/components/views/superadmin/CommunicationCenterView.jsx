@@ -141,7 +141,7 @@ export default function CommunicationCenterView() {
 
   // Templates State
   const [templates, setTemplates] = useState([]);
-  const [templatesLoading, setTemplatesLoading] = useState(false);
+  const [, setTemplatesLoading] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState(null);
   const [templateEditSubject, setTemplateEditSubject] = useState('');
   const [templateEditBody, setTemplateEditBody] = useState('');

@@ -1,11 +1,9 @@
 import {
   Calculator,
-  Camera,
   Check,
   ChevronDown,
   Download,
   FileText,
-  Paperclip,
   Plus,
   Printer,
   Search,
@@ -837,7 +835,7 @@ function AddExpenseFullPage({ onClose, onSave, editData = null }) {
     api.expenses.listCategories().then((res) => {
       if (Array.isArray(res) && res.length > 0) {
         const names = res.map((c) => c.name || c).filter(Boolean);
-        setCustomCategories((prev) => Array.from(new Set([...DEFAULT_CATEGORIES, ...names])));
+        setCustomCategories(() => Array.from(new Set([...DEFAULT_CATEGORIES, ...names])));
       }
     }).catch(() => {});
   }, []);
@@ -893,9 +891,7 @@ function AddExpenseFullPage({ onClose, onSave, editData = null }) {
     updateCurrentTab((t) => ({ reverseCharge: typeof val === 'function' ? val(t.reverseCharge) : val }));
   const setItcEligibility = (val) => updateCurrentTab({ itcEligibility: val });
   const setRefBillNo = (val) => updateCurrentTab({ refBillNo: val });
-  const setRefBillDate = (val) => updateCurrentTab({ refBillDate: val });
   const setPoNo = (val) => updateCurrentTab({ poNo: val });
-  const setPoDate = (val) => updateCurrentTab({ poDate: val });
   const setBillDate = (val) => updateCurrentTab({ billDate: val });
   const setTime = (val) => updateCurrentTab({ time: val });
   const setPaymentTerms = (val) => updateCurrentTab({ paymentTerms: val });
@@ -910,10 +906,6 @@ function AddExpenseFullPage({ onClose, onSave, editData = null }) {
   const setTermsText = (val) => updateCurrentTab({ termsText: val });
   const setShowTerms = (val) =>
     updateCurrentTab((t) => ({ showTerms: typeof val === 'function' ? val(t.showTerms) : val }));
-  const setSelectedImageName = (val) => updateCurrentTab({ selectedImageName: val });
-  const setSelectedImageData = (val) => updateCurrentTab({ selectedImageData: val });
-  const setSelectedDocName = (val) => updateCurrentTab({ selectedDocName: val });
-  const setSelectedDocData = (val) => updateCurrentTab({ selectedDocData: val });
   const setOverallDiscountPercent = (val) => updateCurrentTab({ overallDiscountPercent: val });
   const setOverallDiscountAmount = (val) => updateCurrentTab({ overallDiscountAmount: val });
   const setOverallTaxRate = (val) => updateCurrentTab({ overallTaxRate: val });

@@ -19,7 +19,6 @@ import heroBanner from '../../assets/login_hero_banner.webp';
 import api, { authStore } from '../../services/api';
 import { syncSessionInBackground } from '../../services/sessionSync';
 import { businessProfileService } from '../../utils/businessProfile';
-import { getBackendEnvUsersList } from '../../utils/envUsers';
 import TaxzillaLoader from '../loading/TaxzillaLoader';
 // The login page always shows the official Taxzilla logo: Super Admin branding applies inside the portal only.
 import taxzillaLogo from "../../assets/Taxzilla_logo.jpg";
@@ -264,7 +263,7 @@ export default function LoginPage({ onLoginSuccess }) {
       await api.auth.forgotPassword(resetEmail.trim());
       setIsLoading(false);
       setResetSent(true);
-    } catch (err) {
+    } catch  {
       setIsLoading(false);
       setResetSent(true); // Always indicate instructions dispatched
     }

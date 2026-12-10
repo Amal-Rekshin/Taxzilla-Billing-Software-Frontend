@@ -87,7 +87,7 @@ export function getAvailableUnits() {
       });
       return merged;
     }
-  } catch (e) {}
+  } catch  {}
   return DEFAULT_UNITS_LIST;
 }
 

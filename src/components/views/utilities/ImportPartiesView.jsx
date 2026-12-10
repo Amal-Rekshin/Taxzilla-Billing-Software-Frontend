@@ -79,7 +79,7 @@ export default function ImportPartiesView({ onNavigateBack }) {
       return result;
     };
 
-    const headerLine = parseCSVLine(lines[0]);
+    const _headerLine = parseCSVLine(lines[0]);
     
     // Map column names to keys
     const dataRows = [];
@@ -124,7 +124,7 @@ export default function ImportPartiesView({ onNavigateBack }) {
         }
         setParsedParties(parsed);
         setCurrentStep('preview');
-      } catch (err) {
+      } catch  {
         // Fallback for mock demo if binary xlsx is uploaded
         const mockRows = [
           {

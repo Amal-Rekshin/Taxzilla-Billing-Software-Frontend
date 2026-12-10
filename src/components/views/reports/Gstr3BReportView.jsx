@@ -168,7 +168,7 @@ export default function Gstr3BReportView() {
             setDbPurchaseReturns(purRetRes.value.map(mapBackendTransactionToFrontend).filter(Boolean));
           }
         }
-      } catch (e) {
+      } catch  {
         // Fallback to local storage
       } finally {
         if (active) setIsLoading(false);

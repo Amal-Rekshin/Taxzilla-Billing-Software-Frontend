@@ -28,10 +28,8 @@ import { buildShareUrl, computeServiceReminders, fillTemplate, openShareUrl } fr
 
 export default function ServiceRemindersSettingsTab({
   settingsState,
-  handleCheckboxChange,
   handleValueChange,
   showNotification,
-  InfoTag,
 }) {
   const [isEnabled, setIsEnabled] = useState(settingsState.enableServiceReminders ?? true);
   const [intervalDays, setIntervalDays] = useState(settingsState.reminderIntervalDays || 90);

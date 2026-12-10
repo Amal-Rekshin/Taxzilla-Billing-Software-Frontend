@@ -1,4 +1,4 @@
-import { Building2, Check, ChevronDown, Globe, Loader2, Plus, Search, Settings2, ShieldCheck, UserCheck, Users } from 'lucide-react';
+import { Building2, Check, ChevronDown, Globe, Loader2, Plus, Search, Settings2, UserCheck, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import api, { authStore } from '../../services/api';

@@ -96,7 +96,6 @@ const ImportPartiesView = lazyWithRetry(() => import('./components/views/utiliti
 const SettingsView = lazyWithRetry(() => import('./components/views/SettingsView'));
 const InvoiceTemplateGallery = lazyWithRetry(() => import('./templates/gallery/InvoiceTemplateGallery'));
 const InvoiceTemplateDesigner = lazyWithRetry(() => import('./templates/designer/InvoiceTemplateDesigner'));
-const PlansView = lazyWithRetry(() => import('./components/views/PlansView'));
 const BillingView = lazyWithRetry(() => import('./components/views/admin/BillingView'));
 const EditProfileView = lazyWithRetry(() => import('./components/views/settings/EditProfileView'));
 const AdminConsoleView = lazyWithRetry(() => import('./components/views/admin-console/AdminConsoleView'));
@@ -106,19 +105,15 @@ const ResetPasswordPage = lazyWithRetry(() => import('./components/auth/ResetPas
 const SignOutPage = lazyWithRetry(() => import('./components/auth/SignOutPage'));
 const SuperAdminLayout = lazyWithRetry(() => import('./components/views/superadmin/SuperAdminLayout'));
 const AdminListView = lazyWithRetry(() => import('./components/views/superadmin/AdminListView'));
-const AdminDetailView = lazyWithRetry(() => import('./components/views/superadmin/AdminDetailView'));
 const PlansSubscriptionsView = lazyWithRetry(() => import('./components/views/superadmin/PlansSubscriptionsView'));
 const PlatformPaymentsView = lazyWithRetry(() => import('./components/views/superadmin/PlatformPaymentsView'));
 const PlatformBillingView = lazyWithRetry(() => import('./components/views/superadmin/PlatformBillingView'));
 const GlobalUsersView = lazyWithRetry(() => import('./components/views/superadmin/GlobalUsersView'));
 const GlobalAuditLogsView = lazyWithRetry(() => import('./components/views/superadmin/GlobalAuditLogsView'));
 const SuperAdminDashboardView = lazyWithRetry(() => import('./components/views/superadmin/SuperAdminDashboardView'));
-const DataExplorerView = lazyWithRetry(() => import('./components/views/superadmin/DataExplorerView'));
 const SuperAdminAccountView = lazyWithRetry(() => import('./components/views/superadmin/SuperAdminAccountView'));
 const SuperAdminPaymentGatewayView = lazyWithRetry(() => import('./components/views/superadmin/SuperAdminPaymentGatewayView'));
-const PlatformSubscriptionBillingView = lazyWithRetry(() => import('./components/views/superadmin/PlatformSubscriptionBillingView'));
 const OwnerPlatformPaymentGatewayView = lazyWithRetry(() => import('./components/views/owner/OwnerPlatformPaymentGatewayView'));
-const PlatformSettingsView = lazyWithRetry(() => import('./components/views/superadmin/PlatformSettingsView'));
 const CommunicationCenterView = lazyWithRetry(() => import('./components/views/superadmin/CommunicationCenterView'));
 const MaintenancePageView = lazyWithRetry(() => import('./components/common/MaintenancePageView'));
 const UserReportsView = lazyWithRetry(() => import('./components/views/support/UserReportsView'));
@@ -126,8 +121,6 @@ const AdminReportsView = lazyWithRetry(() => import('./components/views/admin-co
 const CustomerSupportView = lazyWithRetry(() => import('./components/views/superadmin/CustomerSupportView'));
 const SuspendedSupportPortalView = lazyWithRetry(() => import('./components/views/support/SuspendedSupportPortalView'));
 const PlatformAnalyticsView = lazyWithRetry(() => import('./components/views/superadmin/PlatformAnalyticsView'));
-const SystemMonitoringView = lazyWithRetry(() => import('./components/views/superadmin/SystemMonitoringView'));
-const DatabaseBackupsView = lazyWithRetry(() => import('./components/views/superadmin/DatabaseBackupsView'));
 const HelpDocumentationView = lazyWithRetry(() => import('./components/views/superadmin/HelpDocumentationView'));
 const RoleHierarchyGovernanceView = lazyWithRetry(() => import('./components/views/superadmin/RoleHierarchyGovernanceView'));
 const DeveloperLayout = lazyWithRetry(() => import('./components/views/developer/DeveloperLayout'));
@@ -194,7 +187,6 @@ const ViewLoadingFallback = () => (
 
 // Route wrapper that guards Admin-only modules
 function AdminRouteWrapper({ onNavigateToRoute }) {
-  const navigate = useNavigate();
   const auth = useAuth();
 
   const isDev = Boolean(
@@ -305,7 +297,7 @@ function RoleBasedRedirect() {
 
   const storedUser = authStore.getUser();
   const activeUser = auth?.user || storedUser;
-  const isAdmin = Boolean(
+  const _isAdmin = Boolean(
     activeUser?.accountType === 'ADMIN' ||
     activeUser?.role === 'ROLE_ADMIN' ||
     activeUser?.role === 'ADMIN' ||
@@ -331,8 +323,8 @@ export function PageAuthorityGuard({ pageId, pageTitle, permission, children }) 
   const navigate = useNavigate();
   const auth = useAuth();
 
-  const isDev = Boolean(auth?.isDeveloper || authStore.isDeveloper?.());
-  const isOwner = Boolean(auth?.isOwner || authStore.isOwner?.());
+  const _isDev = Boolean(auth?.isDeveloper || authStore.isDeveloper?.());
+  const _isOwner = Boolean(auth?.isOwner || authStore.isOwner?.());
   const isSuperAdmin = Boolean(authStore.getToken() && (auth?.isSuperAdmin || authStore.isSuperAdmin?.()));
 
   // `permission` (e.g. "sales.create") is the User's per-firm permission the page needs in the active firm.
@@ -692,7 +684,7 @@ export default function App() {
           }
           return;
         }
-      } catch (err) {
+      } catch  {
         // Not authenticated
       }
       // A temporary renewal failure keeps the session; only a session that cannot be renewed goes to the login page.
@@ -815,7 +807,7 @@ export default function App() {
             }
           }
         }
-      } catch (err) {
+      } catch  {
         // Silently ignore background poll errors
       }
     };

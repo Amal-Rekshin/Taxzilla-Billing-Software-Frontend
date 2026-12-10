@@ -25,7 +25,7 @@ import salesStorage, { mapBackendJobWorkToFrontend } from '../../../utils/salesS
 import useFirmFilter from '../../../hooks/useFirmFilter';
 import { useFirmScopedRecords } from '../../../hooks/useFirmScopedCollection';
 import useOtherFirmGuard from '../../../hooks/useOtherFirmGuard';
-import FirmFilter, { FirmFilterStatus } from '../../common/FirmFilter';
+import { FirmFilterStatus } from '../../common/FirmFilter';
 import { formatPhoneInput, getPhoneMaxLength } from '../../../utils/validationUtils';
 import CommonTableRowActions from '../../common/CommonTableRowActions';
 import DataPagination from '../../common/DataPagination';

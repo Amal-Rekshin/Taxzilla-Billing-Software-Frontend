@@ -19,7 +19,7 @@ function SignOutPage() {
       sessionStorage.removeItem('taxzilla_just_logged_in_admin');
       sessionStorage.removeItem('taxzilla_last_page');
       localStorage.removeItem('taxzilla_last_page');
-    } catch (e) {}
+    } catch  {}
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('taxzilla_auth_changed', { detail: { loggedOut: true } }));
     }

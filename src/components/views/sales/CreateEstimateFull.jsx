@@ -12,7 +12,6 @@ import {
 import React, { useEffect, useRef, useState } from 'react';
 import { getCatalogItemsForGodown } from '../../../data/catalogItems';
 import { useActiveGstRates, getTaxRateNumber, INDIAN_STATES } from '../../../data/taxRates';
-import { normalizeUnit } from '../../../data/units';
 import useDocumentNumberPreview from '../../../hooks/useDocumentNumberPreview';
 import useGodowns from '../../../hooks/useGodowns';
 import { formatDateDisplay, formatToDisplayTime, getCurrentLocalDisplayTimeString } from '../../../utils/dateUtils';
@@ -21,7 +20,7 @@ import partiesStorage from '../../../utils/partiesStorage';
 import withDraftScope, { useUnsavedTabs } from '../../common/withDraftScope';
 import salesStorage, { describeSaveError, isMockDraftRow, sanitizeDraftRows } from '../../../utils/salesStorage';
 import { isPartySelectionError, notifyPartyError, partyErrorMessage, requireParty } from '../../../utils/partyValidation';
-import { ensureUniqueTabNumbers, getNextUniqueTabNumber } from '../../../utils/tabUtils';
+import { ensureUniqueTabNumbers } from '../../../utils/tabUtils';
 import { formatPhoneInput, getPhoneMaxLength } from '../../../utils/validationUtils';
 import AppDatePicker from '../../common/AppDatePicker';
 import AppTimePicker from '../../common/AppTimePicker';
@@ -169,7 +168,7 @@ const initialAddPartyState = {
 
 function CreateEstimateFull({ onClose, onSave, editData = null }) {
   const activeGstRates = useActiveGstRates();
-  const [availableCategories, setAvailableCategories] = useState(() =>
+  const [, setAvailableCategories] = useState(() =>
     itemsStorage.getCategories().filter((c) => c.id !== 'not_in_any')
   );
 
@@ -192,9 +191,6 @@ function CreateEstimateFull({ onClose, onSave, editData = null }) {
   });
   const [activeTabId, setActiveTabId] = useState(1);
   const [showCalculator, setShowCalculator] = useState(false);
-  const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
-  const [pendingNewItemRowId, setPendingNewItemRowId] = useState(null);
-  const [pendingNewItemName, setPendingNewItemName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [showAddPartyModal, setShowAddPartyModal] = useState(false);
   const [addPartyForm, setAddPartyForm] = useState(initialAddPartyState);
@@ -461,300 +457,12 @@ function CreateEstimateFull({ onClose, onSave, editData = null }) {
   };
 
   // Row Manipulation
-  const handleAddRow = () => {
-    updateCurrentTab((tab) => {
-      // If the last row is already an empty unconfirmed row, don't duplicate
-      const lastRow = tab.rows[tab.rows.length - 1];
-      if (lastRow && !lastRow.isConfirmed && (!lastRow.item || lastRow.item.trim() === '')) {
-        return tab;
-      }
-      const nextId = Date.now();
-      return {
-        ...tab,
-        rows: [...tab.rows, createInitialRow(nextId, false, false)]
-      };
-    });
-  };
 
-  const handleConfirmRow = (rowId) => {
-    updateCurrentTab((tab) => {
-      const targetRow = tab.rows.find((r) => r.id === rowId);
-      if (!targetRow) return tab;
 
-      // Recalculate row values properly
-      const qty = parseFloat(targetRow.qty) || 1;
-      const price = parseFloat(targetRow.pricePerUnit) || 0;
-      const subtotal = qty * price;
 
-      let discAmt = 0;
-      if (targetRow.discountPercent) {
-        discAmt = (subtotal * (parseFloat(targetRow.discountPercent) || 0)) / 100;
-      } else if (targetRow.discountAmount) {
-        discAmt = parseFloat(targetRow.discountAmount) || 0;
-      }
 
-      const taxable = Math.max(0, subtotal - discAmt);
-      const taxRate = getTaxRateNumber(targetRow.taxPercent);
 
-      const taxAmt = taxRate > 0 ? (taxable * taxRate) / 100 : 0;
-      const finalAmt = (taxable + taxAmt).toFixed(2);
 
-      const updatedRows = tab.rows.map((r) => {
-        if (r.id === rowId) {
-          return {
-            ...r,
-            qty: String(qty),
-            pricePerUnit: r.pricePerUnit || (price > 0 ? String(price) : '0'),
-            discountAmount: discAmt > 0 ? discAmt.toFixed(2) : r.discountAmount,
-            taxAmount: taxAmt > 0 ? taxAmt.toFixed(2) : r.taxAmount,
-            amount: finalAmt,
-            isConfirmed: true
-          };
-        }
-        return r;
-      });
-
-      // Automatically add a new row below it if there isn't an unconfirmed blank row
-      const hasUnconfirmedBlank = updatedRows.some(
-        (r) => !r.isConfirmed && (!r.item || r.item.trim() === '')
-      );
-
-      if (!hasUnconfirmedBlank) {
-        const nextId = Date.now() + 1;
-        updatedRows.push(createInitialRow(nextId, false, false));
-      }
-
-      return { ...tab, rows: updatedRows };
-    });
-  };
-
-  const handleClearOrRemoveRow = (rowId) => {
-    updateCurrentTab((tab) => {
-      const targetRow = tab.rows.find((r) => r.id === rowId);
-      // If there are multiple rows and this row is an empty row at the end, remove it
-      if (tab.rows.length > 1 && (!targetRow?.item || targetRow.item.trim() === '')) {
-        return {
-          ...tab,
-          rows: tab.rows.filter((r) => r.id !== rowId)
-        };
-      }
-      // Otherwise reset/clear the item details on this row
-      return {
-        ...tab,
-        rows: tab.rows.map((r) => {
-          if (r.id === rowId) {
-            return createInitialRow(r.id, r.isFirst, false);
-          }
-          return r;
-        })
-      };
-    });
-  };
-
-  const handleRemoveRow = (rowId) => {
-    updateCurrentTab((tab) => {
-      if (tab.rows.length === 1) {
-        return {
-          ...tab,
-          rows: [createInitialRow(Date.now(), true, false)]
-        };
-      }
-      return {
-        ...tab,
-        rows: tab.rows.filter((r) => r.id !== rowId)
-      };
-    });
-  };
-
-  const getRowAvailableStock = (r) => {
-    if (!r || (!r.item && !r.itemCode)) return null;
-    const currentGodown = (r.godown || currentTab?.godown || 'Main Godown').replace(/^Godown:\s*/i, '').trim();
-    const catalog = getCatalogItemsForGodown(currentGodown, { onlyInStock: false });
-    const rName = (r.item || '').trim().toLowerCase();
-    const rCode = (r.itemCode || '').trim().toLowerCase();
-    const found = catalog.find(
-      (itm) => {
-        const itmName = (itm.name || '').trim().toLowerCase();
-        const itmCode = (itm.code || '').trim().toLowerCase();
-        return (
-          (rCode && itmCode === rCode) ||
-          (rName && itmName === rName) ||
-          (rName && itmName && (itmName.startsWith(rName) || rName.startsWith(itmName)))
-        );
-      }
-    );
-    let baseStock = null;
-    if (found) {
-      const gStock = found.stockInGodown !== undefined ? found.stockInGodown : found.stock;
-      if (gStock !== null && gStock !== undefined && !isNaN(gStock)) {
-        baseStock = Number(gStock);
-      }
-    } else if (r.availableStock !== undefined && r.availableStock !== null && !isNaN(r.availableStock)) {
-      baseStock = Number(r.availableStock);
-    }
-    if (baseStock === null) return null;
-
-    let priorQty = 0;
-    let currentRowQty = (parseFloat(r.qty) || 0) + (parseFloat(r.freeQty) || 0);
-    let foundCurrent = false;
-
-    for (const other of (currentTab?.rows || [])) {
-      if (!other || (!other.item && !other.itemCode)) continue;
-      const oName = (other.item || '').trim().toLowerCase();
-      const oCode = (other.itemCode || '').trim().toLowerCase();
-      const isSame =
-        (rCode && oCode === rCode) ||
-        (rName && oName === rName) ||
-        (rName && oName && (oName.startsWith(rName) || rName.startsWith(oName)));
-      if (isSame) {
-        const q = (parseFloat(other.qty) || 0) + (parseFloat(other.freeQty) || 0);
-        if (other.id === r.id) {
-          foundCurrent = true;
-        } else if (!foundCurrent) {
-          priorQty += q;
-        }
-      }
-    }
-
-    return baseStock - priorQty - currentRowQty;
-  };
-
-  const handleRowChange = (rowId, field, value) => {
-    updateCurrentTab((tab) => {
-      const updatedRows = tab.rows.map((r) => {
-        if (String(r.id) !== String(rowId)) return r;
-
-        let sanitizedValue = value;
-        if (field === 'qty' || field === 'freeQty') {
-          if (sanitizedValue !== '') {
-            const num = parseFloat(sanitizedValue);
-            if (!isNaN(num) && num < 0) {
-              sanitizedValue = '0';
-            }
-          }
-        }
-
-        const updated = { ...r, [field]: sanitizedValue };
-
-        // Recalculate amount
-        const qty = parseFloat(field === 'qty' ? sanitizedValue : updated.qty) || 0;
-        const price = parseFloat(field === 'pricePerUnit' ? sanitizedValue : updated.pricePerUnit) || 0;
-        let subtotal = qty * price;
-
-        if (field === 'discountPercent') {
-          const discPct = parseFloat(value);
-          if (!isNaN(discPct) && discPct > 0 && subtotal > 0) {
-            updated.discountAmount = ((subtotal * discPct) / 100).toFixed(2);
-          } else if (value === '' || discPct === 0) {
-            updated.discountAmount = '';
-          }
-        } else if (field === 'discountAmount') {
-          const discAmt = parseFloat(value);
-          if (!isNaN(discAmt) && discAmt > 0 && subtotal > 0) {
-            updated.discountPercent = ((discAmt / subtotal) * 100).toFixed(2);
-          } else if (value === '' || discAmt === 0) {
-            updated.discountPercent = '';
-          }
-        }
-
-        let discAmt = 0;
-        if (field === 'discountAmount') {
-          discAmt = parseFloat(value) || 0;
-        } else if (field === 'discountPercent') {
-          discAmt = subtotal > 0 ? (subtotal * (parseFloat(value) || 0)) / 100 : 0;
-        } else if (updated.discountAmount) {
-          discAmt = parseFloat(updated.discountAmount) || 0;
-        } else if (updated.discountPercent) {
-          discAmt = subtotal > 0 ? (subtotal * (parseFloat(updated.discountPercent) || 0)) / 100 : 0;
-        }
-
-        const afterDiscount = Math.max(0, subtotal - discAmt);
-        const taxRate = getTaxRateNumber(updated.taxPercent);
-        const taxAmt = taxRate > 0 ? (afterDiscount * taxRate) / 100 : 0;
-        if (field !== 'taxAmount') {
-          if (taxRate > 0) {
-            updated.taxAmount = taxAmt.toFixed(2);
-          } else {
-            updated.taxAmount = '';
-          }
-        }
-
-        const finalRowAmt = afterDiscount + taxAmt;
-        if (field !== 'amount') {
-          updated.amount = finalRowAmt > 0 ? finalRowAmt.toFixed(2) : '';
-        }
-
-        return updated;
-      });
-
-      return { ...tab, rows: updatedRows };
-    });
-  };
-
-  const handleSelectItem = (rowId, itm) => {
-    setActiveItemDropdown(null);
-    updateCurrentTab((tab) => {
-      const updatedRows = tab.rows.map((r) => {
-        if (r.id !== rowId) return r;
-        const currentGodown = (r.godown || tab.godown || 'Main Godown').replace(/^Godown:\s*/i, '').trim();
-        const isItemService = Boolean(itm.isService || itm.type === 'Service');
-        const availableStock = isItemService
-          ? null
-          : (itm.stockInGodown !== undefined 
-              ? itm.stockInGodown 
-              : (itm.stock !== undefined ? itm.stock : null));
-
-        let qty = parseFloat(r.qty) || 1;
-        let freeQty = parseFloat(r.freeQty) || 0;
-
-        const rawPrice = itm.salePrice ?? itm.salesPrice ?? itm.price ?? 0;
-        const price = parseFloat(rawPrice) || 0;
-        const discPct = parseFloat(r.discountPercent) || 0;
-        const discAmt = discPct ? (qty * price * discPct) / 100 : 0;
-        const taxRate = getTaxRateNumber(itm.taxPercent);
-        const subtotal = Math.max(0, qty * price - discAmt);
-        const tax = (subtotal * taxRate) / 100;
-        const finalAmt = (subtotal + tax).toFixed(2);
-
-        const cat = itm.category || itm.itemCategory || r.category || 'General';
-        const hsnVal = itm.hsnSac || itm.sac || itm.hsn || r.hsnSac || r.hsn || '';
-        const discOnMrpVal = String(itm.discOnMrp ?? itm.discMrpSale ?? itm.discOnMrpSale ?? r.discOnMrp ?? '');
-        const countVal = (itm.count !== undefined && itm.count !== null && String(itm.count) !== '0') ? String(itm.count) : (r.count || '');
-        const mrpVal = itm.mrp !== undefined && itm.mrp !== null && String(itm.mrp) !== '' ? String(itm.mrp) : (r.mrp || '');
-
-        return {
-          ...r,
-          availableStock: availableStock,
-          item: itm.name,
-          category: cat,
-          itemCategory: cat,
-          itemCode: itm.code || itm.itemCode || '',
-          hsn: hsnVal,
-          hsnSac: hsnVal,
-          serialNo: itm.serialNo || '',
-          count: countVal,
-          batchNo: itm.batchNo || '',
-          modelNo: itm.modelNo || '',
-          expDate: itm.expDate || '',
-          mfgDate: itm.mfgDate || '',
-          mrp: mrpVal,
-          discOnMrp: discOnMrpVal,
-          size: itm.size || '',
-          qty: String(qty),
-          freeQty: String(freeQty),
-          unit: normalizeUnit(itm.unit || 'NOS'),
-          pricePerUnit: String(price || '0'),
-          taxPercent: itm.taxPercent ? `GST@${itm.taxPercent}%` : 'Select',
-          taxAmount: tax > 0 ? tax.toFixed(2) : '',
-          amount: finalAmt,
-          isConfirmed: false,
-          isService: isItemService,
-        };
-      });
-
-      return { ...tab, rows: updatedRows };
-    });
-  };
 
   // Calculations for Totals
   const totalCount = currentTab.rows.reduce((sum, r) => {
@@ -867,7 +575,6 @@ function CreateEstimateFull({ onClose, onSave, editData = null }) {
         if (!found) return r;
         const avail = found.stockInGodown !== undefined ? found.stockInGodown : found.stock;
         return { ...r, availableStock: avail != null && !isNaN(avail) ? Number(avail) : r.availableStock };
-        return r;
       });
       return { ...tab, godown: val, rows: updatedRows };
     });

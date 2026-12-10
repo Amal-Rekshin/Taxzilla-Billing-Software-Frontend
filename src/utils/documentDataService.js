@@ -821,7 +821,7 @@ export const PREDEFINED_PALETTES = {
   },
 };
 
-export function getDefaultThemeForDocType(docType) {
+export function getDefaultThemeForDocType() {
   return JSON.parse(JSON.stringify(PREDEFINED_PALETTES.default));
 }
 
@@ -834,7 +834,7 @@ export function getSavedThemePresets(businessId) {
   try {
     const raw = localStorage.getItem(presetKey(businessId));
     if (raw) return JSON.parse(raw);
-  } catch (e) {}
+  } catch  {}
   return [];
 }
 
@@ -1003,7 +1003,7 @@ export function getRecordsForDocType(docType, salesStorage) {
       case 'cn': stored = salesStorage.getSaleReturns() || []; break;
       default: stored = [];
     }
-  } catch (e) {
+  } catch  {
     stored = [];
   }
 

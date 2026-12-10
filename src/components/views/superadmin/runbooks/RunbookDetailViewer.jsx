@@ -76,7 +76,7 @@ function splitMarkdownWithTables(markdownText) {
 
 function buildMarkdownComponents(isDark) {
   return {
-    h1: ({ node, ...props }) => (
+    h1: ({ node: _node, ...props }) => (
       <h2
         className={`text-base sm:text-lg font-black mt-4 mb-2 pb-1 border-b ${
           isDark ? 'text-white border-slate-800' : 'text-slate-900 border-slate-200'
@@ -84,24 +84,24 @@ function buildMarkdownComponents(isDark) {
         {...props}
       />
     ),
-    h2: ({ node, ...props }) => (
+    h2: ({ node: _node, ...props }) => (
       <h3 className={`text-sm sm:text-base font-bold mt-4 mb-1.5 ${isDark ? 'text-white' : 'text-slate-900'}`} {...props} />
     ),
-    h3: ({ node, ...props }) => (
+    h3: ({ node: _node, ...props }) => (
       <h4 className={`text-xs sm:text-sm font-bold mt-3 mb-1 ${isDark ? 'text-purple-300' : 'text-[#753C8D]'}`} {...props} />
     ),
-    h4: ({ node, ...props }) => (
+    h4: ({ node: _node, ...props }) => (
       <h5 className={`text-xs font-bold mt-2 mb-1 ${isDark ? 'text-slate-200' : 'text-slate-800'}`} {...props} />
     ),
-    ul: ({ node, ...props }) => (
+    ul: ({ node: _node, ...props }) => (
       <ul className={`list-disc pl-5 space-y-1.5 my-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`} {...props} />
     ),
-    ol: ({ node, ...props }) => (
+    ol: ({ node: _node, ...props }) => (
       <ol className={`list-decimal pl-5 space-y-1.5 my-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`} {...props} />
     ),
-    li: ({ node, ...props }) => <li className="leading-relaxed" {...props} />,
-    p: ({ node, ...props }) => <p className={`leading-relaxed my-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`} {...props} />,
-    code: ({ node, children, ...props }) => (
+    li: ({ node: _node, ...props }) => <li className="leading-relaxed" {...props} />,
+    p: ({ node: _node, ...props }) => <p className={`leading-relaxed my-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`} {...props} />,
+    code: ({ node: _node, children, ...props }) => (
       <span
         className={`font-semibold px-1.5 py-0.5 rounded text-[11px] ${
           isDark ? 'text-purple-200 bg-[#753C8D]/25' : 'text-[#753C8D] bg-purple-50'
@@ -111,7 +111,7 @@ function buildMarkdownComponents(isDark) {
         {children}
       </span>
     ),
-    blockquote: ({ node, children, ...props }) => {
+    blockquote: ({ node: _node, children, ...props }) => {
       const raw = String(children || '');
       const isWarn = /warning|caution|important/i.test(raw);
       return (
@@ -131,7 +131,7 @@ function buildMarkdownComponents(isDark) {
         </blockquote>
       );
     },
-    img: ({ node, src, alt, ...props }) => {
+    img: ({ node: _node, src, alt, ...props }) => {
       const safeSrc = normalizeSafeUrl(src);
       if (!safeSrc) return null;
       return (

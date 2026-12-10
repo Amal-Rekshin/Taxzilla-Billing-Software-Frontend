@@ -52,7 +52,7 @@ export function safeGetStorage(key, fallback = []) {
       const item = window.localStorage.getItem(key);
       if (item) return JSON.parse(item);
     }
-  } catch (e) {}
+  } catch  {}
   return fallback;
 }
 
@@ -65,14 +65,14 @@ export function safeSetStorage(key, val) {
         window.localStorage.setItem(key, JSON.stringify(val));
       }
     }
-  } catch (e) {}
+  } catch  {}
 }
 
 // Remove any legacy party cache from localStorage to prevent localStorage pollution
 if (typeof window !== 'undefined' && window.localStorage) {
   try {
     window.localStorage.removeItem('taxzilla_parties_cache');
-  } catch (e) {}
+  } catch  {}
 }
 
 // In-memory reactive cache for parties - zero localStorage persistence

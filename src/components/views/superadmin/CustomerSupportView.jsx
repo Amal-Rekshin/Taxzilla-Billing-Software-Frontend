@@ -165,7 +165,7 @@ export default function CustomerSupportView() {
   const [selectedTicketId, setSelectedTicketId] = useState(null);
   const [ticketDetail, setTicketDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState(null);
+  const [, setDetailError] = useState(null);
 
   // Message composer
   const [composerBody, setComposerBody] = useState('');
@@ -376,17 +376,6 @@ export default function CustomerSupportView() {
     }
   };
 
-  const handleAssignMe = async () => {
-    if (!selectedTicketId) return;
-    try {
-      await api.super.tickets.assignMe(selectedTicketId);
-      await loadDetail(selectedTicketId);
-      await fetchStats();
-      await fetchTickets();
-    } catch (err) {
-      alert('Failed to assign ticket: ' + (err?.message || 'Error'));
-    }
-  };
 
   const handleDownloadAttachment = async (attachment) => {
     if (!selectedTicketId) return;

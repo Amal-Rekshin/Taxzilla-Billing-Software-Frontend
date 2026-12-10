@@ -113,7 +113,7 @@ export default function InvoiceSummary({
           } else if (matched && matched.buyingPrice && !isNaN(parseFloat(matched.buyingPrice)) && parseFloat(matched.buyingPrice) > 0) {
             pCost = parseFloat(matched.buyingPrice);
           }
-        } catch (e) {
+        } catch  {
           // ignore
         }
       }

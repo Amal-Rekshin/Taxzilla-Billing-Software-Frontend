@@ -158,7 +158,6 @@ export default function OwnerAccountSecurityView() {
   const {
     data: sessions = [],
     isLoading: sessionsLoading,
-    refetch: refetchSessions,
   } = useQuery({
     queryKey: ['user-sessions'],
     queryFn: async () => {

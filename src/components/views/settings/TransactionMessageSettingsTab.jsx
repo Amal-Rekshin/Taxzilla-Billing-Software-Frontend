@@ -68,7 +68,6 @@ export default function TransactionMessageSettingsTab({
   handleCheckboxChange,
   handleValueChange,
   showNotification,
-  InfoTag,
 }) {
   // 'email' or 'whatsapp'; the retired SMS gateway value ('taxzilla') opened WhatsApp, so it reads as WhatsApp.
   const currentMsgType = normalizeMessageChannel(settingsState.messageType);

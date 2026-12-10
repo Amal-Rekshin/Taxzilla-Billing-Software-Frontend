@@ -47,7 +47,6 @@ export default function ThermalPrintSettings({
   }, [isDirty]);
 
   const [activeDriverModal, setActiveDriverModal] = useState(null);
-  const [isStoreModalOpen, setIsStoreModalOpen] = useState(false);
   const [isTxnNameModalOpen, setIsTxnNameModalOpen] = useState(false);
   const [isLogoModalOpen, setIsLogoModalOpen] = useState(false);
   const logoFileInputRef = useRef(null);

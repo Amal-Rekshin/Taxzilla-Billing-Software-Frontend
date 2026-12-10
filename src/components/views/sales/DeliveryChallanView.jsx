@@ -10,7 +10,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import salesStorage from '../../../utils/salesStorage';
 import useFirmScopedCollection from '../../../hooks/useFirmScopedCollection';
 import useOtherFirmGuard from '../../../hooks/useOtherFirmGuard';
-import FirmFilter, { FirmFilterStatus } from '../../common/FirmFilter';
+import { FirmFilterStatus } from '../../common/FirmFilter';
 import settingsStorage from '../../../utils/settingsStorage';
 import CommonTableRowActions from '../../common/CommonTableRowActions';
 import DataPagination from '../../common/DataPagination';
@@ -26,7 +26,7 @@ export default function DeliveryChallanView({
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   // Firm filter: the active firm (default) reads salesStorage; All Firms / another firm loads that scope from the server.
-  const [localChallans, setLocalChallans, isLoadingChallans, challansError, firmFilter] = useFirmScopedCollection(
+  const [localChallans, setLocalChallans, isLoadingChallans, challansError] = useFirmScopedCollection(
     () => salesStorage.getDeliveryChallans(),
     [salesStorage.KEYS.DELIVERY_CHALLANS],
     null,

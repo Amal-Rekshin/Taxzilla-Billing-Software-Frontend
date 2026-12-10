@@ -2,28 +2,19 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Building,
-  Check,
   CheckCircle2,
   ExternalLink,
-  Eye,
-  EyeOff,
   Info,
-  Key,
   Lock,
   Mail,
   Network,
   Plus,
   Printer,
-  RefreshCw,
   Scale,
-  Send,
-  Server,
   Settings,
-  Shield,
   Trash2
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useAuth } from '../../../context/AuthContext';
 import api from '../../../services/api';
 import PageSectionHeader from '../../common/PageSectionHeader';
 import PrintSettingsTab from '../settings/PrintSettingsTab';
@@ -32,7 +23,6 @@ import OwnerEmailManagementView from './OwnerEmailManagementView';
 
 export default function OwnerSettingsView({ initialTab = null }) {
   const queryClient = useQueryClient();
-  const { user } = useAuth();
 
   const [activeTab, setActiveTab] = useState(() => {
     if (initialTab) return initialTab;
@@ -51,7 +41,6 @@ export default function OwnerSettingsView({ initialTab = null }) {
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
   // Secret visibility toggles
-  const [showSecrets, setShowSecrets] = useState({});
 
   // Step-Up Modal state
   const [stepUpOpen, setStepUpOpen] = useState(false);
@@ -77,7 +66,7 @@ export default function OwnerSettingsView({ initialTab = null }) {
   });
 
   // 1. Fetch settings from /api/owner/settings
-  const { data: settingsData, isLoading: settingsLoading, refetch: refetchSettings } = useQuery({
+  const { data: settingsData } = useQuery({
     queryKey: ['owner-settings'],
     queryFn: async () => {
       const res = await api.owner.settings.get();
@@ -107,10 +96,6 @@ export default function OwnerSettingsView({ initialTab = null }) {
   });
 
   // Helper to check if a secret is already configured in backend
-  const isSecretSet = (group, key) => {
-    const val = settingsData?.[group]?.[key];
-    return val && typeof val === 'object' && val.isSet === true;
-  };
 
   // Execute action with verified Step-Up Token
   const executePendingWithToken = async (stepUpToken) => {

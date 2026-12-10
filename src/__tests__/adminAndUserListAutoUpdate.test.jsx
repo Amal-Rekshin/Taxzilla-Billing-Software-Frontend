@@ -5,7 +5,6 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminDetailView from '../components/views/superadmin/AdminDetailView';
-import AdminListView from '../components/views/superadmin/AdminListView';
 import GlobalUsersView from '../components/views/superadmin/GlobalUsersView';
 import api from '../services/api';
 

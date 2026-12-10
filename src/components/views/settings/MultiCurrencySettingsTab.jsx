@@ -6,20 +6,15 @@ import {
   SettingsButton,
   SettingsInput,
   SettingsModal,
-  SettingsRows,
   SettingsSectionCard,
-  SettingsToggleRow,
 } from './ui/SettingsUI';
 
 export default function MultiCurrencySettingsTab({
   settingsState = {},
-  handleCheckboxChange,
-  handleValueChange,
   showNotification,
-  InfoTag,
 }) {
   const [currencies, setCurrencies] = useState(() => settingsStorage.getCurrencies());
-  const [liveExchangeRate, setLiveExchangeRate] = useState(
+  const [, setLiveExchangeRate] = useState(
     settingsState.liveExchangeRate ?? settingsStorage.getSetting('liveExchangeRate') ?? false
   );
   const [showAddModal, setShowAddModal] = useState(false);

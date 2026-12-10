@@ -136,7 +136,6 @@ export default function DatabaseBackupsView() {
   const totalSizeBytes = backups.reduce((acc, b) => (b.status === 'SUCCESS' && b.sizeBytes ? acc + b.sizeBytes : acc), 0);
   const totalSizeMB = (totalSizeBytes / (1024 * 1024)).toFixed(1);
   const lastSuccess = backups.find((b) => b.status === 'SUCCESS');
-  const lastRunTime = lastSuccess ? new Date(lastSuccess.finishedAt || lastSuccess.startedAt).toLocaleString() : 'No successful run yet';
 
   return (
     <div className="w-full min-h-full bg-slate-50/50 space-y-4 font-sans">

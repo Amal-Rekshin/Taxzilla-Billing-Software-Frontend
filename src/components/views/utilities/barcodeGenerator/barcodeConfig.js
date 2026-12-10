@@ -141,7 +141,7 @@ export function generateBarcodeSvgString(code, options = {}) {
       lineColor: '#000000',
     });
     return svgEl.outerHTML;
-  } catch (e) {
+  } catch  {
     return `<div style="font-family:monospace;font-size:10px;font-weight:bold;letter-spacing:1px;border-top:1px dashed #000;border-bottom:1px dashed #000;padding:2px 0;">||| |||| || ||| ${cleanCode}</div>`;
   }
 }

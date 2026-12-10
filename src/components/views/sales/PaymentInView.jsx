@@ -23,7 +23,7 @@ import {
 import salesStorage from '../../../utils/salesStorage';
 import useFirmScopedCollection from '../../../hooks/useFirmScopedCollection';
 import useOtherFirmGuard from '../../../hooks/useOtherFirmGuard';
-import FirmFilter, { FirmFilterStatus } from '../../common/FirmFilter';
+import { FirmFilterStatus } from '../../common/FirmFilter';
 import settingsStorage from '../../../utils/settingsStorage';
 import CommonTableRowActions from '../../common/CommonTableRowActions';
 import DataPagination from '../../common/DataPagination';
@@ -38,7 +38,7 @@ export default function PaymentInView({
 }) {
   const location = useLocation();
   // Firm filter: the active firm (default) reads salesStorage; All Firms / another firm loads that scope from the server.
-  const [paymentList, setPaymentList, isLoading, paymentsError, firmFilter] = useFirmScopedCollection(
+  const [paymentList, setPaymentList, isLoading, paymentsError] = useFirmScopedCollection(
     () => salesStorage.getPaymentsIn() || [],
     [salesStorage.KEYS.PAYMENTS_IN],
     null,
@@ -128,7 +128,7 @@ export default function PaymentInView({
   const [pageSize, setPageSize] = useState(10);
 
   const [isPeriodDropdownOpen, setIsPeriodDropdownOpen] = useState(false);
-  const [isFirmDropdownOpen, setIsFirmDropdownOpen] = useState(false);
+  const [isFirmDropdownOpen] = useState(false);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [showPaymentInModal, setShowPaymentInModal] = useState(false);
 

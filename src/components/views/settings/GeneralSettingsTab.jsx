@@ -41,7 +41,6 @@ export default function GeneralSettingsTab({
   handleCheckboxChange,
   handleValueChange,
   setSettingsState,
-  InfoTag,
   zoomLevels = ['70%', '80%', '90%', '100%', '110%', '115%', '120%', '130%'],
   showNotification,
   onNavigateToEditProfile,
@@ -79,7 +78,7 @@ export default function GeneralSettingsTab({
     } catch {}
     return [];
   });
-  const [isFirmsLoading, setIsFirmsLoading] = useState(false);
+  const [, setIsFirmsLoading] = useState(false);
   const [switchingFirmId, setSwitchingFirmId] = useState(null);
 
   const fetchAllFirms = useCallback(async () => {

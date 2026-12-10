@@ -44,7 +44,7 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) return parsed;
       }
-    } catch (e) {}
+    } catch  {}
     return [];
   });
 
@@ -53,7 +53,7 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
     setDeletedItems(items);
     try {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    } catch (e) {}
+    } catch  {}
   };
 
   // Re-sync items whenever storage or sales data updates
@@ -67,7 +67,7 @@ export default function RecycleBinView({ onNavigateToCreateSale, onNavigateToCre
             setDeletedItems(parsed);
           }
         }
-      } catch (e) {}
+      } catch  {}
     };
 
     window.addEventListener('storage', handleSync);

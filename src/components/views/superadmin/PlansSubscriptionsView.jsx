@@ -173,7 +173,7 @@ export default function PlansSubscriptionsView() {
   const [selectedPlanForPurchase, setSelectedPlanForPurchase] = useState(null);
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [selectedCycle, setSelectedCycle] = useState('MONTHLY');
-  const [paymentMethod, setPaymentMethod] = useState('CARD');
+  const [, setPaymentMethod] = useState('CARD');
 
   // Extend Validity / Renewal / Upgrade Modal State
   const [extendModal, setExtendModal] = useState({
@@ -338,38 +338,6 @@ export default function PlansSubscriptionsView() {
     };
   }, [loadData]);
 
-  const handlePurchaseOrRenew = async (e) => {
-    e?.preventDefault?.();
-    if (!selectedPlanId) {
-      showToast('Please select a subscription plan', 'warning', 'Plan Required');
-      return;
-    }
-    const targetPlan = plans.find((p) => p.id === selectedPlanId);
-    setSubmitting(true);
-    setError(null);
-    setModalError(null);
-    try {
-      const user = authStore.getUser?.() || {};
-      // Razorpay Checkout on Taxzilla's account; the plan changes only after the server verified the payment.
-      const result = await buyPlan({
-        planId: targetPlan?.id || selectedPlanId,
-        cycle: selectedCycle,
-        prefill: { name: user.name, email: user.email, contact: user.phone },
-      });
-      if (!result) return; // not completed: the user was told nothing changed; the dialog stays open to try again
-      setPurchaseModalOpen(false);
-      setModalError(null);
-      await loadData();
-    } catch (err) {
-      if (err?.dismissed) return;
-      const msg = gatewayErrorMessage(err, 'Failed to process subscription');
-      setError(msg);
-      setModalError(msg);
-      showToast(msg, 'error', 'Subscription Error');
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const handleOpenPurchasePlanModal = (plan) => {
     const targetPlan = plan || plans.find((p) => p.id === selectedPlanId) || plans[0] || null;
@@ -610,9 +578,6 @@ export default function PlansSubscriptionsView() {
     setSubmitting(false);
   };
 
-  const handleExtendValidity = async (e) => {
-    return handleConfirmExtendOrUpgrade(e);
-  };
 
   const formatDaysRemaining = (days) => {
     if (days == null) return '0 days';
@@ -1656,7 +1621,6 @@ export default function PlansSubscriptionsView() {
             {(() => {
               const activeTargetPlan = selectedPlanForPurchase || plans.find((p) => p.id === selectedPlanId) || plans[0] || {};
               const pv = activeTargetPlan.latestVersion || activeTargetPlan || {};
-              const ent = pv.entitlements || activeTargetPlan.entitlements || {};
               const monthlyPrice = pv.priceMonthly ?? activeTargetPlan.priceMonthly ?? 0;
               const yearlyPrice = pv.priceYearly ?? activeTargetPlan.priceYearly ?? 0;
 

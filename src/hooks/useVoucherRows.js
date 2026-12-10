@@ -1,5 +1,4 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { getTaxRateNumber } from '../data/taxRates.js';
 import { getCatalogItemsForGodown } from '../data/catalogItems.js';
 import itemsStorage from '../utils/itemsStorage.js';
 import { calculateLineValues } from '../utils/taxCalculationService.js';

@@ -1,5 +1,5 @@
 import React from 'react';
-import { History, Printer, Edit3, CreditCard, Share2, ArrowRight } from 'lucide-react';
+import { History } from 'lucide-react';
 import { WidgetCard } from './shared/WidgetCard';
 import { useDashboardQuery } from '../hooks/useDashboardQuery';
 import { dashboardApi } from '../api/dashboardApi';

@@ -49,7 +49,6 @@ function getItemThumbnail(item) {
 
 export default function ProductsTabSection({
   products,
-  setProducts,
   selectedProductId,
   setSelectedProductId,
   transactions,
@@ -60,7 +59,6 @@ export default function ProductsTabSection({
   dropdownOpenId,
   setDropdownOpenId,
   selectedGodown: propSelectedGodown,
-  setSelectedGodown: propSetSelectedGodown,
   categories = [],
   onNavigateToCreateSale,
   onNavigateToCreatePurchase,
@@ -92,13 +90,12 @@ export default function ProductsTabSection({
   const [isMoreActionsOpen, setIsMoreActionsOpen] = useState(false);
 
   // Column table filters
-  const [colFilters, setColFilters] = useState({});
+  const [colFilters] = useState({});
   const [activeFilterCol, setActiveFilterCol] = useState(null);
 
   // Godown Filter state
-  const [internalSelectedGodown, setInternalSelectedGodown] = useState('All Godowns');
+  const [internalSelectedGodown] = useState('All Godowns');
   const selectedGodown = propSelectedGodown !== undefined ? propSelectedGodown : internalSelectedGodown;
-  const setSelectedGodown = propSetSelectedGodown !== undefined ? propSetSelectedGodown : setInternalSelectedGodown;
 
   const { godownNames } = useGodowns();
   const availableGodowns = ['All Godowns', ...godownNames];
@@ -520,7 +517,7 @@ export default function ProductsTabSection({
   const stockValueNum = currentStockQty * salePriceNum;
 
   // Selected Product Thumbnail
-  const heroProductImg = getItemThumbnail(selectedProduct);
+  const _heroProductImg = getItemThumbnail(selectedProduct);
 
   const handleDatePresetSelect = (preset) => {
     setDateFilterPreset(preset);

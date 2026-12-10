@@ -28,7 +28,7 @@ export default function AuditTrailTable() {
 
   const [level, setLevel] = useState('');
   const [q, setQ] = useState('');
-  const [organization, setOrganization] = useState('');
+  const [organization] = useState('');
   const [action, setAction] = useState('');
   const [result, setResult] = useState('');
   const [from, setFrom] = useState('');
@@ -100,7 +100,6 @@ export default function AuditTrailTable() {
       URL.revokeObjectURL(objectUrl);
     } catch (err) {
       if (err.name === 'AbortError' || controller.signal.aborted) {
-        console.log('[AuditTrailTable] CSV export cancelled by user');
         return;
       }
       console.error('Audit CSV export failed:', err);

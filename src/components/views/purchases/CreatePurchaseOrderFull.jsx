@@ -210,7 +210,6 @@ function CreatePurchaseOrderFull({ onClose, onSave, editData = null }) {
   const advance = currentTab.advance || '';
 
   const setRows = (newRows) => updateCurrentTab({ rows: typeof newRows === 'function' ? newRows(rows) : newRows });
-  const setPartyName = (val) => updateCurrentTab({ partyName: val });
   const setPhoneNo = (val) => updateCurrentTab({ phoneNo: val });
   const setPoNo = (val) => updateCurrentTab({ poNo: val, orderNo: val, autoNumber: false });
 
@@ -226,8 +225,6 @@ function CreatePurchaseOrderFull({ onClose, onSave, editData = null }) {
     },
   });
   const setOrderDate = (val) => updateCurrentTab({ orderDate: val });
-  const setOrderTime = (val) => updateCurrentTab({ orderTime: val });
-  const setPaymentTerms = (val) => updateCurrentTab({ paymentTerms: val });
   const setDueDate = (val) => updateCurrentTab({ dueDate: val });
   const setStateOfSupply = (val) => updateCurrentTab({ stateOfSupply: val });
   const setSelectedGodown = (val) => updateCurrentTab({ selectedGodown: val });
@@ -240,7 +237,6 @@ function CreatePurchaseOrderFull({ onClose, onSave, editData = null }) {
   const setShowTermsInput = (val) => updateCurrentTab({ showTermsInput: val });
   const setShowDescriptionInput = (val) => updateCurrentTab({ showDescriptionInput: val });
   const setDescription = (val) => updateCurrentTab({ description: val });
-  const setAdvance = (val) => updateCurrentTab({ advance: val });
 
   const handlePartySelect = (p) => {
     updateCurrentTab({

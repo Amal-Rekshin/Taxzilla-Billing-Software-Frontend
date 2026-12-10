@@ -11,7 +11,7 @@ import PageSectionHeader from '../../common/PageSectionHeader';
 
 export default function AdminConsoleView() {
   const auth = useAuth();
-  const { organization, isPlanExpired } = auth || {};
+  const { organization } = auth || {};
 
   const [activeTab, setActiveTab] = useState(() => {
     const params = new URLSearchParams(window.location.search);

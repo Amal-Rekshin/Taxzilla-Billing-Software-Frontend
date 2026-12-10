@@ -135,7 +135,7 @@ export function getLiveCatalogItems() {
         mergedItems.push(productToCatalogItem(p));
       });
     }
-  } catch (e) {}
+  } catch  {}
 
   // 2. Services from itemsStorage
   try {
@@ -152,7 +152,7 @@ export function getLiveCatalogItems() {
         mergedItems.push(serviceToCatalogItem(s));
       });
     }
-  } catch (e) {}
+  } catch  {}
 
   // 3. Any BASE_CATALOG_ITEMS not already merged
   BASE_CATALOG_ITEMS.forEach((b) => {
@@ -187,7 +187,7 @@ export function getItemStockInGodown(item, godownName) {
   return 0;
 }
 
-export function getCatalogItemsForGodown(godownName, options = { onlyInStock: false }) {
+export function getCatalogItemsForGodown(godownName) {
   const allItems = getLiveCatalogItems();
   const cleanGodown = String(godownName || '').replace(/^Godown:\s*/i, '').trim();
   const godown = (!cleanGodown || cleanGodown === 'All Godowns' || cleanGodown === 'All Godown') ? null : cleanGodown;

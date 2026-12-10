@@ -274,7 +274,6 @@ export default function PlatformPaymentsView({ embedded = false }) {
   const effectiveStats = useMemo(() => {
     const backendGross = Number(stats?.totalRevenue ?? 0);
     const backendRefunds = Number(stats?.totalRefunded ?? stats?.refundTotal ?? 0);
-    const backendNet = Number(stats?.netRevenue ?? 0);
 
     const validPayments = (payments || []).filter((p) =>
       ['SUCCESS', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(p.status)

@@ -40,9 +40,6 @@ export default function SaleOrdersReportView() {
   const [orderStatus, setOrderStatus] = useState('All Orders');
   const [godown, setGodown] = useState('All Godown');
 
-  const [isTypeOpen, setIsTypeOpen] = useState(false);
-  const [isStatusOpen, setIsStatusOpen] = useState(false);
-  const [isGodownOpen, setIsGodownOpen] = useState(false);
 
   const [activeFilterCol, setActiveFilterCol] = useState(null);
   const [colFilters, setColFilters] = useState({});

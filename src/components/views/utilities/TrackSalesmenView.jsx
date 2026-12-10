@@ -4,7 +4,7 @@ import { formatPhoneInput, getPhoneMaxLength } from '../../../utils/validationUt
 import TopNavbar from '../../common/TopNavbar';
 import PageSectionHeader from '../../common/PageSectionHeader';
 
-export default function TrackSalesmenView({ onEnableSync, onNavigateToCreateSale, onNavigateToCreatePurchase }) {
+export default function TrackSalesmenView({ onNavigateToCreateSale, onNavigateToCreatePurchase }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [syncEnabled, setSyncEnabled] = useState(true); // Default enabled so user can immediately use and filter
   const [performanceFilter, setPerformanceFilter] = useState('ALL');

@@ -10,7 +10,6 @@ import {
   Plus,
   Settings,
   TrendingUp,
-  Truck,
   X,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -77,9 +76,7 @@ const createInitialInvoiceData = (id, number = null) => {
 
   const isCashDefault = settingsStorage.getSetting('cashSaleByDefault', false);
   const defTerm = settingsStorage.getSetting('defaultPaymentTerm', 'Due on Receipt');
-  const stdTerms = settingsStorage.getSetting('termsAndConditions', true)
-    ? settingsStorage.getSetting('termsAndConditionsText', '')
-    : '';
+  // Terms start empty: the printed document falls back to the Settings terms (documentModel).
   const defPriceTax = settingsStorage.getSetting('inclusiveExclusiveTaxRate', false) ? 'With Tax' : 'Without Tax';
 
   return {
@@ -103,7 +100,6 @@ const createInitialInvoiceData = (id, number = null) => {
     invoiceTime: timeStr,
     paymentTerms: defTerm,
     dueDate: todayStr,
-    terms: stdTerms,
     stateOfSupply: '',
     godown: 'Main Godown',
     paymentType: 'Cash',
@@ -246,7 +242,7 @@ const createInvoiceDataFromExisting = (row, id = 1) => {
         lookupState = matchedParty.state;
       }
     }
-  } catch (e) {}
+  } catch  {}
 
   let rows = [];
   if (Array.isArray(row.rows) && row.rows.length > 0) {
@@ -514,7 +510,6 @@ function CreateSaleInvoiceFull({ onClose, onSave, editInvoiceData = null }) {
 
   // Tab values unpacked for clean reactive usage
   const saleType = currentTab.saleType;
-  const setSaleType = (val) => updateCurrentTab({ saleType: val });
 
   const isWholesale = currentTab.isWholesale;
   const setIsWholesale = (val) => {
@@ -1298,7 +1293,6 @@ function CreateSaleInvoiceFull({ onClose, onSave, editInvoiceData = null }) {
           ...r,
           availableStock: avail !== null && avail !== undefined && !isNaN(avail) ? Number(avail) : r.availableStock
         };
-        return r;
       })
     );
   };
@@ -1906,7 +1900,7 @@ function CreateSaleInvoiceFull({ onClose, onSave, editInvoiceData = null }) {
                     if (matched && matched.buyingPrice !== undefined && !isNaN(parseFloat(matched.buyingPrice)) && parseFloat(matched.buyingPrice) > 0) {
                       return parseFloat(matched.buyingPrice);
                     }
-                  } catch (e) {
+                  } catch  {
                     // ignore
                   }
                   const unitP = getRowUnitPrice(r);

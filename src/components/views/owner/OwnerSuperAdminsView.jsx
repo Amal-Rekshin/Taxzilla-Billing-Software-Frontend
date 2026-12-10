@@ -100,7 +100,7 @@ export default function OwnerSuperAdminsView() {
   };
 
   // Queries - Load ALL Super Admins in a single call
-  const { data: superAdminsResponse, isLoading, isFetching } = useQuery({
+  const { data: superAdminsResponse, isLoading } = useQuery({
     queryKey: ['owner', 'super-admins', 'all'],
     queryFn: () => api.owner.superAdmins.list({ unpaged: true, size: 10000 }),
   });
@@ -151,7 +151,6 @@ export default function OwnerSuperAdminsView() {
     return filteredSuperAdmins.slice(start, start + numericPageSize);
   }, [filteredSuperAdmins, isAll, page, numericPageSize]);
 
-  const totalElements = allSuperAdmins.length;
 
   useEffect(() => {
     setPage(0);

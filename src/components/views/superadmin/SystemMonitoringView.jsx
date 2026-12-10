@@ -76,7 +76,7 @@ export default function SystemMonitoringView() {
   const [metrics, setMetrics] = useState(null);
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [, setError] = useState(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [countdown, setCountdown] = useState(30);
   const [lastRefreshedAt, setLastRefreshedAt] = useState(null);

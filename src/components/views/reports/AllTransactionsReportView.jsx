@@ -22,7 +22,7 @@ import TableColumnFilterPopover from '../../common/TableColumnFilterPopover';
 import ReportRowActions from '../../../features/reports/actions/ReportRowActions';
 import { printPageReport } from '../../../features/reports/actions/pageReport';
 
-export default function AllTransactionsReportView({ onNavigateToCreateSale, onNavigateToCreatePurchase }) {
+export default function AllTransactionsReportView() {
   const reportAccess = useReportAccessOverride();
   const isSharedViewOnly = Boolean(reportAccess?.readOnly);
   const canExport = !isSharedViewOnly || Boolean(reportAccess?.canExport);

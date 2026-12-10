@@ -36,7 +36,7 @@ export default function SaleSummaryByHsnReportView() {
 
   // Database & live sync states
   const [dbInvoices, setDbInvoices] = useState([]);
-  const [dbProducts, setDbProducts] = useState([]);
+  const [, setDbProducts] = useState([]);
   const [storageTick, setStorageTick] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
 

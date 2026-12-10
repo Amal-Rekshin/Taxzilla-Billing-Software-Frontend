@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { authStore } from '../services/api';
 
@@ -33,6 +33,18 @@ function LocationDisplay() {
 
 describe('Role-Based Authentication and Hierarchical Dashboard Redirects', () => {
   let queryClient;
+  const mounted = [];
+
+  // Unmount every app rendered by a test: a still-mounted app finishing work after the test environment is torn down
+  // throws "window is not defined" into the next file's run.
+  afterEach(async () => {
+    while (mounted.length) {
+      const { root, container } = mounted.pop();
+      await act(async () => root.unmount());
+      container.remove();
+    }
+    queryClient?.clear();
+  });
 
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -59,6 +71,7 @@ describe('Role-Based Authentication and Hierarchical Dashboard Redirects', () =>
       );
     });
 
+    mounted.push({ container, root });
     return { container, root };
   };
 
@@ -204,7 +217,7 @@ describe('Role-Based Authentication and Hierarchical Dashboard Redirects', () =>
       isPlanExpired: true,
       accountType: 'SUPER_ADMIN',
       permissionCodes: new Set(),
-      hasMenuAccess: (key) => true,
+      hasMenuAccess: () => true,
     };
     vi.spyOn(authStore, 'getToken').mockReturnValue('valid-jwt-token');
     vi.spyOn(authStore, 'isAuthenticated').mockReturnValue(true);
@@ -231,7 +244,7 @@ describe('Role-Based Authentication and Hierarchical Dashboard Redirects', () =>
       isPlanExpired: true,
       accountType: 'ADMIN',
       permissionCodes: new Set(),
-      hasMenuAccess: (key) => true,
+      hasMenuAccess: () => true,
     };
     vi.spyOn(authStore, 'getToken').mockReturnValue('valid-jwt-token');
     vi.spyOn(authStore, 'isAuthenticated').mockReturnValue(true);
@@ -259,7 +272,7 @@ describe('Role-Based Authentication and Hierarchical Dashboard Redirects', () =>
       isPlanExpired: true,
       accountType: 'USER',
       permissionCodes: new Set(),
-      hasMenuAccess: (key) => true,
+      hasMenuAccess: () => true,
     };
     vi.spyOn(authStore, 'getToken').mockReturnValue('valid-jwt-token');
     vi.spyOn(authStore, 'isAuthenticated').mockReturnValue(true);

@@ -25,64 +25,6 @@ export default function PurchaseBillsReportView() {
   const canExport = !isSharedViewOnly || Boolean(reportAccess?.canExport);
   const showActionsColumn = !isSharedViewOnly || canExport;
   // Initial sample records matching the user's exact screen and numbers
-  const initialPurchaseRecords = [
-    // {
-    //   id: 1,
-    //   date: '12/10/2026, 05:32 PM',
-    //   invoiceNo: '1',
-    //   partyName: 'Cash Sale',
-    //   transaction: 'Debit Note',
-    //   paymentType: 'Cash',
-    //   amount: 1999.0,
-    //   balanceDue: 999.0,
-    //   dueDate: '-',
-    //   status: 'Overdue (5 days)',
-    //   firm: 'ALL FIRMS',
-    //   godown: 'All Godown'
-    // },
-    // {
-    //   id: 2,
-    //   date: '10/10/2026, 02:15 PM',
-    //   invoiceNo: 'PB-102',
-    //   partyName: 'Global Logistics Corp',
-    //   transaction: 'Purchase Bill',
-    //   paymentType: 'Bank Transfer',
-    //   amount: 4500.0,
-    //   balanceDue: 0.0,
-    //   dueDate: '20/10/2026',
-    //   status: 'Paid',
-    //   firm: 'Main Branch',
-    //   godown: 'Main Godown'
-    // },
-    // {
-    //   id: 3,
-    //   date: '08/10/2026, 11:30 AM',
-    //   invoiceNo: 'PB-103',
-    //   partyName: 'National Wholesalers Ltd',
-    //   transaction: 'Purchase Bill',
-    //   paymentType: 'Credit',
-    //   amount: 8200.0,
-    //   balanceDue: 8200.0,
-    //   dueDate: '28/10/2026',
-    //   status: 'Unpaid',
-    //   firm: 'Main Branch',
-    //   godown: 'Main Godown'
-    // },
-    // {
-    //   id: 4,
-    //   date: '03/10/2026, 04:45 PM',
-    //   invoiceNo: 'PB-104',
-    //   partyName: 'Sunrise Trading Co',
-    //   transaction: 'Purchase Bill',
-    //   paymentType: 'Cash',
-    //   amount: 3200.0,
-    //   balanceDue: 1200.0,
-    //   dueDate: '15/10/2026',
-    //   status: 'Overdue (5 days)',
-    //   firm: 'Secondary Firm',
-    //   godown: 'Warehouse B'
-    // }
-  ];
 
   const [records, setRecords] = useState(() => {
     const stored = salesStorage.getPurchaseBills ? salesStorage.getPurchaseBills() : [];

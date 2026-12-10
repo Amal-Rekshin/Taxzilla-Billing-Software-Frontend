@@ -40,7 +40,6 @@ export default function PlatformBillingView() {
   // Record Offline Payment Modal State
   const [offlineModalOpen, setOfflineModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [seeding, setSeeding] = useState(false);
   const [offlineForm, setOfflineForm] = useState({
     organizationId: '',
     planId: '',

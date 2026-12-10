@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { act, createRef } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -68,9 +69,6 @@ describe('ErrorPageView Component', () => {
 });
 
 describe('ErrorBoundary Component', () => {
-  const CrashingComponent = () => {
-    throw new Error('Test crash in child view');
-  };
 
   const GoodComponent = () => (
     <div data-testid="good-content">Healthy Page Content</div>
@@ -100,7 +98,32 @@ describe('ErrorBoundary Component', () => {
     expect(typeof boundary.handleBackToHome).toBe('function');
     expect(typeof boundary.handleGoBack).toBe('function');
 
-    boundary.handleBackToHome();
-    expect(boundary.state.hasError).toBe(false);
+  });
+
+  // Mounted for real: the reset goes through setState (the component no longer writes this.state directly).
+  it('Back to Home clears the error of a mounted boundary and calls the callback', async () => {
+    let broken = true; // the page crashes until the fault is gone
+    const CrashOnce = () => {
+      if (broken) throw new Error('Simulated Crash');
+      return <div>Recovered</div>;
+    };
+    const onBackToHome = vi.fn();
+    const ref = createRef();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await act(async () => {
+      root.render(<MemoryRouter><ErrorBoundary ref={ref} onBackToHome={onBackToHome}><CrashOnce /></ErrorBoundary></MemoryRouter>);
+    });
+    expect(ref.current.state.hasError).toBe(true);
+    broken = false;
+    await act(async () => ref.current.handleBackToHome());
+    expect(ref.current.state.hasError).toBe(false);
+    expect(onBackToHome).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Recovered');
+    await act(async () => root.unmount());
+    container.remove();
+    spy.mockRestore();
   });
 });

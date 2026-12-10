@@ -112,7 +112,7 @@ export default function OwnerLayout() {
   const [isCollapsed, setIsCollapsed] = useState(() => {
     try {
       return localStorage.getItem('taxzilla_owner_sidebar_collapsed') === 'true';
-    } catch (_) {
+    } catch  {
       return false;
     }
   });
@@ -125,7 +125,7 @@ export default function OwnerLayout() {
       const next = !prev;
       try {
         localStorage.setItem('taxzilla_owner_sidebar_collapsed', String(next));
-      } catch (_) {}
+      } catch  {}
       return next;
     });
   };

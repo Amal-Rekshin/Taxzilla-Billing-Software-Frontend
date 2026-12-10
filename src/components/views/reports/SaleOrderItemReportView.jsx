@@ -164,7 +164,7 @@ export default function SaleOrderItemReportView() {
         const rate =
           Number(row.rate ?? row.pricePerUnit ?? row.price ?? row.unitPrice ?? 0) ||
           (qty > 0 ? (Number(row.amount || row.total || 0) / qty) : 0);
-        const amount = Number(row.amount ?? row.total ?? (qty * rate) ?? 0) || 0;
+        const amount = Number(row.amount ?? row.total ?? qty * rate) || 0;
 
         const key = itemName.toLowerCase();
         if (!itemMap.has(key)) {

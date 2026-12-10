@@ -2,7 +2,6 @@ import React from 'react';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 import ProfitAndLossReportView from '../components/views/reports/ProfitAndLossReportView';
-import { formatDateDisplay } from '../utils/dateUtils';
 import itemsStorage from '../utils/itemsStorage';
 import salesStorage from '../utils/salesStorage';
 

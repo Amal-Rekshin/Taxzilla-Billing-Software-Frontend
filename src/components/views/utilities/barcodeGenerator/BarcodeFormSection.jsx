@@ -1,4 +1,4 @@
-import { ChevronDown, Plus, Search } from 'lucide-react';
+import { ChevronDown, Plus } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 function PresetTextField({ label, placeholder, value, onChange, presets }) {

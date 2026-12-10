@@ -125,7 +125,7 @@ export default function ChartOfAccountsView({ onNavigateToCreateSale }) {
   const [invoices, setInvoices] = useState(() => salesStorage.getSaleInvoices());
   const [purchaseBills, setPurchaseBills] = useState(() => salesStorage.getPurchaseBills());
   const [expenses, setExpenses] = useState(() => salesStorage.getExpenses());
-  const [storageTick, setStorageTick] = useState(0);
+  const [, setStorageTick] = useState(0);
 
   useEffect(() => {
     const handleUpdate = () => {

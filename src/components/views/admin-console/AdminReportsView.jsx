@@ -14,7 +14,6 @@ import {
   X
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { useAuth } from '../../../context/AuthContext';
 import api from '../../../services/api';
 import PageSectionHeader from '../../common/PageSectionHeader';
 import { errorUnlessExpected } from '../../../utils/logger';
@@ -61,7 +60,6 @@ const STATUS_OPTIONS = [
 ];
 
 export default function AdminReportsView() {
-  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('user_reports'); // 'user_reports' | 'my_escalations'
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -81,7 +79,7 @@ export default function AdminReportsView() {
 
   // Detail Drawer state
   const [activeReport, setActiveReport] = useState(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [, setLoadingDetail] = useState(false);
   const [replyMessage, setReplyMessage] = useState('');
   const [isInternalNote, setIsInternalNote] = useState(false);
   const [sendingReply, setSendingReply] = useState(false);

@@ -8,7 +8,6 @@ import {
   getStateCode,
   getStateName,
   isIndianState,
-  INDIAN_STATES,
   DEFAULT_INDIAN_STATES,
 } from '../data/indianStates';
 import { resolveGstStateCode, STATE_TO_GST_CODE, GST_CODE_TO_STATE } from '../utils/partiesStorage';

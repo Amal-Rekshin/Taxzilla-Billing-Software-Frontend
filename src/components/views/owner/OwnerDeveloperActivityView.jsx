@@ -44,7 +44,7 @@ export default function OwnerDeveloperActivityView() {
     setTimeout(() => setCopiedField(null), 2000);
   };
 
-  const { data: activityData, isLoading, refetch } = useQuery({
+  const { data: activityData, isLoading } = useQuery({
     queryKey: ['owner', 'developer-activity'],
     queryFn: async () => {
       try {

@@ -24,7 +24,7 @@ import { createPortal } from 'react-dom';
 import TableSkeletonRows from '../../common/TableSkeletonRows';
 import { sortSalesRecords } from '../../../hooks/useSalesCollection';
 import useFirmScopedCollection from '../../../hooks/useFirmScopedCollection';
-import FirmFilter, { FirmFilterStatus } from '../../common/FirmFilter';
+import { FirmFilterStatus } from '../../common/FirmFilter';
 import useOtherFirmGuard from '../../../hooks/useOtherFirmGuard';
 import { DocumentPreviewModal } from '../../../context/PreviewContext';
 import useBankAccounts from '../../../hooks/useBankAccounts';
@@ -133,13 +133,6 @@ export default function PurchaseBillsView({ onNavigateToCreatePurchase }) {
     const balanceDue = Number(selectedBill.balance ?? Math.max(0, billTotal - currentRec));
     const isUuid = (val) => /^[0-9a-fA-F-]{36}$/.test(String(val || ''));
 
-const formatDateInput = (d) => {
-  if (!d) return '';
-  const day = String(d.getDate()).padStart(2, '0');
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const year = d.getFullYear();
-  return `${day}-${month}-${year}`;
-};
     const billIsServerBacked = isUuid(selectedBill.id);
 
     if (billIsServerBacked && paidAmt > balanceDue + 0.005) {
@@ -238,7 +231,7 @@ const formatDateInput = (d) => {
       sessionStorage.setItem('taxzilla_latest_purchase_return', JSON.stringify(returnRecord));
       const existingReturns = JSON.parse(sessionStorage.getItem('taxzilla_sale_returns') || '[]');
       sessionStorage.setItem('taxzilla_sale_returns', JSON.stringify([returnRecord, ...existingReturns]));
-    } catch (e) {}
+    } catch  {}
     salesStorage.addHistory(row.id, {
       action: 'Converted to Return',
       description: `Purchase Return ${returnRecord.refNo} drafted in SessionStorage`,
@@ -256,7 +249,7 @@ const formatDateInput = (d) => {
         date: row.date || new Date().toLocaleDateString('en-GB'),
         vehicleNo: row.vehicleNo || '',
       }));
-    } catch (e) {}
+    } catch  {}
     setActiveModal('challan');
   };
 
@@ -408,7 +401,7 @@ const formatDateInput = (d) => {
   // Column Filters & Sorting State
   const [colFilters, setColFilters] = useState({});
   const [activeFilterCol, setActiveFilterCol] = useState(null);
-  const [filterText, setFilterText] = useState('');
+  const [, setFilterText] = useState('');
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
 
   // Column Resizing State
@@ -431,8 +424,6 @@ const formatDateInput = (d) => {
   const startWidth = useRef(0);
 
   // Inline Editing State
-  const [editingCell, setEditingCell] = useState(null);
-  const [editValue, setEditValue] = useState('');
 
   // --- 2. COLUMN RESIZING HANDLERS ---
   const handleMouseDownResize = (e, colKey) => {
@@ -704,21 +695,6 @@ const formatDateInput = (d) => {
   };
 
   // Inline Cell Editing
-  const handleCellSave = (id, field) => {
-    setRecords((prev) =>
-      prev.map((r) => {
-        if (r.id === id) {
-          let val = editValue;
-          if (['total', 'receivedPaid', 'balance'].includes(field)) {
-            val = parseFloat(editValue) || 0;
-          }
-          return { ...r, [field]: val };
-        }
-        return r;
-      })
-    );
-    setEditingCell(null);
-  };
 
   // Header Cell Renderer
   const renderHeaderCell = (colKey, title, width, filterable = true) => {

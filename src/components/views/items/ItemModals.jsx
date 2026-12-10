@@ -4,7 +4,6 @@ import {
   Plus,
   Search,
   Share2,
-  SlidersHorizontal,
   Trash2,
   X
 } from "lucide-react";

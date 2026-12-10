@@ -67,7 +67,7 @@ export default function DeveloperTenantsView() {
     queryFn: () => api.dev.tenants.list({ search: search || undefined, status: statusFilter }),
   });
 
-  const { data: detailData, isLoading: detailLoading } = useQuery({
+  const { data: detailData } = useQuery({
     queryKey: ['dev', 'tenants', 'detail', activeTenantId],
     queryFn: () => api.dev.tenants.detail(activeTenantId),
     enabled: Boolean(activeTenantId),

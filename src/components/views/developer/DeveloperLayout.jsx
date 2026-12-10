@@ -22,7 +22,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Printer,
-  Settings,
   Shield,
   ShieldCheck,
   Siren,
@@ -32,7 +31,7 @@ import {
   X
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import PageErrorBoundary from '../../common/PageErrorBoundary';
 import useSchedulerPendingCount from '../scheduler/useSchedulerPendingCount';
 import { useAuth } from '../../../context/AuthContext';
@@ -120,7 +119,7 @@ function readViewAsSession() {
       return null;
     }
     return parsed;
-  } catch (_) {
+  } catch  {
     return null;
   }
 }
@@ -136,14 +135,13 @@ function formatRemaining(expiresAt) {
 export default function DeveloperLayout() {
   const auth = useAuth();
   const schedulerPending = useSchedulerPendingCount('developer');
-  const navigate = useNavigate();
   const location = useLocation();
 
   // Sidebar collapse state with localStorage persistence
   const [isCollapsed, setIsCollapsed] = useState(() => {
     try {
       return localStorage.getItem('taxzilla_dev_sidebar_collapsed') === 'true';
-    } catch (_) {
+    } catch  {
       return false;
     }
   });
@@ -156,7 +154,7 @@ export default function DeveloperLayout() {
       const next = !prev;
       try {
         localStorage.setItem('taxzilla_dev_sidebar_collapsed', String(next));
-      } catch (_) {}
+      } catch  {}
       return next;
     });
   };
@@ -193,7 +191,7 @@ export default function DeveloperLayout() {
         if (ctrl.jobsPaused) active.push('Jobs Paused');
         if (ctrl.notificationsPaused) active.push('Notifications Paused');
         setActiveControls(active);
-      } catch (_) {}
+      } catch  {}
     };
     loadControls();
     const poll = setInterval(loadControls, 30000);
@@ -239,7 +237,7 @@ export default function DeveloperLayout() {
       sessionStorage.removeItem('taxzilla_dev_view_as_session');
       sessionStorage.removeItem('taxzilla_dev_view_as_token');
       window.dispatchEvent(new Event('taxzilla-view-as-changed'));
-    } catch (_) {}
+    } catch  {}
     setViewAsSession(null);
   };
 

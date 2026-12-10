@@ -10,7 +10,6 @@ import {
   Download,
   FileText,
   RefreshCw,
-  ShieldAlert,
   TrendingUp,
   Users
 } from 'lucide-react';
@@ -431,7 +430,7 @@ export default function PlatformAnalyticsView({ embedded = false } = {}) {
               {reportData?.summary && Object.keys(reportData.summary).length > 0 && (
                 <div className="flex items-center gap-2 flex-wrap">
                   {Object.entries(reportData.summary)
-                    .filter(([k, v]) => typeof v === 'number' || typeof v === 'string')
+                    .filter(([, v]) => typeof v === 'number' || typeof v === 'string')
                     .map(([k, v]) => (
                       <div
                         key={k}

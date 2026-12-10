@@ -161,7 +161,7 @@ export default function DeveloperHealthView() {
           } else {
             refetchHealth();
           }
-        } catch (_) {
+        } catch  {
           if (pollCount >= maxPolls) {
             clearInterval(pollTimer);
             setBackupLoading(false);
@@ -246,7 +246,7 @@ export default function DeveloperHealthView() {
 
   const services = useMemo(() => {
     if (Array.isArray(health?.components)) {
-      return health.components.map((c, i) =>
+      return health.components.map((c) =>
         parseComponent(
           c,
           c.name,
@@ -257,7 +257,7 @@ export default function DeveloperHealthView() {
       );
     }
     if (Array.isArray(health?.services)) {
-      return health.services.map((c, i) =>
+      return health.services.map((c) =>
         parseComponent(
           c,
           c.name,
@@ -412,20 +412,13 @@ export default function DeveloperHealthView() {
 
   const currentMetric = metricConfigs[activeMetric] || metricConfigs.rpm;
 
-  const navigateToService = (key) => {
-    setInternalKey(key);
-    setSearchParams({ service: key });
-    try {
-      navigate(`/developer/health?service=${key}`);
-    } catch (_) {}
-  };
 
   const navigateBackToOverview = () => {
     setInternalKey(null);
     setSearchParams({});
     try {
       navigate('/developer/health');
-    } catch (_) {}
+    } catch  {}
   };
 
   /* ========================================================================

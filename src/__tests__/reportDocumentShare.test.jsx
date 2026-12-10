@@ -2,7 +2,6 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import ReportDocumentShareModal from '../components/common/ReportDocumentShareModal';
 import DayBookReportView from '../components/views/reports/DayBookReportView';
 import { createDocumentPdf } from '../documents/documentService';
 import api from '../services/api';

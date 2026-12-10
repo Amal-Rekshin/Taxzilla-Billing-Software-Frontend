@@ -17,7 +17,7 @@ export function useTableResize(initialWidths = {}, tableId = null, minWidth = 70
         if (saved) {
           return { ...initialWidths, ...JSON.parse(saved) };
         }
-      } catch (e) {
+      } catch  {
         // ignore storage parse errors
       }
     }
@@ -32,7 +32,7 @@ export function useTableResize(initialWidths = {}, tableId = null, minWidth = 70
       if (tableId && typeof window !== 'undefined') {
         try {
           sessionStorage.setItem(`taxzilla_col_widths_${tableId}`, JSON.stringify(widths));
-        } catch (e) {
+        } catch  {
           // ignore
         }
       }

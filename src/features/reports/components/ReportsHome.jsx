@@ -6,14 +6,13 @@ import ReportActionMenu from '../actions/ReportActionMenu';
 import { filterCatalog, getReport, reportPath } from '../reportCatalog';
 import ReportEmptyState from './ReportEmptyState';
 import ReportPageLayout from './ReportPageLayout';
-import ReportSearchInput from './ReportSearchInput';
 
 /**
  * Reports home. Wide containers show every category as a card with its reports listed; narrow containers show the
  * same categories as accordions. Each report opens its own page.
  */
 
-export default function ReportsHome({ categories, search, onSearchChange }) {
+export default function ReportsHome({ categories, search }) {
   const [openKeys, setOpenKeys] = useState(() => new Set());
   const filtered = filterCatalog(categories, search);
   const searching = search.trim().length > 0;

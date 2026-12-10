@@ -13,7 +13,7 @@ import { useMemo, useRef, useState } from 'react';
 import TableSkeletonRows from '../../common/TableSkeletonRows';
 import { sortSalesRecords } from '../../../hooks/useSalesCollection';
 import useFirmScopedCollection from '../../../hooks/useFirmScopedCollection';
-import FirmFilter, { FirmFilterStatus } from '../../common/FirmFilter';
+import { FirmFilterStatus } from '../../common/FirmFilter';
 import useOtherFirmGuard from '../../../hooks/useOtherFirmGuard';
 import {
   getLiveDatePresets,
@@ -78,7 +78,7 @@ export default function PaymentOutView({ onNavigateToCreatePaymentOut }) {
   // Column Filters & Sorting State
   const [colFilters, setColFilters] = useState({});
   const [activeFilterCol, setActiveFilterCol] = useState(null);
-  const [filterText, setFilterText] = useState('');
+  const [, setFilterText] = useState('');
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
 
   // Column Resizing State
@@ -100,8 +100,6 @@ export default function PaymentOutView({ onNavigateToCreatePaymentOut }) {
   const startX = useRef(0);
   const startWidth = useRef(0);
 
-  const [editingCell, setEditingCell] = useState(null);
-  const [editValue, setEditValue] = useState('');
 
   const handleMouseDownResize = (e, colKey) => {
     e.preventDefault();
@@ -305,21 +303,6 @@ export default function PaymentOutView({ onNavigateToCreatePaymentOut }) {
 
   const handlePrint = (row) => printDocument(row, 'payment-out');
 
-  const handleCellSave = (id, field) => {
-    setRecords((prev) =>
-      prev.map((r) => {
-        if (r.id === id) {
-          let val = editValue;
-          if (['total', 'receivedPaid', 'balance'].includes(field)) {
-            val = parseFloat(editValue) || 0;
-          }
-          return { ...r, [field]: val };
-        }
-        return r;
-      })
-    );
-    setEditingCell(null);
-  };
 
   const renderHeaderCell = (colKey, title, width, filterable = true) => {
     const isSorted = sortConfig.key === colKey;

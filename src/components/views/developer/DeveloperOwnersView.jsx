@@ -3,7 +3,6 @@ import { AlertCircle, Ban, Check, CheckCircle2, Copy, ExternalLink, Eye, EyeOff,
 import { useState } from 'react';
 import { resolveFrontendLink } from '../../../config/env';
 import api from '../../../services/api';
-import { BACKEND_ENV_USERS } from '../../../utils/envUsers';
 import { formatPhoneInput, getPhoneMaxLength, isValidPhone } from '../../../utils/validationUtils';
 import PageSectionHeader from '../../common/PageSectionHeader';
 

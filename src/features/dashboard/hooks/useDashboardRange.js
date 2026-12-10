@@ -43,7 +43,7 @@ export function useDashboardRange() {
   const customTo = urlTo || '';
   const hiddenWidgets = normalizeHiddenWidgets(preferences?.hiddenWidgets);
 
-  const prefMutation = useMutation({
+  const _prefMutation = useMutation({
     mutationFn: (payload) => dashboardApi.updatePreferences(payload),
     onSuccess: (data) => {
       // A widget toggle may still be on its way to the server: keep it instead of the list this response carries.

@@ -1,4 +1,4 @@
-import { Activity, AlertTriangle, ArrowRight, Crown, Eye, ShieldAlert, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Eye, ShieldAlert, X } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Navigate, Outlet, useNavigate } from 'react-router-dom';
 import PageErrorBoundary from '../../common/PageErrorBoundary';
@@ -6,7 +6,6 @@ import { useAuth } from '../../../context/AuthContext';
 import api, { authStore } from '../../../services/api';
 import { isSubDayExpiry, parseExpiryTargetMs } from '../../../utils/expiryCountdown';
 import LiveExpiryCountdown from '../../common/LiveExpiryCountdown';
-import SuperAdminBreadcrumbs from './SuperAdminBreadcrumbs';
 
 export default function SuperAdminLayout() {
   const auth = useAuth();
@@ -14,9 +13,9 @@ export default function SuperAdminLayout() {
   const navigate = useNavigate();
   const [viewAsSession, setViewAsSession] = useState(null);
   // Platform mode from GET /api/system/status; null until it answers, UNKNOWN if it fails (never assumed UP).
-  const [healthStatus, setHealthStatus] = useState(null);
+  const [, setHealthStatus] = useState(null);
   const [subscription, setSubscription] = useState(null);
-  const [subLoading, setSubLoading] = useState(true);
+  const [, setSubLoading] = useState(true);
 
   const loadSubscription = useCallback(async (isMountedCheck = () => typeof window !== 'undefined') => {
     if (!isSuperAdmin || !authStore.getToken()) return;
@@ -55,7 +54,7 @@ export default function SuperAdminLayout() {
         if (mounted) {
           setHealthStatus(!health ? 'UNKNOWN' : health.maintenance ? 'MAINTENANCE' : health.readOnly ? 'READ-ONLY' : 'UP');
         }
-      } catch (_) {
+      } catch  {
         if (mounted) setHealthStatus('UNKNOWN');
       }
     };
