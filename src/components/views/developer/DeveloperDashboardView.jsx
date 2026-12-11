@@ -517,17 +517,45 @@ export default function DeveloperDashboardView() {
   const overallStatus = systemHealth?.overallStatus || publicHealth?.status || 'UP';
 
   // Metrics series data for chart (real snapshots only — never fabricated)
-  const seriesData = useMemo(() => {
+  const { seriesData, axisLabelMap, tooltipLabelMap } = useMemo(() => {
     if (!metricsData?.series || !Array.isArray(metricsData.series) || metricsData.series.length === 0) {
-      return [];
+      return { seriesData: [], axisLabelMap: new Map(), tooltipLabelMap: new Map() };
     }
-    return metricsData.series.map((pt) => ({
-      time: new Date(pt.createdAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      rpm: pt.requestsPerMinute || 0,
-      latency: pt.p95LatencyMs || 0,
-      cpu: pt.cpuUsage || 0,
-    }));
-  }, [metricsData]);
+    const effectiveRange = metricsData?.range || range;
+    const axisFormatter = new Intl.DateTimeFormat(
+      undefined,
+      effectiveRange === '24h'
+        ? { hour: '2-digit', minute: '2-digit' }
+        : effectiveRange === '7d'
+          ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }
+          : { month: 'short', day: 'numeric' }
+    );
+    const tooltipFormatter = new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const nextAxisMap = new Map();
+    const nextTooltipMap = new Map();
+    const points = metricsData.series.map((pt, idx) => {
+      const date = new Date(pt.createdAt || Date.now());
+      const key = pt.createdAt ? `${pt.createdAt}-${idx}` : `pt-${idx}`;
+      const axisLabel = axisFormatter.format(date);
+      const tooltipLabel = tooltipFormatter.format(date);
+      nextAxisMap.set(key, axisLabel);
+      nextTooltipMap.set(key, tooltipLabel);
+      return {
+        key,
+        time: axisLabel,
+        fullTime: tooltipLabel,
+        rpm: pt.requestsPerMinute || 0,
+        latency: pt.p95LatencyMs || 0,
+        cpu: pt.cpuUsage || 0,
+      };
+    });
+    return { seriesData: points, axisLabelMap: nextAxisMap, tooltipLabelMap: nextTooltipMap };
+  }, [metricsData, range]);
 
   const p95Latency = metricsData?.summary?.p95LatencyMs ?? 0;
   const errorRate = metricsData?.summary?.errorRate ?? 0.0;
@@ -773,7 +801,15 @@ export default function DeveloperDashboardView() {
                       <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <XAxis dataKey="time" stroke="#64748b" fontSize={10} tickLine={false} axisLine={false} />
+                  <XAxis
+                    dataKey="key"
+                    stroke="#64748b"
+                    fontSize={10}
+                    tickLine={false}
+                    axisLine={false}
+                    minTickGap={36}
+                    tickFormatter={(val) => axisLabelMap.get(val) ?? val}
+                  />
                   <YAxis stroke="#64748b" fontSize={10} tickLine={false} axisLine={false} />
                   <Tooltip
                     contentStyle={{
@@ -784,8 +820,23 @@ export default function DeveloperDashboardView() {
                       color: '#f8fafc',
                     }}
                     itemStyle={{ color: '#c084fc' }}
+                    labelFormatter={(val) => tooltipLabelMap.get(val) ?? val}
                   />
-                  <Area type="monotone" dataKey="rpm" stroke="#8b5cf6" strokeWidth={2} fillOpacity={1} fill="url(#colorRpm)" />
+                  <Area
+                    type="monotone"
+                    dataKey="rpm"
+                    stroke="#8b5cf6"
+                    strokeWidth={2}
+                    dot={{
+                      r: seriesData.length > 80 ? 2 : 3,
+                      fill: '#c4b5fd',
+                      stroke: '#7c3aed',
+                      strokeWidth: 1,
+                    }}
+                    activeDot={{ r: 5, fill: '#fff', stroke: '#8b5cf6', strokeWidth: 2 }}
+                    fillOpacity={1}
+                    fill="url(#colorRpm)"
+                  />
                 </AreaChart>
               </ResponsiveContainer>
             ) : (

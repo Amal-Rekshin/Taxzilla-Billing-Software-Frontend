@@ -279,7 +279,7 @@ export default function FirmPicker() {
                       <div>
                         <div className="font-bold">All Firms (Hierarchy Consolidated)</div>
                         <div className="text-[10px] text-purple-700/80 font-normal">
-                          Consolidated transactions, sales, items & parties ({firmCountLabel})
+                          Consolidated All Datas ({firmCountLabel})
                         </div>
                       </div>
                     </div>
