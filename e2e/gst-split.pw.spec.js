@@ -176,11 +176,11 @@ test('Tamil Nadu company -> Karnataka party: the print shows IGST only', async (
 
   const frame = await printSavedInvoice(page);
   await expect(frame.getByTestId('place-of-supply')).toHaveText('Karnataka (29)');
-  // Items table: an IGST column and no CGST / SGST columns.
-  const header = frame.locator('thead');
-  await expect(header).toContainText('IGST');
-  await expect(header).not.toContainText('CGST');
-  await expect(header).not.toContainText('SGST');
+  // Table headers (the item table and the HSN tax summary, which carries the split): IGST, and no CGST / SGST anywhere.
+  const header = (await frame.locator('thead').allInnerTexts()).join(' | ');
+  expect(header).toContain('IGST');
+  expect(header).not.toContain('CGST');
+  expect(header).not.toContain('SGST');
   // Totals: IGST only, from the stored values.
   await expect(frame.getByTestId('summary-igst')).toContainText('66.00');
   await expect(frame.getByTestId('summary-cgst')).toHaveCount(0);
@@ -198,10 +198,10 @@ test('Tamil Nadu company -> Tamil Nadu party: the print shows CGST and SGST only
 
   const frame = await printSavedInvoice(page);
   await expect(frame.getByTestId('place-of-supply')).toHaveText('Tamil Nadu (33)');
-  const header = frame.locator('thead');
-  await expect(header).toContainText('CGST');
-  await expect(header).toContainText('SGST');
-  await expect(header).not.toContainText('IGST');
+  const header = (await frame.locator('thead').allInnerTexts()).join(' | ');
+  expect(header).toContain('CGST');
+  expect(header).toContain('SGST');
+  expect(header).not.toContain('IGST');
   await expect(frame.getByTestId('summary-cgst')).toContainText('33.00'); // half the tax each
   await expect(frame.getByTestId('summary-sgst')).toContainText('33.00');
   await expect(frame.getByTestId('summary-igst')).toHaveCount(0);

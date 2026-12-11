@@ -26,6 +26,7 @@ import {
   X
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { resolveFrontendLink } from '../../../config/env';
 import api from '../../../services/api';
 import { formatPhoneInput, getPhoneMaxLength, isValidPhone } from '../../../utils/validationUtils';
 import PageSectionHeader from '../../common/PageSectionHeader';
@@ -99,7 +100,7 @@ export default function OwnerSuperAdminsView() {
   };
 
   // Queries - Load ALL Super Admins in a single call
-  const { data: superAdminsResponse, isLoading, isFetching } = useQuery({
+  const { data: superAdminsResponse, isLoading } = useQuery({
     queryKey: ['owner', 'super-admins', 'all'],
     queryFn: () => api.owner.superAdmins.list({ unpaged: true, size: 10000 }),
   });
@@ -150,7 +151,6 @@ export default function OwnerSuperAdminsView() {
     return filteredSuperAdmins.slice(start, start + numericPageSize);
   }, [filteredSuperAdmins, isAll, page, numericPageSize]);
 
-  const totalElements = allSuperAdmins.length;
 
   useEffect(() => {
     setPage(0);
@@ -248,10 +248,11 @@ export default function OwnerSuperAdminsView() {
         stepUp.stepUpToken
       );
 
-      const generatedLink =
+      const rawGeneratedLink =
         createdRes?.passwordSettingLink ||
         createdRes?.setupLink ||
-        (createdRes?.rawToken ? `${window.location.origin}/setup-password?token=${createdRes.rawToken}` : '');
+        (createdRes?.rawToken ? `/setup-password?token=${createdRes.rawToken}` : '');
+      const generatedLink = resolveFrontendLink(rawGeneratedLink);
 
       const createdName = createdRes?.name || createForm.name.trim();
       const createdEmail = createdRes?.email || createForm.email.trim();
@@ -308,11 +309,12 @@ export default function OwnerSuperAdminsView() {
         setFeedback(`Super Admin ${actionModal.name} reactivated.`);
       } else if (actionModal.type === 'resetPassword') {
         const resetRes = await api.owner.superAdmins.resetPassword(actionModal.id, { reason: reason.trim() }, stepUpToken);
-        const resetLink =
+        const rawResetLink =
           resetRes?.passwordSettingLink ||
           resetRes?.resetLink ||
           resetRes?.setupLink ||
-          (resetRes?.rawToken ? `${window.location.origin}/reset-password?token=${resetRes.rawToken}` : '');
+          (resetRes?.rawToken ? `/reset-password?token=${resetRes.rawToken}` : '');
+        const resetLink = resolveFrontendLink(rawResetLink);
         setFeedback(`Password reset link generated for ${actionModal.name}.`);
         if (resetLink) {
           setSetupLinkModal({
@@ -770,7 +772,7 @@ export default function OwnerSuperAdminsView() {
                 type="button"
                 onClick={() => {
                   setError(null);
-                  setActionModal({ type: 'resetPassword', id: detailData.id, name: detailData.name });
+                  setActionModal({ type: 'resetPassword', id: detailData.id, name: detailData.name, email: detailData.email });
                 }}
                 className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 border border-slate-200 cursor-pointer transition-colors"
               >
@@ -1348,6 +1350,15 @@ export default function OwnerSuperAdminsView() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {error && (
+                <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-start justify-between gap-2">
+                  <span>{error}</span>
+                  <button type="button" onClick={() => setError(null)} className="text-rose-400 hover:text-rose-600 shrink-0 cursor-pointer">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               <div className="p-3 bg-purple-50 border border-purple-100 rounded-xl text-[#753C8D] text-[11px]">
                 The role will always be <strong>SUPER_ADMIN</strong> with creator set to your Owner account. An invitation email with a secure link to set their initial password will be sent.
               </div>
@@ -1510,6 +1521,15 @@ export default function OwnerSuperAdminsView() {
               </div>
             </div>
 
+            {error && (
+              <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-start justify-between gap-2">
+                <span>{error}</span>
+                <button type="button" onClick={() => setError(null)} className="text-rose-400 hover:text-rose-600 shrink-0 cursor-pointer">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             {actionModal.type === 'suspend' && (
               <p className="text-[11px] text-slate-500 bg-amber-50 border border-amber-200 rounded-xl p-3">
                 Suspending this Super Admin will revoke all their active sessions and flag all their managed Admins for reassignment. The Admins will remain active.
@@ -1605,6 +1625,15 @@ export default function OwnerSuperAdminsView() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {error && (
+              <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-start justify-between gap-2">
+                <span>{error}</span>
+                <button type="button" onClick={() => setError(null)} className="text-rose-400 hover:text-rose-600 shrink-0 cursor-pointer">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
             <p className="text-xs text-slate-500">
               Grant complimentary or extended portal access to Super Admin{' '}

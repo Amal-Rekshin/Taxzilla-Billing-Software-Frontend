@@ -601,7 +601,6 @@ export default function DeveloperEmergencyControlsView() {
         return;
       }
       if (isAbortError(err) || controller.signal.aborted) {
-        console.log('[DeveloperEmergencyControlsView] Action cancelled by developer');
         setFeedback('Emergency action cancelled.');
         return;
       }
@@ -660,8 +659,6 @@ export default function DeveloperEmergencyControlsView() {
     const Icon = activeControl.icon;
     const isMaintenance = activeControl.id === 'maintenance';
     const isReadOnly = activeControl.id === 'readOnly';
-    const isJobs = activeControl.id === 'jobsPaused';
-    const isNotifications = activeControl.id === 'notificationsPaused';
 
     return (
       <div className="space-y-6 animate-in fade-in">

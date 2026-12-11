@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { scopeCss } from './documentLayout';
-import { layoutLoaded, quickPages } from './documentService';
+import { layoutCopies, layoutLoaded, quickPages } from './documentService';
 import { MM_TO_PX } from './pageSetup';
 
 /**
@@ -9,7 +9,7 @@ import { MM_TO_PX } from './pageSetup';
  * `record` must be loaded (with its lines). Either `draft` (unsaved settings of the designer) or `layout` (pages made
  * by the caller, e.g. a report) may be given.
  */
-export default function DocumentPages({ record, type = 'sale', printer, draft = null, config = null, thermal = null, layout: given = null, scale = null, revision = 0, onLayout }) {
+export default function DocumentPages({ record, type = 'sale', printer, draft = null, config = null, thermal = null, layout: given = null, scale = null, revision = 0, showCopies = false, onLayout }) {
   const scope = `tzp${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const hostRef = useRef(null);
   const [width, setWidth] = useState(0);
@@ -18,21 +18,24 @@ export default function DocumentPages({ record, type = 'sale', printer, draft = 
   const first = useMemo(() => {
     if (given) return { layout: given };
     try {
-      return quickPages(record, type, { printer, draft, config, thermal });
+      return quickPages(record, type, { printer, draft, config, thermal, showCopies });
     } catch (err) {
       return { error: err };
     }
     // `revision` changes when saved settings change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [record, type, printer, draft, config, thermal, given, revision]);
+  }, [record, type, printer, draft, config, thermal, given, revision, showCopies]);
 
   useEffect(() => {
     if (given || first.error) return undefined;
     let cancelled = false;
     const timer = setTimeout(() => {
-      layoutLoaded(record, type, { printer, draft, config, thermal })
-        .then((job) => {
-          if (!cancelled) setPaged({ source: first, layout: job.layout });
+      const job = showCopies
+        ? layoutCopies(record, type, { printer, draft, config, thermal })
+        : layoutLoaded(record, type, { printer, draft, config, thermal });
+      job
+        .then((res) => {
+          if (!cancelled) setPaged({ source: first, layout: res.layout });
         })
         .catch(() => null); // the unpaginated page stays on screen
     }, draft || thermal ? 150 : 0);
@@ -40,7 +43,7 @@ export default function DocumentPages({ record, type = 'sale', printer, draft = 
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [first, given, record, type, printer, draft, config, thermal]);
+  }, [first, given, record, type, printer, draft, config, thermal, showCopies]);
 
   const layout = paged?.source === first ? paged.layout : first.layout;
 

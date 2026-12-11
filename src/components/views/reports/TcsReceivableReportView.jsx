@@ -26,12 +26,11 @@ export default function TcsReceivableReportView() {
   const [activeFilterCol, setActiveFilterCol] = useState(null);
   const [colFilters, setColFilters] = useState({});
   const [toastMessage, setToastMessage] = useState('');
-  const [isPeriodOpen, setIsPeriodOpen] = useState(false);
-  const [isFirmOpen, setIsFirmOpen] = useState(false);
+  const [, setIsPeriodOpen] = useState(false);
   const [selectedEntry, setSelectedEntry] = useState(null);
 
   // TCS Receivable dataset - default empty 
-  const [tcsData, setTcsData] = useState([]);
+  const [tcsData] = useState([]);
 
 
   const showToast = (msg) => {

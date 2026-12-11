@@ -239,7 +239,9 @@ export default function EndpointDocumentationTab({
             </div>
           </div>
 
-          <pre className="p-3 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs text-emerald-300 overflow-x-auto">
+          <pre className={`p-3 rounded-xl border font-mono text-xs overflow-x-auto ${
+            isDark ? 'bg-slate-950 border-slate-800 text-emerald-300' : 'bg-slate-50 border-slate-200 text-slate-800'
+          }`}>
             {sampleRequest}
           </pre>
         </div>
@@ -264,7 +266,9 @@ export default function EndpointDocumentationTab({
             </button>
           </div>
 
-          <pre className="p-3 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs text-emerald-300/90 overflow-x-auto">
+          <pre className={`p-3 rounded-xl border font-mono text-xs overflow-x-auto ${
+            isDark ? 'bg-slate-950 border-slate-800 text-emerald-300/90' : 'bg-slate-50 border-slate-200 text-slate-800'
+          }`}>
             {sampleResponse}
           </pre>
         </div>

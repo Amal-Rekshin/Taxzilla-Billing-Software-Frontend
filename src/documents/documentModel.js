@@ -307,7 +307,7 @@ export function buildDocumentModel(record = {}, type = 'sale', config = {}) {
     notes: firstText(record.notes, record.description === partyName ? '' : record.description),
     terms: def.terms ? firstText(record.terms, config.termsText, settings.termsAndConditionsText) : firstText(record.terms),
     signatureImage: config.signatureImage || profile.signatureImage || '',
-    receiver: Boolean(def.receiver) || Boolean(settings.printReceivedBy),
+    receiver: Boolean(def.receiver),
     watermark: cancelled ? 'CANCELLED' : firstText(record.__sample ? 'SAMPLE' : ''),
     sections: null,
   };

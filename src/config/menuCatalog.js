@@ -54,7 +54,7 @@ export const MENU_CATALOG = [
       { key: 'sale.taxzilla-pos', parentKey: 'sale', label: 'Taxzilla POS', route: '/taxzilla-pos', sortOrder: 49 },
       { key: 'sale.job-work-out', parentKey: 'sale', label: 'Job Work Out (Challan)', route: '/job-work-out', sortOrder: 50 },
       { key: 'sale.sales-graph', parentKey: 'sale', label: 'Sales Graph', route: '/sales-graph', sortOrder: 51 },
-      { key: 'sale.gst-model-documents', parentKey: 'sale', label: 'GST Model Documents', route: '/gst-model-documents', sortOrder: 52 },
+      // { key: 'sale.gst-model-documents', parentKey: 'sale', label: 'GST Model Documents', route: '/gst-model-documents', sortOrder: 52 },
     ],
   },
   {

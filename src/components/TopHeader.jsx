@@ -1,9 +1,10 @@
 import { Mail, Menu, Phone } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import FirmPicker from './common/FirmPicker';
+import FinancialYearPicker from './common/FinancialYearPicker';
 import NotificationBell from './common/NotificationBell';
 
-export default function TopHeader({ onLogout, onNavigate }) {
+export default function TopHeader({ onNavigate }) {
   const [supportInfo, setSupportInfo] = useState(() => {
     try {
       const saved = localStorage.getItem('taxzilla_platform_settings');
@@ -75,9 +76,10 @@ export default function TopHeader({ onLogout, onNavigate }) {
         ) : null}
       </div>
 
-      {/* Right controls: Notifications + Firm Selector */}
+      {/* Right controls: Notifications + Financial Year Selector + Firm Selector */}
       <div className="flex items-center gap-2 sm:gap-3">
         <NotificationBell onNavigate={onNavigate} />
+        <FinancialYearPicker onNavigate={onNavigate} />
         <FirmPicker />
       </div>
     </header>

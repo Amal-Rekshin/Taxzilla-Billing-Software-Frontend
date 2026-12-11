@@ -37,7 +37,7 @@ export default function StockDetailReportView() {
   };
   const { godownNames } = useGodowns();
   const [selectedGodown, setSelectedGodown] = useState('All Godown');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery] = useState('');
   const [activeFilterCol, setActiveFilterCol] = useState(null);
   const [colFilters, setColFilters] = useState({});
   const [toastMessage, setToastMessage] = useState('');

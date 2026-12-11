@@ -15,7 +15,16 @@ export default class ErrorBoundary extends Component {
       hasError: false,
       error: null,
       errorInfo: null,
+      resetKey: props.resetKey,
     };
+  }
+
+  // A new resetKey (e.g. another page) clears the error before the next render.
+  static getDerivedStateFromProps(props, state) {
+    if (props.resetKey !== state.resetKey) {
+      return { resetKey: props.resetKey, hasError: false, error: null, errorInfo: null };
+    }
+    return null;
   }
 
   static getDerivedStateFromError(error) {
@@ -61,12 +70,6 @@ export default class ErrorBoundary extends Component {
     window.removeEventListener('popstate', this.handlePopState);
   }
 
-  componentDidUpdate(prevProps) {
-    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ hasError: false, error: null, errorInfo: null });
-    }
-  }
-
   static isStaleModuleError(error) {
     const msg = error?.message || '';
     return (
@@ -97,10 +100,7 @@ export default class ErrorBoundary extends Component {
   };
 
   handleBackToHome = () => {
-    this.state = { hasError: false, error: null, errorInfo: null };
-    try {
-      this.setState({ hasError: false, error: null, errorInfo: null });
-    } catch {}
+    this.setState({ hasError: false, error: null, errorInfo: null });
     if (typeof this.props.onBackToHome === 'function') {
       try {
         this.props.onBackToHome();
@@ -121,10 +121,7 @@ export default class ErrorBoundary extends Component {
   };
 
   handleGoBack = () => {
-    this.state = { hasError: false, error: null, errorInfo: null };
-    try {
-      this.setState({ hasError: false, error: null, errorInfo: null });
-    } catch {}
+    this.setState({ hasError: false, error: null, errorInfo: null });
     if (typeof this.props.onGoBack === 'function') {
       try {
         this.props.onGoBack();

@@ -3,6 +3,8 @@ import { AlertTriangle, AlertOctagon, Phone, Mail, Sparkles } from 'lucide-react
 import { useDashboardQuery } from '../hooks/useDashboardQuery';
 import { useDashboardPermissions } from '../hooks/useDashboardPermissions';
 import { dashboardApi } from '../api/dashboardApi';
+import LiveExpiryCountdown from '../../../components/common/LiveExpiryCountdown';
+import { isSubDayExpiry, parseExpiryTargetMs } from '../../../utils/expiryCountdown';
 
 
 export function PlanBanner({ className = '' }) {
@@ -23,6 +25,8 @@ export function PlanBanner({ className = '' }) {
 
   const {
     planName = 'Standard Plan',
+    status: planStatus,
+    currentPeriodEnd,
     daysRemaining = 0,
     isExpired = false,
     urgency = 'NEUTRAL',
@@ -30,9 +34,21 @@ export function PlanBanner({ className = '' }) {
     supportPhone,
   } = data;
 
+  const normalizedPlanStatus = String(planStatus || '').toUpperCase();
+  const targetMs = parseExpiryTargetMs(
+    currentPeriodEnd,
+    !isExpired && normalizedPlanStatus !== 'EXPIRED' && daysRemaining === 0 ? 0 : null
+  );
+  const hasExpired = Boolean(
+    isExpired ||
+      normalizedPlanStatus === 'EXPIRED' ||
+      (targetMs !== null && targetMs <= Date.now())
+  );
+  const subDayExpiring = !hasExpired && isSubDayExpiry(currentPeriodEnd, daysRemaining);
+
   // Show banner only when renewal is approaching or expired
   const shouldShow =
-    isExpired ||
+    hasExpired ||
     urgency === 'CRITICAL' ||
     urgency === 'WARNING' ||
     daysRemaining < 7;
@@ -42,22 +58,35 @@ export function PlanBanner({ className = '' }) {
   let containerClass = 'border-indigo-100 bg-indigo-50/50 text-indigo-900';
   let badgeClass = 'bg-indigo-100 text-indigo-700 font-semibold';
   let title = `Plan: ${planName}`;
-  let message = `Your subscription is active with ${daysRemaining} days remaining.`;
+  let message = `Your subscription is active with ${daysRemaining} day${daysRemaining === 1 ? '' : 's'} remaining.`;
   let status = 'ACTIVE';
   let Icon = Sparkles;
 
-  if (isExpired || urgency === 'CRITICAL') {
+  if (hasExpired) {
     containerClass = 'border-rose-300 bg-rose-50/90 text-rose-900';
     badgeClass = 'bg-rose-200 text-rose-900 font-bold';
     title = 'Subscription Expired';
     message = 'Your subscription has expired. Please contact support or your Super Admin to renew.';
     status = 'EXPIRED';
     Icon = AlertOctagon;
-  } else if (urgency === 'WARNING') {
+  } else if (urgency === 'CRITICAL' || urgency === 'WARNING' || subDayExpiring || daysRemaining < 7) {
     containerClass = 'border-amber-300 bg-amber-50/90 text-amber-900';
     badgeClass = 'bg-amber-200 text-amber-900 font-bold';
     title = 'Subscription Expiring Soon';
-    message = `Your ${planName} plan expires in ${daysRemaining} days. Contact support to renew before access is interrupted.`;
+    message = subDayExpiring ? (
+      <>
+        Your {planName} plan expires in{' '}
+        <LiveExpiryCountdown
+          target={currentPeriodEnd}
+          daysRemaining={daysRemaining}
+          expiredLabel="Expired"
+          className="font-bold"
+        />
+        . Contact support to renew before access is interrupted.
+      </>
+    ) : (
+      `Your ${planName} plan expires in ${daysRemaining} day${daysRemaining === 1 ? '' : 's'}. Contact support to renew before access is interrupted.`
+    );
     status = 'EXPIRING';
     Icon = AlertTriangle;
   }

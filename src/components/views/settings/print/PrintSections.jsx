@@ -8,7 +8,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import React from 'react';
-import { templateImagesMap } from '../../../../assets/Templates';
+import { defaultTemplatesList, templateImagesMap } from '../../../../assets/Templates';
 import { COLOR_FIELDS, PREDEFINED_PALETTES } from '../../../../utils/documentDataService';
 import { formatGstinInput, formatPhoneInput, getPhoneMaxLength, GSTIN_MAX_LENGTH } from '../../../../utils/validationUtils';
 
@@ -288,12 +288,54 @@ export function PageSetupSection({ config, onChange }) {
 }
 
 // ─── 3. Document Layout Section ─────────────────────────────────────────────
-export function DocumentLayoutSection({ config, onChange }) {
+export function DocumentLayoutSection({ config, onChange, templatesList = defaultTemplatesList }) {
+  const selectedTemplate = config.activeTemplate || 'tally';
+
   return (
     <div className="space-y-4">
       <div className="border-b border-slate-200 pb-2">
-        <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Document Structure & Positioning</h4>
-        <p className="text-[11px] text-slate-500">Configure visual arrangement of header, party info, and footer</p>
+        <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Template Style &amp; Document Structure</h4>
+        <p className="text-[11px] text-slate-500">Choose your invoice layout template and arrange header, party info, and footer</p>
+      </div>
+
+      {/* Template Selector */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <label className="text-xs font-bold text-slate-700">Document Template</label>
+          <span className="text-[11px] font-semibold text-theme-purple">
+            {templatesList.find((t) => t.id === selectedTemplate)?.name || selectedTemplate}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 @sm/editor:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
+          {templatesList.map((tmpl) => {
+            const isSelected = selectedTemplate === tmpl.id;
+            const img = tmpl.image || templateImagesMap[tmpl.id] || templateImagesMap.template1;
+            return (
+              <button
+                key={tmpl.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => onChange('activeTemplate', tmpl.id)}
+                className={`p-2 border rounded-lg cursor-pointer text-left transition bg-white relative ${
+                  isSelected
+                    ? 'border-theme-purple ring-2 ring-theme-purple/20 shadow-xs bg-brand-purple-bg/40'
+                    : 'border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                <div className="w-full h-16 bg-slate-100 rounded border border-slate-200 overflow-hidden mb-1.5 flex items-center justify-center relative">
+                  <img src={img} alt={tmpl.name} className="w-full h-full object-cover object-top" />
+                  {isSelected && (
+                    <span className="absolute top-1 right-1 bg-emerald-500 text-white rounded-full p-0.5 shadow-xs">
+                      <CheckIcon className="w-3 h-3" />
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] font-bold text-slate-800 block truncate">{tmpl.name}</span>
+                {tmpl.subtitle && <span className="text-[10px] text-slate-500 block truncate">{tmpl.subtitle}</span>}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 @xs/editor:grid-cols-2 gap-4 text-xs">
@@ -1220,8 +1262,10 @@ export function PrintBehaviorSection({ config, onChange }) {
           <label className="font-semibold text-slate-700 block mb-1">Extra space on Top of PDF (mm)</label>
           <input
             type="number"
+            min={0}
+            max={100}
             value={config.extraSpacePdf ?? 0}
-            onChange={(e) => onChange('extraSpacePdf', Number(e.target.value))}
+            onChange={(e) => onChange('extraSpacePdf', e.target.value === '' ? '' : Number(e.target.value))}
             className="w-full border border-slate-300 rounded px-2.5 py-1.5 font-bold bg-white outline-none"
             placeholder="0"
           />

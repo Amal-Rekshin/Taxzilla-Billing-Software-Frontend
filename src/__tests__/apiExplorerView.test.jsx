@@ -388,4 +388,43 @@ describe('Phase 4 Frontend API Explorer Components', () => {
     const card = container.querySelector('.bg-white');
     expect(card).not.toBeNull();
   });
+
+  it('ResponseViewer wraps long unbroken tokens in both Pretty and Raw modes inside its container', async () => {
+    const longTokenResponse = {
+      status: 200,
+      durationMs: 18,
+      sizeBytes: 640,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.' + 'a'.repeat(240),
+        permissions: ['coupon.apply', 'org.create', 'org.suspend'],
+      }),
+      isError: false,
+    };
+
+    await act(async () => {
+      root.render(<ResponseViewer response={longTokenResponse} isDark={false} />);
+    });
+
+    const prettyPre = container.querySelector('pre');
+    expect(prettyPre).not.toBeNull();
+    expect(prettyPre.className).toContain('whitespace-pre-wrap');
+    expect(prettyPre.className).toContain('break-all');
+    expect(prettyPre.className).toContain('w-full');
+    expect(prettyPre.style.overflowWrap).toBe('anywhere');
+
+    const rawTab = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.trim() === 'Raw'
+    );
+    await act(async () => {
+      rawTab.click();
+    });
+
+    const rawPre = container.querySelector('pre');
+    expect(rawPre).not.toBeNull();
+    expect(rawPre.className).toContain('whitespace-pre-wrap');
+    expect(rawPre.className).toContain('break-all');
+    expect(rawPre.className).toContain('w-full');
+    expect(rawPre.style.overflowWrap).toBe('anywhere');
+  });
 });

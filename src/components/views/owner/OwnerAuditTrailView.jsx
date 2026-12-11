@@ -4,7 +4,7 @@ import PageSectionHeader from '../../common/PageSectionHeader';
 
 export default function OwnerAuditTrailView() {
   return (
-    <div className="space-y-6">
+    <div className="flex-1 flex flex-col gap-5 min-w-0 min-h-0">
       <PageSectionHeader
         icon={FileSearch}
         title="Global Audit Trail (Including Developer)"

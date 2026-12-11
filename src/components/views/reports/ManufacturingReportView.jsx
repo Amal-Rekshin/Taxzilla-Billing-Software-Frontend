@@ -26,11 +26,11 @@ export default function ManufacturingReportView() {
   const [activeFilterCol, setActiveFilterCol] = useState(null);
   const [colFilters, setColFilters] = useState({});
   const [toastMessage, setToastMessage] = useState('');
-  const [isPeriodOpen, setIsPeriodOpen] = useState(false);
+  const [, setIsPeriodOpen] = useState(false);
   const [selectedItemDetail, setSelectedItemDetail] = useState(null);
 
   // Manufacturing data state - defaults to empty 
-  const [manufacturingData, setManufacturingData] = useState([]);
+  const [manufacturingData] = useState([]);
 
   const showToast = (msg) => {
     setToastMessage(msg);

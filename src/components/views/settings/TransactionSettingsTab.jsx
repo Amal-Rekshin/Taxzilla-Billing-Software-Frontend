@@ -149,7 +149,6 @@ function validatePrefixValue(raw) {
 // Tooltip / Interactive Info Popover
 export default function TransactionSettingsTab({
   settingsState,
-  handleCheckboxChange,
   handleValueChange,
   setSettingsState,
   showNotification,

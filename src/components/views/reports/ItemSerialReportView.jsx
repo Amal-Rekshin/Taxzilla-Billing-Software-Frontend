@@ -14,7 +14,7 @@ import { printPageReport } from '../../../features/reports/actions/pageReport';
 export default function ItemSerialReportView() {
   const [selectedItemName, setSelectedItemName] = useState('');
   const [showOnlyInStock, setShowOnlyInStock] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery] = useState('');
   const [activeFilterCol, setActiveFilterCol] = useState(null);
   const [colFilters, setColFilters] = useState({});
   const [toastMessage, setToastMessage] = useState('');

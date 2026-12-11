@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import OwnerSuperAdminsView from '../components/views/owner/OwnerSuperAdminsView';
+import { resolveFrontendLink } from '../config/env';
 import api from '../services/api';
 
 describe('Super Admin Password Setting Link Modal', () => {
@@ -124,5 +125,19 @@ describe('Super Admin Password Setting Link Modal', () => {
 
     act(() => root.unmount());
     container.remove();
+  });
+
+  it('uses hosted VITE_FRONTEND_URL from env instead of localhost when rewriting reset links', () => {
+    vi.stubEnv('VITE_FRONTEND_URL', 'https://billing.taxzilla.in/');
+    try {
+      expect(resolveFrontendLink('http://localhost:5173/reset-password?token=abc123')).toBe(
+        'https://billing.taxzilla.in/reset-password?token=abc123'
+      );
+      expect(resolveFrontendLink('/setup-password?token=xyz999')).toBe(
+        'https://billing.taxzilla.in/setup-password?token=xyz999'
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

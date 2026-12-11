@@ -21,6 +21,7 @@ import {
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
+  Printer,
   Shield,
   ShieldCheck,
   Siren,
@@ -29,8 +30,10 @@ import {
   Users,
   X
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Suspense, useEffect, useState } from 'react';
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
+import PageErrorBoundary from '../../common/PageErrorBoundary';
+import TaxzillaLoader from '../../loading/TaxzillaLoader';
 import useSchedulerPendingCount from '../scheduler/useSchedulerPendingCount';
 import { useAuth } from '../../../context/AuthContext';
 import api, { authStore } from '../../../services/api';
@@ -66,7 +69,7 @@ const NAV_GROUPS = [
       { to: '/developer/health', label: 'Health', icon: Activity },
       { to: '/developer/logs', label: 'Logs & Errors', icon: FileWarning },
       { to: '/developer/alerts', label: 'Alerts', icon: Bell },
-      { to: '/developer/reports', label: 'Support & Reports', icon: LifeBuoy },
+      { to: '/developer/support', label: 'Global Support', icon: LifeBuoy },
       { to: '/developer/help', label: 'Runbooks & Docs', icon: BookOpen },
     ],
   },
@@ -98,6 +101,10 @@ const NAV_GROUPS = [
     group: 'Security',
     items: [{ to: '/developer/ip-allowlist', label: 'IP Allowlist', icon: ShieldCheck }],
   },
+  {
+    group: 'Settings',
+    items: [{ to: '/developer/settings/print', label: 'Print Settings', icon: Printer }],
+  },
 ];
 
 function readViewAsSession() {
@@ -113,7 +120,7 @@ function readViewAsSession() {
       return null;
     }
     return parsed;
-  } catch (_) {
+  } catch  {
     return null;
   }
 }
@@ -129,14 +136,13 @@ function formatRemaining(expiresAt) {
 export default function DeveloperLayout() {
   const auth = useAuth();
   const schedulerPending = useSchedulerPendingCount('developer');
-  const navigate = useNavigate();
   const location = useLocation();
 
   // Sidebar collapse state with localStorage persistence
   const [isCollapsed, setIsCollapsed] = useState(() => {
     try {
       return localStorage.getItem('taxzilla_dev_sidebar_collapsed') === 'true';
-    } catch (_) {
+    } catch  {
       return false;
     }
   });
@@ -149,7 +155,7 @@ export default function DeveloperLayout() {
       const next = !prev;
       try {
         localStorage.setItem('taxzilla_dev_sidebar_collapsed', String(next));
-      } catch (_) {}
+      } catch  {}
       return next;
     });
   };
@@ -186,7 +192,7 @@ export default function DeveloperLayout() {
         if (ctrl.jobsPaused) active.push('Jobs Paused');
         if (ctrl.notificationsPaused) active.push('Notifications Paused');
         setActiveControls(active);
-      } catch (_) {}
+      } catch  {}
     };
     loadControls();
     const poll = setInterval(loadControls, 30000);
@@ -232,7 +238,7 @@ export default function DeveloperLayout() {
       sessionStorage.removeItem('taxzilla_dev_view_as_session');
       sessionStorage.removeItem('taxzilla_dev_view_as_token');
       window.dispatchEvent(new Event('taxzilla-view-as-changed'));
-    } catch (_) {}
+    } catch  {}
     setViewAsSession(null);
   };
 
@@ -260,7 +266,7 @@ export default function DeveloperLayout() {
   };
 
   return (
-    <div className="h-full w-full min-h-screen bg-slate-950 text-slate-100 flex overflow-hidden relative">
+    <div className="h-screen w-full bg-slate-950 text-slate-100 flex overflow-hidden relative">
       {/* Mobile Drawer Backdrop Overlay */}
       {mobileOpen && (
         <div
@@ -479,8 +485,18 @@ export default function DeveloperLayout() {
             </button>
           </div>
         )}
-        <main className="flex-1 p-6 overflow-y-auto min-h-0">
-          <Outlet />
+        <main className="flex-1 flex flex-col p-6 overflow-y-auto overflow-x-hidden min-w-0 min-h-0">
+          <PageErrorBoundary homePath="/developer">
+            <Suspense
+              fallback={
+                <div className="flex-1 w-full h-full min-h-[300px] flex items-center justify-center p-6">
+                  <TaxzillaLoader message="Loading view..." fullScreen={false} />
+                </div>
+              }
+            >
+              <Outlet />
+            </Suspense>
+          </PageErrorBoundary>
         </main>
       </div>
     </div>

@@ -120,6 +120,11 @@ export default function Gstr3BReportView() {
   const [dbInvoices, setDbInvoices] = useState([]);
   const [dbBills, setDbBills] = useState([]);
   const [dbParties, setDbParties] = useState([]);
+  // Credit notes (sale returns) lower the output tax; debit notes (purchase returns) lower the ITC.
+  const [dbSaleReturns, setDbSaleReturns] = useState([]);
+  const [dbPurchaseReturns, setDbPurchaseReturns] = useState([]);
+  // Expenses with GST: their input tax is in Table 4(A)(5); a blocked credit (section 17(5)) is reversed in 4(B)(1).
+  const [dbExpenses, setDbExpenses] = useState([]);
   const [storageTick, setStorageTick] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -140,10 +145,13 @@ export default function Gstr3BReportView() {
     const fetchBackendData = async () => {
       try {
         setIsLoading(true);
-        const [invRes, billRes, partyRes] = await Promise.allSettled([
+        const [invRes, billRes, partyRes, saleRetRes, purRetRes, expRes] = await Promise.allSettled([
           fetchAllPages((q) => api.sales.listInvoices(q), { includeLines: true }),
           fetchAllPages((q) => api.purchases.listBills(q), { includeLines: true }),
           fetchAllPages((q) => api.parties.list(q)),
+          fetchAllPages((q) => api.sales.listReturns(q), { includeLines: true }),
+          fetchAllPages((q) => api.purchases.listReturns(q), { includeLines: true }),
+          fetchAllPages((q) => api.expenses.list(q)),
         ]);
 
         if (active) {
@@ -156,8 +164,17 @@ export default function Gstr3BReportView() {
           if (partyRes.status === 'fulfilled' && Array.isArray(partyRes.value)) {
             setDbParties(partyRes.value.map(mapBackendPartyToFrontend).filter(Boolean));
           }
+          if (saleRetRes.status === 'fulfilled' && Array.isArray(saleRetRes.value)) {
+            setDbSaleReturns(saleRetRes.value.map(mapBackendTransactionToFrontend).filter(Boolean));
+          }
+          if (purRetRes.status === 'fulfilled' && Array.isArray(purRetRes.value)) {
+            setDbPurchaseReturns(purRetRes.value.map(mapBackendTransactionToFrontend).filter(Boolean));
+          }
+          if (expRes.status === 'fulfilled' && Array.isArray(expRes.value)) {
+            setDbExpenses(expRes.value);
+          }
         }
-      } catch (e) {
+      } catch  {
         // Fallback to local storage
       } finally {
         if (active) setIsLoading(false);
@@ -300,6 +317,23 @@ export default function Gstr3BReportView() {
       }
     });
 
+    // Credit notes issued in the period reduce the outward taxable value and tax of table 3.1(a).
+    const inPeriod = (doc) => {
+      if (String(doc.status || '').toUpperCase() === 'CANCELLED') return false;
+      const d = doc.date || doc.invoiceDate || doc.createdAt;
+      if (fromDate && toDate && !isDateInRange(d, fromDate, toDate)) return false;
+      return isDateInMonthRange(d, fromMonth, toMonth);
+    };
+    dbSaleReturns.filter(inPeriod).forEach((cn) => {
+      const t = documentTax(cn);
+      if (t.tax === 0) return;
+      sec1TaxableRegular -= t.taxable;
+      sec1IgstRegular -= t.igst;
+      sec1CgstRegular -= t.cgst;
+      sec1SgstRegular -= t.sgst;
+      sec1CessRegular -= t.cess;
+    });
+
     // Inward supplies liable to reverse charge
     let sec1TaxableRcm = 0;
     let sec1IgstRcm = 0;
@@ -391,6 +425,32 @@ export default function Gstr3BReportView() {
       }
     });
 
+    // Goods returned to suppliers (debit notes) reverse the credit taken on them.
+    dbPurchaseReturns.filter(inPeriod).forEach((dn) => {
+      if (dn.reverseCharge || dn.isRcm) return;
+      const { igst, cgst, sgst, cess } = documentTax(dn);
+      itcAllOtherIgst -= igst;
+      itcAllOtherCgst -= cgst;
+      itcAllOtherSgst -= sgst;
+      itcAllOtherCess -= cess;
+    });
+
+    // Expenses: the tax split the server posted (taxCgst / taxSgst / taxIgst) is ITC available; when the credit is
+    // blocked (section 17(5)) the same amount is reversed in 4(B)(1), so 4(C) equals the ledger's Input GST accounts.
+    // Summed in paise so the result matches the ledger to the paisa.
+    const paise = (v) => Math.round((Number(v) || 0) * 100);
+    const exp = { igst: 0, cgst: 0, sgst: 0 };
+    const blocked = { igst: 0, cgst: 0, sgst: 0 };
+    dbExpenses.filter(inPeriod).forEach((e) => {
+      const t = { igst: paise(e.taxIgst), cgst: paise(e.taxCgst), sgst: paise(e.taxSgst) };
+      exp.igst += t.igst; exp.cgst += t.cgst; exp.sgst += t.sgst;
+      if (e.itcEligible === false) { blocked.igst += t.igst; blocked.cgst += t.cgst; blocked.sgst += t.sgst; }
+    });
+    itcAllOtherIgst = (paise(itcAllOtherIgst) + exp.igst) / 100;
+    itcAllOtherCgst = (paise(itcAllOtherCgst) + exp.cgst) / 100;
+    itcAllOtherSgst = (paise(itcAllOtherSgst) + exp.sgst) / 100;
+    const reversed175 = { igst: blocked.igst / 100, cgst: blocked.cgst / 100, sgst: blocked.sgst / 100, cess: 0 };
+
     // =========================================================================
     // SECTION 4: EXEMPT, NIL-RATED AND NON-GST INWARD SUPPLIES
     // =========================================================================
@@ -420,7 +480,14 @@ export default function Gstr3BReportView() {
     // Totals for KPI Cards
     const totalOutwardTaxable = sec1TaxableRegular + sec1TaxableZeroRated + sec1TaxableNilExempt;
     const totalOutputGst = (sec1IgstRegular + sec1IgstZeroRated) + (sec1CgstRegular + sec1SgstRegular) + sec1CessRegular;
-    const totalItc = (itcAllOtherIgst + itcImportGoodsIgst + sec1IgstRcm) + (itcAllOtherCgst + sec1CgstRcm) + (itcAllOtherSgst + sec1SgstRcm) + (itcAllOtherCess + sec1CessRcm);
+    // (C) Net ITC = (A) ITC available - (B) ITC reversed.
+    const net = {
+      igst: (paise(itcAllOtherIgst + itcImportGoodsIgst + itcImportServicesIgst + sec1IgstRcm) - blocked.igst) / 100,
+      cgst: (paise(itcAllOtherCgst + sec1CgstRcm) - blocked.cgst) / 100,
+      sgst: (paise(itcAllOtherSgst + sec1SgstRcm) - blocked.sgst) / 100,
+      cess: itcAllOtherCess + sec1CessRcm,
+    };
+    const totalItc = net.igst + net.cgst + net.sgst + net.cess;
     const netGstPayable = totalOutputGst - totalItc;
 
     return {
@@ -438,6 +505,8 @@ export default function Gstr3BReportView() {
         rcm: { igst: sec1IgstRcm, cgst: sec1CgstRcm, sgst: sec1SgstRcm, cess: sec1CessRcm },
         isd: { igst: 0, cgst: 0, sgst: 0, cess: 0 },
         allOther: { igst: itcAllOtherIgst, cgst: itcAllOtherCgst, sgst: itcAllOtherSgst, cess: itcAllOtherCess },
+        reversed175,
+        net,
       },
       sec4: {
         exemptInter: sec4ExemptInter,
@@ -450,7 +519,7 @@ export default function Gstr3BReportView() {
       totalItc,
       netGstPayable,
     };
-  }, [dbInvoices, dbBills, dbParties, fromMonth, toMonth, fromDate, toDate, considerNonTaxAsExempted, storageTick]);
+  }, [dbInvoices, dbBills, dbParties, dbSaleReturns, dbPurchaseReturns, dbExpenses, fromMonth, toMonth, fromDate, toDate, considerNonTaxAsExempted, storageTick]);
 
   const { sec1, sec2Rows, sec3, sec4, totalOutwardTaxable, totalOutputGst, totalItc, netGstPayable } = gstr3bData;
 
@@ -487,7 +556,10 @@ export default function Gstr3BReportView() {
     csv += `"(3) Inward supplies liable to reverse charge",${sec3.rcm.igst},${sec3.rcm.cgst},${sec3.rcm.sgst},${sec3.rcm.cess}\n`;
     csv += `"(4) Inward supplies from ISD",${sec3.isd.igst},0,0,0\n`;
     csv += `"(5) All other ITC",${sec3.allOther.igst},${sec3.allOther.cgst},${sec3.allOther.sgst},${sec3.allOther.cess}\n`;
-    csv += `"(D) Ineligible ITC - (1) As per section 17(5)",0,0,0,0\n`;
+    csv += `"(B) ITC Reversed - (1) As per rules 38, 42 & 43 of CGST Rules and section 17(5)",${sec3.reversed175.igst},${sec3.reversed175.cgst},${sec3.reversed175.sgst},${sec3.reversed175.cess}\n`;
+    csv += `"(2) Others",0,0,0,0\n`;
+    csv += `"(C) Net ITC Available (A) - (B)",${sec3.net.igst},${sec3.net.cgst},${sec3.net.sgst},${sec3.net.cess}\n`;
+    csv += `"(D) Other Details - (1) ITC reclaimed which was reversed under Table 4(B)(2) in earlier tax period",0,0,0,0\n`;
     csv += `"(2) Others",0,0,0,0\n\n`;
 
     csv += '4. Details of exempt, nil-rated and non-GST inward supplies\n';
@@ -574,7 +646,7 @@ export default function Gstr3BReportView() {
               ₹ {fmt(totalItc)}
             </span>
             <span className="text-[10px] text-slate-400">
-              Input tax on purchases
+              Net ITC: purchases and expenses
             </span>
           </div>
         </div>
@@ -1050,7 +1122,7 @@ export default function Gstr3BReportView() {
 
                 <tr className="hover:bg-slate-50/60 transition">
                   <td className="py-2 px-6 border-r border-slate-100 text-[11px] text-slate-700 font-medium">
-                    (5) All other ITC (regular purchases)
+                    (5) All other ITC (purchases and expenses)
                   </td>
                   <td className="py-2 px-3 text-right font-mono border-r border-slate-100 font-medium text-emerald-700">
                     {fmt(sec3.allOther.igst)}
@@ -1066,6 +1138,41 @@ export default function Gstr3BReportView() {
                   </td>
                 </tr>
 
+                {/* Category Header: (B) ITC Reversed */}
+                <tr className="bg-slate-50/70 font-semibold text-slate-900 text-[11px]">
+                  <td colSpan={5} className="py-2 px-3">
+                    (B) ITC Reversed
+                  </td>
+                </tr>
+                <tr className="hover:bg-slate-50/60 transition" data-testid="gstr3b-reversed175">
+                  <td className="py-2 px-6 border-r border-slate-100 text-[11px] text-slate-700">
+                    (1) As per rules 38, 42 &amp; 43 of CGST Rules and section 17(5)
+                  </td>
+                  <td className="py-2 px-3 text-right font-mono border-r border-slate-100">{fmt(sec3.reversed175.igst)}</td>
+                  <td className="py-2 px-3 text-right font-mono border-r border-slate-100">{fmt(sec3.reversed175.cgst)}</td>
+                  <td className="py-2 px-3 text-right font-mono border-r border-slate-100">{fmt(sec3.reversed175.sgst)}</td>
+                  <td className="py-2 px-3 text-right font-mono">{fmt(sec3.reversed175.cess)}</td>
+                </tr>
+                <tr className="hover:bg-slate-50/60 transition">
+                  <td className="py-2 px-6 border-r border-slate-100 text-[11px] text-slate-700">
+                    (2) Others
+                  </td>
+                  <td className="py-2 px-3 text-right font-mono border-r border-slate-100">0</td>
+                  <td className="py-2 px-3 text-right font-mono border-r border-slate-100">0</td>
+                  <td className="py-2 px-3 text-right font-mono border-r border-slate-100">0</td>
+                  <td className="py-2 px-3 text-right font-mono">0</td>
+                </tr>
+
+                <tr className="hover:bg-slate-50/60 transition font-semibold bg-emerald-50/40" data-testid="gstr3b-net">
+                  <td className="py-2 px-6 border-r border-slate-100 text-[11px] text-slate-700">
+                    (C) Net ITC Available (A) - (B)
+                  </td>
+                  <td className="py-2 px-3 text-right font-mono border-r border-slate-100">{fmt(sec3.net.igst)}</td>
+                  <td className="py-2 px-3 text-right font-mono border-r border-slate-100">{fmt(sec3.net.cgst)}</td>
+                  <td className="py-2 px-3 text-right font-mono border-r border-slate-100">{fmt(sec3.net.sgst)}</td>
+                  <td className="py-2 px-3 text-right font-mono">{fmt(sec3.net.cess)}</td>
+                </tr>
+
                 {/* Category Header: (D) Ineligible ITC */}
                 <tr className="bg-slate-50/70 font-semibold text-slate-900 text-[11px]">
                   <td colSpan={5} className="py-2 px-3">
@@ -1075,7 +1182,7 @@ export default function Gstr3BReportView() {
 
                 <tr className="hover:bg-slate-50/60 transition">
                   <td className="py-2 px-6 border-r border-slate-100 text-[11px] text-slate-700">
-                    (1) As per section 17(5)
+                    (1) As per section 16(4) &amp; ITC restricted due to place-of-supply rules
                   </td>
                   <td className="py-2 px-3 text-right font-mono border-r border-slate-100">0</td>
                   <td className="py-2 px-3 text-right font-mono border-r border-slate-100">0</td>

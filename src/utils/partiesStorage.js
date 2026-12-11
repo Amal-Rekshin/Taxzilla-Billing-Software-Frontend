@@ -7,10 +7,12 @@
 
 import { formatPhoneInput, formatGstinInput } from './validationUtils';
 import api, { authStore } from '../services/api';
+import { getBootstrapSyncPromise, waitForBootstrapSync } from '../services/bootstrapSyncCoordinator';
 import { fetchAllPages } from './paginationUtils';
 
 import { getStateCode, getStateName } from '../data/indianStates';
 import { resolveStateCode, stateCodeFromGstin } from './gstStates';
+import { warnUnlessExpected } from './logger';
 
 export const DEFAULT_PARTIES = [];
 
@@ -50,7 +52,7 @@ export function safeGetStorage(key, fallback = []) {
       const item = window.localStorage.getItem(key);
       if (item) return JSON.parse(item);
     }
-  } catch (e) {}
+  } catch  {}
   return fallback;
 }
 
@@ -63,14 +65,14 @@ export function safeSetStorage(key, val) {
         window.localStorage.setItem(key, JSON.stringify(val));
       }
     }
-  } catch (e) {}
+  } catch  {}
 }
 
 // Remove any legacy party cache from localStorage to prevent localStorage pollution
 if (typeof window !== 'undefined' && window.localStorage) {
   try {
     window.localStorage.removeItem('taxzilla_parties_cache');
-  } catch (e) {}
+  } catch  {}
 }
 
 // In-memory reactive cache for parties - zero localStorage persistence
@@ -80,6 +82,7 @@ let lastPartiesSyncTime = 0;
 
 export function invalidatePartiesCache() {
   lastPartiesSyncTime = 0;
+  hasFetchedFromBackend = false;
 }
 
 // Helper to resolve state code from state name or code
@@ -211,7 +214,7 @@ export const partiesStorage = {
    * Fast hydration from single-request /api/bootstrap payload.
    */
   hydrateFromBootstrap(parties = []) {
-    if (!Array.isArray(parties) || parties.length === 0) return;
+    if (!Array.isArray(parties)) return;
     inMemoryParties = parties.map(mapBackendPartyToFrontend);
     hasFetchedFromBackend = true;
     lastPartiesSyncTime = Date.now();
@@ -222,7 +225,10 @@ export const partiesStorage = {
    * Loads fresh parties from the Spring Boot backend REST endpoint.
    */
   async syncFromBackend() {
-    if (Date.now() - lastPartiesSyncTime < 10000 && inMemoryParties.length > 0) {
+    if (getBootstrapSyncPromise()) {
+      await waitForBootstrapSync();
+    }
+    if (Date.now() - lastPartiesSyncTime < 10000 && (hasFetchedFromBackend || inMemoryParties.length > 0)) {
       return inMemoryParties;
     }
     if (partiesSyncInFlight) return partiesSyncInFlight;
@@ -254,7 +260,7 @@ export const partiesStorage = {
           authStore.setBusinessId(null);
           if (typeof api?.setActiveFirmId === 'function') api.setActiveFirmId(null);
         } else if (err?.message !== 'Authentication required') {
-          console.warn('[partiesStorage] Failed to sync parties from backend:', err?.message || err);
+          warnUnlessExpected('[partiesStorage] Failed to sync parties from backend:', err?.message || err);
         }
       } finally {
         if (partiesSyncInFlight === currentSync) partiesSyncInFlight = null;
@@ -466,21 +472,16 @@ export const partiesStorage = {
   },
 };
 
-// Auto-sync parties on load in browser environment
+// Reset in-memory cache on firm switch (initial load hydration runs through sessionOrchestrator)
 if (typeof window !== 'undefined') {
   window.addEventListener('taxzilla_active_firm_changed', () => {
     partiesSyncInFlight = null;
     lastPartiesSyncTime = 0;
+    hasFetchedFromBackend = false;
     inMemoryParties = [];
     partiesStorage.emitUpdate();
     partiesStorage.syncFromBackend().catch(() => {});
   });
-
-  setTimeout(() => {
-    if (authStore?.getToken?.() && !authStore?.shouldSkipFirmSync?.()) {
-      partiesStorage.syncFromBackend().catch(() => {});
-    }
-  }, 100);
 }
 
 export default partiesStorage;

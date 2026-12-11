@@ -1,6 +1,7 @@
 import { Check, Eye, Info, Printer, Settings, Barcode } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
-import { itemsStorage } from '../../../../utils/itemsStorage';
+import api from '../../../../services/api';
+import { itemsStorage, mapBackendItemToFrontend } from '../../../../utils/itemsStorage';
 import {
   DEFAULT_LABEL_SIZES,
   getActiveBusinessProfile,
@@ -14,9 +15,23 @@ import BarcodeSheetPreviewModal from './BarcodeSheetPreviewModal';
 import CustomLabelSizeModal from './CustomLabelSizeModal';
 import PageSectionHeader from '../../../common/PageSectionHeader';
 
+const BARCODE_PREFS_KEY = 'taxzilla_barcode_generator_prefs';
+const BARCODE_ITEMS_KEY = 'taxzilla_barcode_generator_items';
+
+function readStoredJson(key, fallback) {
+  try {
+    const raw = typeof window !== 'undefined' ? window.localStorage?.getItem(key) : null;
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export default function BarcodeGeneratorView() {
   const profile = getActiveBusinessProfile();
-  const inventoryProducts = itemsStorage.getProducts() || [];
+  const initialPrefs = useMemo(() => readStoredJson(BARCODE_PREFS_KEY, {}), []);
+  const [inventoryProducts, setInventoryProducts] = useState(() => itemsStorage.getProducts() || []);
+  const [loadingProducts, setLoadingProducts] = useState(false);
 
   // Form input states
   const [itemName, setItemName] = useState('');
@@ -40,15 +55,18 @@ export default function BarcodeGeneratorView() {
   };
 
   // Items List
-  const [itemsList, setItemsList] = useState([]);
+  const [itemsList, setItemsList] = useState(() => {
+    const saved = readStoredJson(BARCODE_ITEMS_KEY, []);
+    return Array.isArray(saved) ? saved : [];
+  });
 
   // Barcode Settings Drawer State
   const [isBarcodeSettingsOpen, setIsBarcodeSettingsOpen] = useState(false);
-  const [printerType, setPrinterType] = useState('label'); // 'label' | 'regular'
-  const [labelSize, setLabelSize] = useState('2 Labels (50×25mm)');
+  const [printerType, setPrinterType] = useState(initialPrefs?.printerType || 'label'); // 'label' | 'regular'
+  const [labelSize, setLabelSize] = useState(initialPrefs?.labelSize || '2 Labels (50×25mm)');
 
   // Custom Sizes created by user
-  const [customSizes, setCustomSizes] = useState({});
+  const [customSizes, setCustomSizes] = useState(() => initialPrefs?.customSizes || {});
   const [isCustomSizeModalOpen, setIsCustomSizeModalOpen] = useState(false);
   const [customSizeForm, setCustomSizeForm] = useState({
     name: '',
@@ -59,14 +77,79 @@ export default function BarcodeGeneratorView() {
   });
 
   // Additional Fields Visibility
-  const [additionalFields, setAdditionalFields] = useState({
+  const [additionalFields, setAdditionalFields] = useState(() => ({
     companyName: true,
     itemCode: true,
     salePrice: true,
     mrp: true,
     line3: true,
     line4: true,
-  });
+    ...(initialPrefs?.additionalFields || {}),
+  }));
+
+  // Sync inventory products from backend on mount & whenever items/firm update
+  useEffect(() => {
+    let active = true;
+    const refreshFromMemory = () => {
+      if (!active) return;
+      const list = itemsStorage.getProducts() || [];
+      setInventoryProducts(Array.isArray(list) ? list : []);
+    };
+
+    const loadProducts = async () => {
+      setLoadingProducts(true);
+      try {
+        await itemsStorage.syncFromBackend?.();
+        let products = itemsStorage.getProducts() || [];
+        if (products.length === 0 && api?.items?.list) {
+          const res = await api.items.list().catch(() => null);
+          const rows = Array.isArray(res) ? res : res?.content || res?.items || [];
+          if (rows.length > 0) {
+            products = rows
+              .filter((r) => r && r.type !== 'SERVICE')
+              .map((r) => mapBackendItemToFrontend(r) || r)
+              .filter(Boolean);
+          }
+        }
+        if (active) {
+          setInventoryProducts(Array.isArray(products) ? products : []);
+        }
+      } catch {
+        refreshFromMemory();
+      } finally {
+        if (active) setLoadingProducts(false);
+      }
+    };
+
+    loadProducts();
+    window.addEventListener('taxzilla_items_data_updated', refreshFromMemory);
+    window.addEventListener('taxzilla_active_firm_changed', loadProducts);
+    return () => {
+      active = false;
+      window.removeEventListener('taxzilla_items_data_updated', refreshFromMemory);
+      window.removeEventListener('taxzilla_active_firm_changed', loadProducts);
+    };
+  }, []);
+
+  // Persist Barcode Settings & Queued Item List
+  useEffect(() => {
+    try {
+      window.localStorage?.setItem(
+        BARCODE_PREFS_KEY,
+        JSON.stringify({ printerType, labelSize, customSizes, additionalFields })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [printerType, labelSize, customSizes, additionalFields]);
+
+  useEffect(() => {
+    try {
+      window.localStorage?.setItem(BARCODE_ITEMS_KEY, JSON.stringify(itemsList));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [itemsList]);
 
   const toggleField = (key) => {
     setAdditionalFields((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -131,59 +214,77 @@ export default function BarcodeGeneratorView() {
   }, [itemsList]);
 
   // Handle inventory item selection
-  const handleSelectInventoryItem = (selectedName) => {
-    setItemName(selectedName);
-    if (!selectedName) return;
-
-    const matched = inventoryProducts.find((p) => p.name === selectedName);
-    if (matched) {
-      setItemCode(matched.code || `ITM-${matched.id || '001'}`);
-      setNoOfLabels(matched.qty && matched.qty > 0 ? String(Math.min(matched.qty, 10)) : '2');
-      setHeader(profile.businessName || 'Taxzilla Store');
-      setLine1(matched.mrp ? `MRP: ₹ ${matched.mrp}` : `MRP: ₹ 100.00`);
-      setLine2(matched.salesPrice ? `Sale Price: ${matched.salesPrice}` : `Sale Price: ₹ 100.00`);
-      setLine3(matched.category ? `Category: ${matched.category}` : 'Made in India');
-      setLine4(matched.unit ? `Unit: ${matched.unit}` : '');
-    } else if (selectedName === 'Carlton London Footwear') {
-      setItemCode('CLF-9901');
-      setNoOfLabels('2');
-      setHeader('Carlton London');
-      setLine1('MRP: ₹ 2,499.00');
-      setLine2('Size: UK 9');
-      setLine3('Color: Tan Brown');
-      setLine4('Article: CL-901');
-    } else if (selectedName === 'India Gate Basmati Rice') {
-      setItemCode('IGB-5005');
-      setNoOfLabels('5');
-      setHeader('India Gate');
-      setLine1('MRP: ₹ 240.00');
-      setLine2('Weight: 1 KG');
-      setLine3('Batch: IGB-2026');
-      setLine4('Exp: 10/2028');
-    }
-  };
-
-  // Add Item to Barcode List
-  const handleAddForBarcode = () => {
-    const finalName = itemName.trim() || (itemCode.trim() ? `Item ${itemCode.trim()}` : '');
-    const finalCode = itemCode.trim() || (finalName ? `SKU-${Date.now().toString().slice(-4)}` : '');
-
-    if (!finalName && !finalCode) {
-      showToast('Please select or enter an Item Name or Item Code.');
+  const handleSelectInventoryItem = (selected) => {
+    if (!selected) {
+      setItemName('');
       return;
     }
 
-    const newItem = {
+    const matched =
+      typeof selected === 'object'
+        ? selected
+        : inventoryProducts.find((p) => p.name === selected || String(p.id) === String(selected));
+    const selectedName = typeof selected === 'object' ? selected.name || '' : selected;
+    setItemName(selectedName);
+
+    if (matched) {
+      const sku = matched.itemCode || matched.code || `ITM-${String(matched.id || '001').slice(0, 8)}`;
+      const mrpNum = Number(matched.mrp || 0);
+      const saleNum = Number(matched.salePrice ?? matched.salesPrice ?? matched.price ?? 0);
+      const stockNum = Number(matched.qty ?? matched.stock ?? matched.currentStock ?? 0);
+
+      setItemCode(sku);
+      setNoOfLabels(stockNum > 0 ? String(Math.min(Math.round(stockNum), 20)) : '2');
+      setHeader(profile.businessName || 'Taxzilla Store');
+      setLine1(mrpNum > 0 ? `MRP: ₹ ${mrpNum.toFixed(2)}` : saleNum > 0 ? `MRP: ₹ ${saleNum.toFixed(2)}` : '');
+      setLine2(
+        saleNum > 0
+          ? `Price: ₹ ${saleNum.toFixed(2)}`
+          : matched.size
+          ? `Size: ${matched.size}`
+          : ''
+      );
+      setLine3(
+        matched.category && matched.category !== 'General'
+          ? matched.category
+          : matched.unit
+          ? `Unit: ${matched.unit}`
+          : ''
+      );
+      setLine4(
+        matched.batchNo
+          ? `Batch: ${matched.batchNo}`
+          : matched.expDate
+          ? `Exp: ${matched.expDate}`
+          : ''
+      );
+    }
+  };
+
+  const buildDraftItem = () => {
+    const finalName = itemName.trim() || (itemCode.trim() ? `Item ${itemCode.trim()}` : '');
+    const finalCode = itemCode.trim() || (finalName ? `SKU-${Date.now().toString().slice(-4)}` : '');
+    if (!finalName && !finalCode) return null;
+    return {
       id: Date.now(),
       itemName: finalName,
-      itemCode: finalCode || 'ITM-001',
-      noOfLabels: String(Math.max(1, parseInt(noOfLabels, 10))),
-      header: header.trim() || profile.businessName,
+      itemCode: finalCode,
+      noOfLabels: String(Math.max(1, parseInt(noOfLabels, 10) || 1)),
+      header: header.trim() || profile.businessName || 'Taxzilla Store',
       line1: line1.trim(),
       line2: line2.trim(),
       line3: line3.trim(),
       line4: line4.trim(),
     };
+  };
+
+  // Add Item to Barcode List
+  const handleAddForBarcode = () => {
+    const newItem = buildDraftItem();
+    if (!newItem) {
+      showToast('Please select or enter an Item Name or Item Code.');
+      return;
+    }
 
     setItemsList((prev) => [...prev, newItem]);
     showToast(`Added "${newItem.itemName}" (${newItem.noOfLabels} labels)`);
@@ -249,47 +350,79 @@ export default function BarcodeGeneratorView() {
   });
 
   // Current item displayed in the right-side Live Preview
+  const hasDraftInput = Boolean(
+    itemName.trim() || itemCode.trim() || line1.trim() || line2.trim() || line3.trim() || line4.trim()
+  );
+
   const livePreviewData = useMemo(() => {
-    if (itemName || itemCode || header || line1 || line2 || line3 || line4) {
+    if (hasDraftInput) {
       return {
-        itemName: itemName || 'Cotton T-Shirt Blue',
-        itemCode: itemCode || 'TSH-002',
-        header: header || profile.businessName || 'Header',
-        line1: line1 || 'MRP: ₹ 599.00',
-        line2: line2 || 'Size: L',
-        line3: line3 || 'Made in India',
-        line4: line4 || '',
+        itemName: itemName.trim() || 'Custom Item',
+        itemCode: itemCode.trim() || 'ITEM-CODE',
+        header: header.trim() || profile.businessName || 'Header',
+        line1: line1.trim(),
+        line2: line2.trim(),
+        line3: line3.trim(),
+        line4: line4.trim(),
       };
     }
     if (itemsList.length > 0) {
       return itemsList[0];
     }
     return {
-      itemName: 'Cotton T-Shirt Blue',
+      itemName: 'Sample Item',
       itemCode: 'TSH-002',
-      header: 'Taxzilla Store',
+      header: header.trim() || profile.businessName || 'Taxzilla Store',
       line1: 'MRP: ₹ 599.00',
       line2: 'Size: L',
       line3: 'Made in India',
       line4: '',
     };
-  }, [itemName, itemCode, header, line1, line2, line3, line4, itemsList, profile.businessName]);
+  }, [hasDraftInput, itemName, itemCode, header, line1, line2, line3, line4, itemsList, profile.businessName]);
+
+  const ensureItemsForAction = () => {
+    if (itemsList.length > 0) {
+      return itemsList;
+    }
+    const draft = buildDraftItem();
+    if (draft) {
+      setItemsList([draft]);
+      setItemName('');
+      setItemCode('');
+      setNoOfLabels('2');
+      setLine1('');
+      setLine2('');
+      setLine3('');
+      setLine4('');
+      return [draft];
+    }
+    return [];
+  };
 
   // Execute Direct Print
   const handleGeneratePrint = () => {
-    if (itemsList.length === 0) {
-      showToast('Please add at least 1 item to generate barcode labels.');
+    const activeItems = ensureItemsForAction();
+    if (activeItems.length === 0) {
+      showToast('Please select or enter an item to generate barcode labels.');
       return;
     }
 
+    const stickersToPrint = [];
+    activeItems.forEach((item) => {
+      const count = Math.max(1, parseInt(item.noOfLabels, 10) || 1);
+      for (let i = 0; i < count; i++) {
+        stickersToPrint.push({ ...item, instanceIndex: i + 1 });
+      }
+    });
+
     printBarcodeLabels({
-      stickers: unrolledStickers,
+      stickers: stickersToPrint,
       printerType,
       currentSizeConfig,
       additionalFields,
       businessName: profile.businessName,
       onSuccess: () => {
-        showToast('Generating barcodes & launching printer...');
+        showToast(`Preparing ${stickersToPrint.length} barcode labels for print...`);
       },
     });
   };
@@ -365,6 +498,7 @@ export default function BarcodeGeneratorView() {
               line4={line4}
               setLine4={setLine4}
               inventoryProducts={inventoryProducts}
+              loadingProducts={loadingProducts}
               onSelectInventoryItem={handleSelectInventoryItem}
               onAddForBarcode={handleAddForBarcode}
               businessName={profile.businessName}
@@ -396,7 +530,7 @@ export default function BarcodeGeneratorView() {
         </div>
 
         {/* Bottom Action Footer Bar */}
-        <div className="pt-4 border-t border-slate-200 flex items-center justify-between shrink-0">
+        <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="text-xs text-slate-500 font-semibold flex items-center gap-2">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
             <span>
@@ -408,10 +542,11 @@ export default function BarcodeGeneratorView() {
           <div className="flex items-center gap-3">
             <button
               type="button"
-              disabled={itemsList.length === 0}
+              disabled={itemsList.length === 0 && !itemName.trim() && !itemCode.trim()}
               onClick={() => {
-                if (itemsList.length === 0) {
-                  showToast('Please add items to preview barcode sheet.');
+                const activeItems = ensureItemsForAction();
+                if (activeItems.length === 0) {
+                  showToast('Please add an item to preview barcode sheet.');
                   return;
                 }
                 setIsPreviewModalOpen(true);
@@ -424,10 +559,10 @@ export default function BarcodeGeneratorView() {
 
             <button
               type="button"
-              disabled={itemsList.length === 0}
+              disabled={itemsList.length === 0 && !itemName.trim() && !itemCode.trim()}
               onClick={handleGeneratePrint}
               className={`px-8 py-2.5 font-extrabold text-xs rounded-full transition flex items-center gap-2 cursor-pointer shadow-sm ${
-                itemsList.length > 0
+                itemsList.length > 0 || itemName.trim() || itemCode.trim()
                   ? 'bg-[#753c8d] hover:bg-[#632d78] text-white shadow-purple-200'
                   : 'bg-slate-200 text-slate-400 cursor-not-allowed'
               }`}

@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PrintSettingsTab from '../components/views/settings/PrintSettingsTab';
 import printResolver, {
   ALL_PRINTABLE_DOCUMENTS,
-  DEFAULT_GLOBAL_PRINT_CONFIG,
   PRINT_SETTINGS_SECTIONS,
   resolveEffectivePrintConfig,
 } from '../utils/printConfigurationResolver';

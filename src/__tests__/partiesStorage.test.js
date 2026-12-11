@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, beforeAll, vi } from 'vitest';
+import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
 
 let store = {};
 const mockLocalStorage = {
@@ -35,10 +35,7 @@ beforeAll(() => {
 });
 
 import partiesStorage, {
-  safeGetStorage,
-  safeSetStorage,
   mapBackendPartyToFrontend,
-  mapFrontendPartyToBackend,
 } from '../utils/partiesStorage';
 
 describe('partiesStorage and Party Details in Sales Orders', () => {

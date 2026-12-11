@@ -62,6 +62,8 @@ for (const route of ROUTES) {
       const type = req.resourceType();
       if (type !== 'fetch' && type !== 'xhr') return route.fallback();
       const url = new URL(req.url());
+      // App files the dev server serves (the PDF engine fetches its embedded fonts) are not backend calls.
+      if (/^\/(src|node_modules|@)/.test(url.pathname)) return route.fallback();
       const p = url.pathname.replace(/^\/api(?=\/)/, '');
       const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
       const page_ = (rows) => json({ content: rows, totalElements: rows.length, page: 0, size: 500, totalPages: 1, last: true });
@@ -78,7 +80,11 @@ for (const route of ROUTES) {
       if (p.startsWith('/api/subscription-access/status')) return json({ readOnly: true, accessMode: 'READ_ONLY', subscriptionState: 'EXPIRED', status: 'EXPIRED', trialExpired: false, daysRemaining: 0 });
       if (p === '/parties') return page_([party(1), party(2)]);
       if (p === '/items') return page_([item(1), item(2)]);
-      if (/^\/(sales|purchases)\/[a-z-]+$/.test(p)) return page_([txn(1, 'SALE_INVOICE'), txn(2, 'SALE_INVOICE')]);
+      // Each list holds its own documents (distinct ids, as real UUIDs are): reports that combine lists must not see one id twice.
+      if (/^\/(sales|purchases)\/[a-z-]+$/.test(p)) {
+        const tag = (p.split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 9000) + 1000;
+        return page_([1, 2].map((n) => ({ ...txn(n, 'SALE_INVOICE'), id: uid('21111111', tag * 10 + n) })));
+      }
       if (p === '/payments' || p === '/expenses') return page_([]);
       if (p === '/api/bootstrap') return json({ parties: [party(1)], items: [item(1)], transactions: [txn(1, 'SALE_INVOICE')], units: [], categories: [], godowns: [], accounts: [] });
       if (req.method() === 'GET') return json([]);

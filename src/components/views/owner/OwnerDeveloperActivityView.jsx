@@ -17,6 +17,7 @@ import {
 import { useEffect, useState } from 'react';
 import api from '../../../services/api';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import { warnUnlessExpected } from '../../../utils/logger';
 
 export default function OwnerDeveloperActivityView() {
   const [filterType, setFilterType] = useState('ALL');
@@ -43,7 +44,7 @@ export default function OwnerDeveloperActivityView() {
     setTimeout(() => setCopiedField(null), 2000);
   };
 
-  const { data: activityData, isLoading, refetch } = useQuery({
+  const { data: activityData, isLoading } = useQuery({
     queryKey: ['owner', 'developer-activity'],
     queryFn: async () => {
       try {
@@ -52,7 +53,7 @@ export default function OwnerDeveloperActivityView() {
         }
         return await api.owner.oversight.developerActivity(100);
       } catch (err) {
-        console.warn('Failed to load developer activity:', err);
+        warnUnlessExpected('Failed to load developer activity:', err);
         return [];
       }
     },
@@ -79,7 +80,7 @@ export default function OwnerDeveloperActivityView() {
       <PageSectionHeader
         icon={Terminal}
         title="Developer Activity Timeline"
-        description="Audited Level 1 Developer actions: logins, View-As sessions, database restores, emergency controls, feature flags, and IP allowlist modifications. Click any entry to inspect full log details and payload."
+        description="Audited Developer every actions modifications. Click any entry to inspect full log details and payload."
         actions={<>
           <button
             type="button"

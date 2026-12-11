@@ -2,12 +2,12 @@ import { Bell, CheckCheck, ExternalLink } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import useVisibleInterval from '../../hooks/useVisibleInterval';
 import api from '../../services/api';
+import { warnUnlessExpected } from '../../utils/logger';
 
 export default function NotificationBell({ onNavigate }) {
   const [isOpen, setIsOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(false);
 
   const fetchNotifications = useCallback(async () => {
     try {
@@ -17,14 +17,14 @@ export default function NotificationBell({ onNavigate }) {
         setNotifications(res.notifications || []);
       }
     } catch (err) {
-      console.warn('[NotificationBell] Failed to fetch notifications:', err);
+      warnUnlessExpected('[NotificationBell] Failed to fetch notifications:', err);
     }
   }, []);
 
   useEffect(() => {
     fetchNotifications();
   }, [fetchNotifications]);
-  useVisibleInterval(fetchNotifications, 30_000);
+  useVisibleInterval(fetchNotifications, 60_000);
 
   const handleMarkAllRead = async () => {
     try {
@@ -32,7 +32,7 @@ export default function NotificationBell({ onNavigate }) {
       setUnreadCount(0);
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     } catch (err) {
-      console.warn('[NotificationBell] Mark all as read failed:', err);
+      warnUnlessExpected('[NotificationBell] Mark all as read failed:', err);
     }
   };
 

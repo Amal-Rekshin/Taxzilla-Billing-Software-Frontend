@@ -12,7 +12,7 @@ vi.mock('../context/AuthContext', () => ({
     user: { id: 'user-1', name: 'John Doe', email: 'john@example.com', accountType: 'ADMIN' },
     isAdmin: true,
     isSuperAdmin: true,
-    hasMenuAccess: (key) => true,
+    hasMenuAccess: () => true,
   }),
 }));
 

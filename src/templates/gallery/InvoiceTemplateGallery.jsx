@@ -29,7 +29,7 @@ export default function InvoiceTemplateGallery() {
   const [firmDefaultId, setFirmDefaultId] = useState(null);
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'system' | 'firm' | 'personal'
   const [searchQuery, setSearchQuery] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
+  const [, setIsLoading] = useState(true);
   const [toastMessage, setToastMessage] = useState(null);
 
   const sampleBill = useMemo(() => generateSampleInvoice(3, false), []);

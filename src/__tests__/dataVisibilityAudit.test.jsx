@@ -4,6 +4,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ItemDetailReportView from '../components/views/reports/ItemDetailReportView';
+import PartyReportByItemReportView from '../components/views/reports/PartyReportByItemReportView';
 import { expenseItemRows } from '../components/views/reports/ExpenseItemReportView';
 import api from '../services/api';
 import useDocumentsWithLines, { itemMovements, mergeWithLines, movementsByProduct } from '../utils/documentLines';
@@ -11,7 +12,7 @@ import { documentDiscount, documentTax, rateLabel, taxByRate } from '../utils/do
 import { buildGstr1Json } from '../utils/gstr1Json';
 import { buildItemProfitLoss } from '../utils/itemProfitLoss';
 import itemsStorage from '../utils/itemsStorage';
-import { mapBackendExpenseToFrontend, mapBackendPaymentOutToFrontend, mapBackendTransactionToFrontend } from '../utils/salesStorage';
+import salesStorage, { mapBackendExpenseToFrontend, mapBackendPaymentOutToFrontend, mapBackendTransactionToFrontend } from '../utils/salesStorage';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -150,6 +151,65 @@ describe('item lines for reports', () => {
     expect(api.items.getStockHistory).toHaveBeenCalledWith('i1');
     expect(container.querySelector('tbody').textContent).toContain('-2');
     expect(container.querySelector('tbody').textContent).toContain('8');
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it('PartyReportByItemReportView waits for includeLines instead of showing fake Invoice Total while loading', async () => {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    vi.spyOn(salesStorage, 'getSaleInvoices').mockReturnValue([
+      { id: 'inv-1', invoiceNo: 'INV-1', date: todayIso, party: 'Guna', total: 270, items: [] },
+    ]);
+    vi.spyOn(salesStorage, 'getPurchaseBills').mockReturnValue([
+      { id: 'bill-1', billNo: 'BILL-1', date: todayIso, party: 'Guna', total: 40, items: [] },
+    ]);
+
+    let resolveInvoices;
+    vi.spyOn(api.sales, 'listInvoices').mockImplementation(
+      () => new Promise((r) => { resolveInvoices = r; })
+    );
+    vi.spyOn(api.purchases, 'listBills').mockResolvedValue([
+      {
+        id: 'bill-1',
+        type: 'PURCHASE_BILL',
+        number: 'BILL-1',
+        date: todayIso,
+        partyName: 'Guna',
+        total: 40,
+        lines: [{ id: 'pl-1', itemName: 'CAKE', quantity: 1, rate: 40, lineTotal: 40 }],
+      },
+    ]);
+    vi.spyOn(api.items, 'list').mockResolvedValue([]);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => root.render(<PartyReportByItemReportView />));
+
+    // Before includeLines invoices arrive, must NOT render misleading "Invoice Total"
+    expect(container.textContent).not.toContain('Invoice Total');
+
+    await act(async () => {
+      resolveInvoices([
+        {
+          id: 'inv-1',
+          type: 'SALE_INVOICE',
+          number: 'INV-1',
+          date: todayIso,
+          partyName: 'Guna',
+          total: 270,
+          lines: [{ id: 'sl-1', itemName: 'CAKE', quantity: 6, rate: 45, lineTotal: 270 }],
+        },
+      ]);
+    });
+    await act(async () => {});
+
+    expect(container.textContent).toContain('Guna');
+    expect(container.textContent).toContain('CAKE');
+    expect(container.textContent).not.toContain('Invoice Total');
+    expect(container.textContent).not.toContain('Bill Total');
+
     await act(async () => root.unmount());
     container.remove();
   });

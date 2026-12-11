@@ -1,8 +1,6 @@
 import {
   AlertTriangle,
   ArrowLeft,
-  BarChart2,
-  BookOpen,
   Briefcase,
   Building,
   Calendar,
@@ -13,23 +11,14 @@ import {
   CreditCard,
   Download,
   Edit2,
-  HelpCircle,
-  Home,
-  Landmark,
   Layers,
   LayoutDashboard,
   Loader2,
-  Package,
   Plus,
-  Receipt,
   RefreshCw,
-  Save,
-  Settings,
   Shield,
   ShieldCheck,
-  ShoppingCart,
   Users,
-  Wrench,
   XCircle,
   X,
 } from 'lucide-react';
@@ -47,21 +36,6 @@ import {
 } from '../../../utils/validationUtils';
 import { usePermission } from '../../auth/PermissionGuards';
 
-const GROUP_ICONS = {
-  home: Home,
-  parties: Users,
-  items: Package,
-  sale: ShoppingCart,
-  purchase: Receipt,
-  cashBank: Landmark,
-  accounting: BookOpen,
-  reports: BarChart2,
-  sync: RefreshCw,
-  utilities: Wrench,
-  settings: Settings,
-  plans: CreditCard,
-  support: HelpCircle,
-};
 
 export default function AdminDetailView({ orgId: propOrgId, onBack, isMasterDetail = false, hideBack = false, onUpdate, refreshKey }) {
   const { orgId: paramOrgId } = useParams();
@@ -75,9 +49,9 @@ export default function AdminDetailView({ orgId: propOrgId, onBack, isMasterDeta
 
   // Granular Permission Guards
   const canCreateAdminUser = usePermission('org.create_admin');
-  const canSuspendOrg = usePermission('org.suspend');
-  const canExtendOrg = usePermission('org.extend');
-  const canResetAccess = usePermission('org.reset_password');
+  const _canSuspendOrg = usePermission('org.suspend');
+  const _canExtendOrg = usePermission('org.extend');
+  const _canResetAccess = usePermission('org.reset_password');
 
   // Modals / action states
   const [suspendModalOpen, setSuspendModalOpen] = useState(false);

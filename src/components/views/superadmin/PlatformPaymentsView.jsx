@@ -20,8 +20,10 @@ import SearchableOrgSelect from '../../common/SearchableOrgSelect';
 import { printPaymentReceipt } from '../../../templates/paymentReceiptPrint';
 import { paymentModeLabel } from '../../../utils/paymentModes';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import { errorUnlessExpected } from '../../../utils/logger';
 
-export default function PlatformPaymentsView({ embedded = false }) {
+export default function PlatformPaymentsView({ embedded = false, refreshKey = 0, onMutated = null }) {
+  const isOwner = typeof window !== 'undefined' && window.location.pathname.startsWith('/owner');
   const [payments, setPayments] = useState([]);
   const [stats, setStats] = useState(null);
   const [creditNotes, setCreditNotes] = useState([]);
@@ -87,27 +89,57 @@ export default function PlatformPaymentsView({ embedded = false }) {
     try {
       setLoading(true);
       setError(null);
-      const [statsData, paymentsData, adminsData, plansData, creditNotesData] = await Promise.all([
-        api.super.billing.payments.stats().catch(() => null),
-        api.super.billing.payments.list({ status: statusFilter, page, size: 20 }),
+      const paymentsApi = isOwner && api.owner?.billing?.payments ? api.owner.billing.payments : api.super.billing.payments;
+      const creditNotesApi = isOwner && api.owner?.billing?.creditNotes ? api.owner.billing.creditNotes : api.super.billing.creditNotes;
+      const plansPromise = isOwner && api.owner?.plans?.list
+        ? api.owner.plans.list().catch(() => api.super.billing.plans.list().catch(() => []))
+        : api.super.billing.plans.list().catch(() => []);
+      const superAdminsPromise = isOwner && api.owner?.superAdmins?.list
+        ? api.owner.superAdmins.list({ size: 100, unpaged: true }).catch(() => ({ items: [] }))
+        : Promise.resolve({ items: [] });
+
+      const [statsData, paymentsData, adminsData, saData, plansData, creditNotesData] = await Promise.all([
+        paymentsApi.stats().catch(() => null),
+        paymentsApi.list({ status: statusFilter, page, size: 20 }),
         api.super.admins.list({ size: 100 }).catch(() => ({ content: [] })),
-        api.super.billing.plans.list().catch(() => []),
-        api.super.billing.creditNotes.list().catch(() => []),
+        superAdminsPromise,
+        plansPromise,
+        creditNotesApi.list().catch(() => []),
       ]);
+
+      const saItems = Array.isArray(saData?.items) ? saData.items : (Array.isArray(saData) ? saData : []);
+      const orgItems = Array.isArray(adminsData) ? adminsData : (adminsData?.content || []);
+      const mappedSuperAdmins = saItems.map((sa) => ({
+        id: sa.id,
+        orgId: sa.organizationId || sa.id,
+        userId: sa.id,
+        targetType: 'SUPER_ADMIN',
+        orgName: sa.name || sa.email || 'Super Admin',
+        orgCode: 'SUPER_ADMIN',
+        adminName: sa.name,
+        adminEmail: sa.email,
+      }));
+      const seenIds = new Set(mappedSuperAdmins.map((x) => x.orgId));
+      const mergedTargets = [
+        ...mappedSuperAdmins,
+        ...orgItems
+          .filter((o) => !seenIds.has(o.orgId || o.id))
+          .map((o) => ({ ...o, targetType: 'ORG' })),
+      ];
 
       setStats(statsData);
       setPayments(paymentsData?.content || (Array.isArray(paymentsData) ? paymentsData : []));
       setTotalPages(paymentsData?.totalPages || 1);
-      setAdmins(Array.isArray(adminsData) ? adminsData : (adminsData?.content || []));
-      setPlans(Array.isArray(plansData) ? plansData : (plansData?.content || []));
+      setAdmins(mergedTargets);
+      setPlans((Array.isArray(plansData) ? plansData : (plansData?.content || [])).filter((p) => p.status !== 'ARCHIVED'));
       setCreditNotes(Array.isArray(creditNotesData) ? creditNotesData : (creditNotesData?.content || []));
     } catch (err) {
-      console.error('Failed to load payments:', err);
+      errorUnlessExpected('Failed to load payments:', err);
       setError(err?.message || 'Failed to load payments');
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, page]);
+  }, [isOwner, statusFilter, page, refreshKey]);
 
   useEffect(() => {
     loadData();
@@ -120,6 +152,7 @@ export default function PlatformPaymentsView({ embedded = false }) {
       setSuccessNotice('Payment verified and activated successfully.');
       setTimeout(() => setSuccessNotice(null), 5000);
       await loadData();
+      if (typeof onMutated === 'function') onMutated();
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || 'Verification failed');
     }
@@ -128,7 +161,10 @@ export default function PlatformPaymentsView({ embedded = false }) {
   // Handle Download Invoice PDF
   const handleDownloadInvoice = async (invoiceId, invoiceNo) => {
     try {
-      const blob = await api.super.billing.invoices.downloadPdf(invoiceId);
+      const downloadPdf = isOwner && api.owner?.billing?.invoices?.downloadPdf
+        ? api.owner.billing.invoices.downloadPdf
+        : api.super.billing.invoices.downloadPdf;
+      const blob = await downloadPdf(invoiceId);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -155,6 +191,7 @@ export default function PlatformPaymentsView({ embedded = false }) {
     const matchedAdmin = admins.find(
       (adm) =>
         (adm.orgId || adm.id) === rawOrgId ||
+        adm.userId === rawOrgId ||
         adm.orgCode === rawOrgId ||
         `(${adm.orgCode})` === rawOrgId
     );
@@ -188,8 +225,9 @@ export default function PlatformPaymentsView({ embedded = false }) {
       const planVersionId = selectedPlan?.versionId || selectedPlan?.latestVersion?.id || null;
 
       const payload = {
+        ...(matchedAdmin?.targetType === 'SUPER_ADMIN' ? { userId: matchedAdmin.userId } : {}),
         orgId,
-        organizationId: orgId,
+        organizationId: matchedAdmin?.targetType === 'SUPER_ADMIN' && matchedAdmin.orgId === matchedAdmin.userId ? null : orgId,
         planId: offlineForm.planId,
         planVersionId: planVersionId,
         cycle: offlineForm.billingCycle,
@@ -202,7 +240,10 @@ export default function PlatformPaymentsView({ embedded = false }) {
         notes: offlineForm.notes,
       };
 
-      await api.super.billing.payments.recordOffline(payload, stepUpToken, idempotencyKey);
+      const recordFn = isOwner && api.owner?.billing?.payments?.recordOffline
+        ? api.owner.billing.payments.recordOffline
+        : api.super.billing.payments.recordOffline;
+      await recordFn(payload, stepUpToken, idempotencyKey);
       setOfflineModalOpen(false);
       setModalError(null);
       setOfflineForm({
@@ -218,6 +259,7 @@ export default function PlatformPaymentsView({ embedded = false }) {
       setSuccessNotice('Offline payment recorded successfully. Invoice generated.');
       setTimeout(() => setSuccessNotice(null), 5000);
       await loadData();
+      if (typeof onMutated === 'function') onMutated();
     } catch (err) {
       const msg = err?.response?.data?.message || err?.message || 'Failed to record offline payment';
       setModalError(msg);
@@ -255,12 +297,16 @@ export default function PlatformPaymentsView({ embedded = false }) {
         reason: refundModal.reason,
       };
 
-      await api.super.billing.payments.refund(refundModal.payment.id, payload, stepUpToken, idempotencyKey);
+      const refundFn = isOwner && api.owner?.billing?.payments?.refund
+        ? api.owner.billing.payments.refund
+        : api.super.billing.payments.refund;
+      await refundFn(refundModal.payment.id, payload, stepUpToken, idempotencyKey);
       setRefundModal({ open: false, payment: null, amount: '', reason: '', superAdminPassword: '' });
       setRefundError(null);
       setSuccessNotice('Refund processed successfully. Credit note generated.');
       setTimeout(() => setSuccessNotice(null), 5000);
       await loadData();
+      if (typeof onMutated === 'function') onMutated();
     } catch (err) {
       const msg = err?.response?.data?.message || err?.message || 'Failed to process refund';
       setRefundError(msg);
@@ -271,9 +317,8 @@ export default function PlatformPaymentsView({ embedded = false }) {
 
   // Calculate accurate live metrics with fallbacks
   const effectiveStats = useMemo(() => {
-    const backendGross = Number(stats?.totalRevenue ?? 0);
-    const backendRefunds = Number(stats?.totalRefunded ?? stats?.refundTotal ?? 0);
-    const backendNet = Number(stats?.netRevenue ?? 0);
+    const backendGross = Number(stats?.totalRevenue ?? stats?.grossInvoiced ?? 0);
+    const backendRefunds = Number(stats?.totalRefunded ?? stats?.refundTotal ?? stats?.creditNotesIssued ?? 0);
 
     const validPayments = (payments || []).filter((p) =>
       ['SUCCESS', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(p.status)
@@ -470,7 +515,9 @@ export default function PlatformPaymentsView({ embedded = false }) {
                       <div className="text-[10px] text-slate-400 font-mono">{p.orgCode}</div>
                     </td>
                     <td className="py-3 px-4 text-slate-600">
-                      <div className="font-semibold text-slate-900">{p.billingCycle}</div>
+                      <div className="font-semibold text-slate-900">
+                        {p.planName ? `${p.planName} · ` : ''}{p.billingCycle}
+                      </div>
                       <span className="inline-block text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-mono mt-0.5">
                         {p.source}
                       </span>
@@ -633,16 +680,16 @@ export default function PlatformPaymentsView({ embedded = false }) {
             )}
 
             <div className="space-y-3">
-              {/* Target Organization Searchable Dropdown */}
+              {/* Target Super Admin / Organization Searchable Dropdown */}
               <SearchableOrgSelect
-                label="Target Organization"
+                label="Target Super Admin / Organization"
                 required={true}
                 value={offlineForm.organizationId}
                 onChange={(newOrgId) =>
                   setOfflineForm({ ...offlineForm, organizationId: newOrgId })
                 }
                 admins={admins}
-                placeholder="Select an organization..."
+                placeholder="Select a Super Admin or organization..."
               />
 
               <div className="grid grid-cols-2 gap-3">
@@ -656,8 +703,10 @@ export default function PlatformPaymentsView({ embedded = false }) {
                       const priceYearly = p?.priceYearly ?? p?.latestVersion?.priceYearly;
                       const priceMonthly = p?.priceMonthly ?? p?.latestVersion?.priceMonthly;
                       const price = offlineForm.billingCycle === 'YEARLY' ? priceYearly : priceMonthly;
-                      // Include 18% GST estimate
-                      const total = price ? (Number(price) * 1.18).toFixed(2) : '';
+                      const selectedTarget = admins.find((a) => (a.orgId || a.id) === offlineForm.organizationId || a.userId === offlineForm.organizationId);
+                      const total = price
+                        ? (selectedTarget?.targetType === 'SUPER_ADMIN' ? Number(price) : Number(price) * 1.18).toFixed(2)
+                        : '';
                       setOfflineForm({ ...offlineForm, planId: e.target.value, amount: total });
                     }}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
@@ -680,7 +729,10 @@ export default function PlatformPaymentsView({ embedded = false }) {
                       const priceYearly = p?.priceYearly ?? p?.latestVersion?.priceYearly;
                       const priceMonthly = p?.priceMonthly ?? p?.latestVersion?.priceMonthly;
                       const price = cycle === 'YEARLY' ? priceYearly : priceMonthly;
-                      const total = price ? (Number(price) * 1.18).toFixed(2) : offlineForm.amount;
+                      const selectedTarget = admins.find((a) => (a.orgId || a.id) === offlineForm.organizationId || a.userId === offlineForm.organizationId);
+                      const total = price
+                        ? (selectedTarget?.targetType === 'SUPER_ADMIN' ? Number(price) : Number(price) * 1.18).toFixed(2)
+                        : offlineForm.amount;
                       setOfflineForm({ ...offlineForm, billingCycle: cycle, amount: total });
                     }}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"

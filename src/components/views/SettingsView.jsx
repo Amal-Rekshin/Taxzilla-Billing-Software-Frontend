@@ -32,6 +32,7 @@ import {
   SettingsSidebar,
 } from './settings/ui/SettingsShell';
 import { SETTINGS_CATEGORIES } from './settings/ui/settingsCategories';
+import { useSubscriptionReadOnly } from '../common/ReadOnlyNotice';
 import './settings/ui/settings-ui.css';
 
 export default function SettingsView({ onNavigateToEditProfile, onNavigateToRoute }) {
@@ -40,6 +41,8 @@ export default function SettingsView({ onNavigateToEditProfile, onNavigateToRout
   // The initializer must stay pure (React may call it twice in development); the one-shot key is cleared after mount.
   const [initialTab] = useState(() => {
     try {
+      const q = new URLSearchParams(window.location.search).get('tab');
+      if (q) return { tab: String(q).toUpperCase(), explicit: true };
       const savedTab = sessionStorage.getItem('taxzilla_active_settings_tab');
       if (savedTab) return { tab: savedTab, explicit: true };
     } catch {}
@@ -177,49 +180,59 @@ export default function SettingsView({ onNavigateToEditProfile, onNavigateToRout
   const [themeColor, setThemeColor] = useState(() => settingsState.themeColor || '#753C8D');
 
   const [notificationMsg, setNotificationMsg] = useState('');
+  // Read-Only Mode: a settings change is a write (the server refuses it), so it shows the read-only notice instead.
+  const { isReadOnly, guardWriteAction } = useSubscriptionReadOnly();
 
   const showNotification = (msg) => {
     setNotificationMsg(msg);
     setTimeout(() => setNotificationMsg(''), 3000);
   };
 
-  const handlePrintStateChange = (key) => {
+  const handlePrintStateChange = (key) => guardWriteAction(() => {
     const nextVal = !settingsState[key];
     const updated = settingsStorage.updateSetting(key, nextVal);
     setSettingsState(updated);
     showNotification('Print configuration saved');
-  };
+  });
 
-  const handleCheckboxChange = (key) => {
+  const handleCheckboxChange = (key) => guardWriteAction(() => {
     const nextVal = !settingsState[key];
     const updated = settingsStorage.updateSetting(key, nextVal);
     setSettingsState(updated);
     showNotification(`${key.replace(/([A-Z])/g, ' $1').toLowerCase()} updated`);
-  };
+  });
 
   const handleValueChange = (key, val, customMsg = '') => {
-    const updated = settingsStorage.updateSetting(key, val);
-    setSettingsState(updated);
-    showNotification(customMsg || `${key.replace(/([A-Z])/g, ' $1').toLowerCase()} saved`);
+    // Switching workspace is not a settings change: it still works in Read-Only Mode (shown, not saved).
+    if (isReadOnly && key === 'activeFirm') {
+      setSettingsState((prev) => ({ ...prev, activeFirm: val }));
+      showNotification(customMsg);
+      return;
+    }
+    guardWriteAction(() => {
+      const updated = settingsStorage.updateSetting(key, val);
+      setSettingsState(updated);
+      showNotification(customMsg || `${key.replace(/([A-Z])/g, ' $1').toLowerCase()} saved`);
+    });
   };
 
-  const handleSetPrinterType = (type) => {
+  const handleSetPrinterType = (type) => guardWriteAction(() => {
     setPrinterType(type);
     settingsStorage.updateSetting('printerType', type);
     showNotification(`Active printer set to ${type}`);
-  };
+  });
 
-  const handleSetSelectedTemplate = (tpl) => {
+  const handleSetSelectedTemplate = (tpl) => guardWriteAction(() => {
     setSelectedTemplate(tpl);
     settingsStorage.updateSetting('selectedTemplate', tpl);
     showNotification(`Invoice template changed to ${tpl}`);
-  };
+  });
 
-  const handleSetThemeColor = (color) => {
+  const handleSetThemeColor = (color) => guardWriteAction(() => {
     setThemeColor(color);
     settingsStorage.updateSetting('themeColor', color);
     showNotification(`Print theme color updated`);
-  };
+  });
 
   const templatesList = defaultTemplatesList;
 
@@ -447,6 +460,7 @@ export default function SettingsView({ onNavigateToEditProfile, onNavigateToRout
 
               {activeTab === 'PRINT' && (
                 <PrintSettingsTab
+                  roleScope="USER"
                   onDirtyChange={(dirty) => { printDirtyRef.current = dirty; }}
                   printerType={printerType}
                   setPrinterType={handleSetPrinterType}
@@ -459,13 +473,7 @@ export default function SettingsView({ onNavigateToEditProfile, onNavigateToRout
                   themeColor={themeColor}
                   setThemeColor={handleSetThemeColor}
                   printState={settingsState}
-                  setPrintState={(valOrFn) => {
-                    setSettingsState((prev) => {
-                      const nextVal = typeof valOrFn === 'function' ? valOrFn(prev) : valOrFn;
-                      settingsStorage.updateSettings(nextVal);
-                      return nextVal;
-                    });
-                  }}
+                  setPrintState={setSettingsState}
                   handlePrintStateChange={handlePrintStateChange}
                   showNotification={showNotification}
                   InfoTag={InfoTag}

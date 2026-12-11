@@ -30,7 +30,7 @@ import {
 } from 'recharts';
 import useFirmFilter from '../../../hooks/useFirmFilter';
 import { useFirmScopedRecords } from '../../../hooks/useFirmScopedCollection';
-import FirmFilter, { FirmFilterStatus } from '../../common/FirmFilter';
+import { FirmFilterStatus } from '../../common/FirmFilter';
 import salesStorage from '../../../utils/salesStorage';
 import { printReport, tableDocument } from '../../../documents/documentService';
 import TopNavbar from '../../common/TopNavbar';

@@ -11,10 +11,10 @@
  *   effectiveConfig = deepMerge(globalPrintConfig, docTypeOverrides)
  */
 
-import api from '../services/api';
+import api, { authStore } from '../services/api';
 import { businessProfileService } from './businessProfile';
 import { ALL_CUSTOMIZABLE_COLUMNS, getDefaultColumnsForDocType } from './documentDataService';
-import settingsStorage, { getActiveFirmId } from './settingsStorage';
+import settingsStorage, { getActiveFirmId, isServerFirmId } from './settingsStorage';
 
 // ─── Complete Catalog of All Printable Documents ────────────────────────────
 export const ALL_PRINTABLE_DOCUMENTS = [
@@ -245,20 +245,198 @@ export function deepMerge(target, source) {
   return output;
 }
 
-// ─── Storage: firm-scoped `print` namespace ({ global, overrides }) ──────────
-// Stored on the server per firm via settingsStorage; nothing is shared between accounts.
-// `businessId` is accepted for backward compatibility; 'default' / empty means the active firm.
+// ─── Storage & Inheritance Bundle Cache ─────────────────────────────────────
+// Resolved print bundles are isolated per (roleScope, firmId, userId) so one user's
+// customization never leaks into firm_settings or another user's session.
+const BUNDLE_CACHE = new Map();
+const BUNDLE_HYDRATE_INFLIGHT = new Map();
+const BUNDLE_HYDRATED_AT = new Map();
+const BUNDLE_TTL_MS = 30000;
+
+function currentUserId() {
+  try {
+    return authStore?.getUser?.()?.id || 'anon';
+  } catch {
+    return 'anon';
+  }
+}
+
+function bundleKey(roleScope = 'USER', firmId = null) {
+  const uid = currentUserId();
+  if (roleScope === 'PLATFORM') return `PLATFORM:${uid}`;
+  if (roleScope === 'OWNER' || roleScope === 'FIRM') return `${roleScope}:${uid}:${firmId || 'ALL'}`;
+  return `USER:${firmId || resolveFirm('default')}:${uid}`;
+}
+
+function bundleStorageKey(key) {
+  return `taxzilla_print_bundle_${key}`;
+}
+
+function readBundleCache(key) {
+  if (BUNDLE_CACHE.has(key)) return BUNDLE_CACHE.get(key);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(bundleStorageKey(key));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          BUNDLE_CACHE.set(key, parsed);
+          return parsed;
+        }
+      }
+    }
+  } catch {}
+  return null;
+}
+
+function writeBundleCache(key, bundle) {
+  if (!bundle) return;
+  BUNDLE_CACHE.set(key, bundle);
+  BUNDLE_HYDRATED_AT.set(key, Date.now());
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(bundleStorageKey(key), JSON.stringify(bundle));
+    }
+  } catch {}
+}
+
+export function clearPrintBundleCache() {
+  BUNDLE_CACHE.clear();
+  BUNDLE_HYDRATED_AT.clear();
+}
+
+function normalizeServerBundle(raw, roleScope = 'USER', firmId = null) {
+  if (!raw || typeof raw !== 'object') return null;
+  const parseJsonObj = (v) => {
+    if (!v) return {};
+    if (typeof v === 'string') {
+      try { return JSON.parse(v); } catch { return {}; }
+    }
+    return typeof v === 'object' ? v : {};
+  };
+  const normOverrides = (ov) => {
+    const out = {};
+    if (ov && typeof ov === 'object') {
+      Object.entries(ov).forEach(([k, v]) => {
+        const clean = parseJsonObj(v);
+        if (Object.keys(clean).length > 0) out[k] = clean;
+      });
+    }
+    return out;
+  };
+  const regular = {
+    global: parseJsonObj(raw.regular?.global),
+    overrides: normOverrides(raw.regular?.overrides),
+  };
+  const inheritedRegular = {
+    global: parseJsonObj(raw.inheritedRegular?.global),
+    overrides: normOverrides(raw.inheritedRegular?.overrides),
+  };
+  const ownRegular = {
+    global: parseJsonObj(raw.ownRegular?.global),
+    overrides: normOverrides(raw.ownRegular?.overrides),
+  };
+  return {
+    scope: raw.scope || roleScope,
+    businessId: raw.businessId || firmId || null,
+    ownerId: raw.ownerId || null,
+    userId: raw.userId || null,
+    regular,
+    thermal: parseJsonObj(raw.thermal),
+    inheritedRegular,
+    inheritedThermal: parseJsonObj(raw.inheritedThermal),
+    ownRegular,
+    ownThermal: parseJsonObj(raw.ownThermal),
+    hasOwnCustomization: Boolean(raw.hasOwnCustomization),
+    customizedDocumentTypes: Array.isArray(raw.customizedDocumentTypes) ? raw.customizedDocumentTypes : [],
+    sources: raw.sources || {},
+  };
+}
+
+export function getCachedPrintBundle(roleScope = 'USER', firmId = getActiveFirmId()) {
+  const key = bundleKey(roleScope, firmId);
+  return readBundleCache(key);
+}
+
+/**
+ * Fetches the resolved print bundle for the current role scope from the backend,
+ * caches it per (scope, firmId, userId), and notifies listeners.
+ */
+export async function hydratePrintBundle({ roleScope = 'USER', firmId = getActiveFirmId(), force = false } = {}) {
+  const token = authStore?.getToken?.();
+  if (!token) return null;
+  if (roleScope === 'USER' && !isServerFirmId(firmId)) return null;
+
+  const effectiveScope = roleScope === 'OWNER' && firmId ? 'FIRM' : roleScope;
+  const key = bundleKey(effectiveScope, firmId);
+  const lastAt = BUNDLE_HYDRATED_AT.get(key) || 0;
+  if (!force && readBundleCache(key) && Date.now() - lastAt < BUNDLE_TTL_MS) {
+    return readBundleCache(key);
+  }
+  if (!force && BUNDLE_HYDRATE_INFLIGHT.has(key)) {
+    return BUNDLE_HYDRATE_INFLIGHT.get(key);
+  }
+
+  const p = (async () => {
+    try {
+      let res = null;
+      if (effectiveScope === 'PLATFORM') {
+        res = await api.printSettings?.developer?.getBundle?.();
+      } else if (effectiveScope === 'OWNER' || effectiveScope === 'FIRM') {
+        res = await api.printSettings?.owner?.getBundle?.(firmId || null);
+      } else {
+        res = await api.printSettings?.getBundle?.();
+      }
+      const normalized = normalizeServerBundle(res, effectiveScope, firmId);
+      if (normalized) {
+        writeBundleCache(key, normalized);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('taxzilla_print_config_changed', {
+            detail: { scope: effectiveScope, firmId, bundle: normalized },
+          }));
+        }
+      }
+      return normalized;
+    } catch {
+      return readBundleCache(key);
+    } finally {
+      BUNDLE_HYDRATE_INFLIGHT.delete(key);
+    }
+  })();
+
+  BUNDLE_HYDRATE_INFLIGHT.set(key, p);
+  return p;
+}
+
+export function getResolvedServerThermal(businessId = 'default') {
+  const firmId = resolveFirm(businessId);
+  const bundle = readBundleCache(bundleKey('USER', firmId));
+  return bundle?.thermal && Object.keys(bundle.thermal).length > 0 ? bundle.thermal : null;
+}
+
 function resolveFirm(businessId) {
   return !businessId || businessId === 'default' ? getActiveFirmId() : businessId;
 }
 
 function readPrintDoc(businessId) {
-  const doc = settingsStorage.getNamespace('print', null, resolveFirm(businessId));
+  const firmId = resolveFirm(businessId);
+  const bundle = readBundleCache(bundleKey('USER', firmId));
+  if (bundle?.regular) {
+    return bundle.regular;
+  }
+  const doc = settingsStorage.getNamespace('print', null, firmId);
   return doc && typeof doc === 'object' ? doc : {};
 }
 
 function writePrintDoc(next, businessId) {
-  settingsStorage.setNamespace('print', next, resolveFirm(businessId));
+  const firmId = resolveFirm(businessId);
+  const key = bundleKey('USER', firmId);
+  const existingBundle = readBundleCache(key);
+  if (existingBundle) {
+    writeBundleCache(key, { ...existingBundle, regular: next });
+    return;
+  }
+  settingsStorage.setNamespace('print', next, firmId);
 }
 
 /** Legacy print keys kept in the firm's app settings because the invoice renderers read them. */
@@ -292,7 +470,7 @@ const LEGACY_SYNC_KEYS = {
 export function getGlobalPrintConfig(businessId = 'default') {
   const firmId = resolveFirm(businessId);
   const stored = readPrintDoc(firmId).global;
-  if (stored && typeof stored === 'object') {
+  if (stored && typeof stored === 'object' && Object.keys(stored).length > 0) {
     return deepMerge(DEFAULT_GLOBAL_PRINT_CONFIG, stored);
   }
 
@@ -558,12 +736,43 @@ export function computePrintDraftDiff(savedState, draftState) {
 }
 
 /**
- * Validates and persists ONLY changed print configuration sections in a single bulk request.
- * Local cache is updated only after backend persistence succeeds.
+ * Extracts only the fields in `next` that differ from `base` so lower hierarchy layers
+ * only persist their own overrides and continue inheriting untouched fields from higher layers.
  */
-export async function savePrintConfigurationBulk(savedState, draftState, businessId = 'default') {
-  const firmId = resolveFirm(businessId);
-  if (firmId !== getActiveFirmId()) {
+export function extractConfigDelta(base, next) {
+  if (!next || typeof next !== 'object') return {};
+  if (!base || typeof base !== 'object') return next;
+  const delta = {};
+  Object.keys(next).forEach((key) => {
+    const nVal = next[key];
+    const bVal = base[key];
+    if (nVal === undefined) return;
+    if (Array.isArray(nVal)) {
+      if (JSON.stringify(nVal) !== JSON.stringify(bVal)) {
+        delta[key] = nVal;
+      }
+    } else if (nVal && typeof nVal === 'object' && bVal && typeof bVal === 'object' && !Array.isArray(bVal)) {
+      const sub = extractConfigDelta(bVal, nVal);
+      if (Object.keys(sub).length > 0) delta[key] = sub;
+    } else if (nVal !== bVal) {
+      delta[key] = nVal;
+    }
+  });
+  return delta;
+}
+
+/**
+ * Validates and persists ONLY changed print configuration sections in a single bulk request.
+ * Enforces role-based save destination (PLATFORM / OWNER / FIRM / USER) and updates
+ * the scoped bundle cache only after backend persistence succeeds.
+ */
+export async function savePrintConfigurationBulk(savedState, draftState, businessId = 'default', options = {}) {
+  const roleScope = options.roleScope || 'USER';
+  const targetFirmId = options.targetFirmId ?? null;
+  const effectiveScope = roleScope === 'OWNER' && targetFirmId ? 'FIRM' : roleScope;
+  const firmId = effectiveScope === 'USER' ? resolveFirm(businessId) : targetFirmId;
+
+  if (effectiveScope === 'USER' && firmId !== getActiveFirmId()) {
     throw new Error('The active firm changed. Nothing was saved.');
   }
 
@@ -584,28 +793,43 @@ export async function savePrintConfigurationBulk(savedState, draftState, busines
     return { skipped: true, diff };
   }
 
+  const inherited = options.inherited || null;
+  const isFirmFlag = effectiveScope === 'FIRM';
+
+  const globalToSave = effectiveScope !== 'PLATFORM' && inherited?.regular?.global
+    ? extractConfigDelta(deepMerge(DEFAULT_GLOBAL_PRINT_CONFIG, inherited.regular.global), regularDraft.global)
+    : regularDraft.global;
+
+  const thermalToSave = effectiveScope !== 'PLATFORM' && inherited?.thermal
+    ? extractConfigDelta(inherited.thermal, draftState?.thermal)
+    : draftState?.thermal;
+
   const bulkPayload = {};
   if (diff.globalChanged) {
     bulkPayload.global = {
       documentType: 'global',
-      configJson: JSON.stringify(regularDraft.global),
-      isFirmDefault: true,
+      configJson: JSON.stringify(globalToSave),
+      isFirmDefault: isFirmFlag,
     };
   }
   if (diff.thermalChanged && draftState?.thermal) {
     bulkPayload.thermal = {
       documentType: 'thermal',
-      configJson: JSON.stringify(draftState.thermal),
-      isFirmDefault: true,
+      configJson: JSON.stringify(thermalToSave),
+      isFirmDefault: isFirmFlag,
     };
   }
   if (diff.changedOverrides.length > 0) {
     bulkPayload.overrides = {};
     diff.changedOverrides.forEach((docKey) => {
+      const baseOv = inherited?.regular?.overrides?.[docKey] || {};
+      const ovToSave = effectiveScope !== 'PLATFORM' && inherited?.regular
+        ? extractConfigDelta(baseOv, regularDraft.overrides[docKey])
+        : regularDraft.overrides[docKey];
       bulkPayload.overrides[docKey] = {
         documentType: docKey,
-        configJson: JSON.stringify(regularDraft.overrides[docKey]),
-        isFirmDefault: true,
+        configJson: JSON.stringify(ovToSave),
+        isFirmDefault: isFirmFlag,
       };
     });
   }
@@ -616,20 +840,66 @@ export async function savePrintConfigurationBulk(savedState, draftState, busines
   }
 
   let serverRes = null;
-  if (api?.printSettings?.saveBulk) {
+  if (effectiveScope === 'PLATFORM' && api?.printSettings?.developer?.saveBulk) {
+    serverRes = await api.printSettings.developer.saveBulk(bulkPayload);
+  } else if ((effectiveScope === 'OWNER' || effectiveScope === 'FIRM') && api?.printSettings?.owner?.saveBulk) {
+    serverRes = await api.printSettings.owner.saveBulk(bulkPayload, targetFirmId || null);
+  } else if (api?.printSettings?.saveBulk) {
     serverRes = await api.printSettings.saveBulk(bulkPayload);
   }
 
-  // Update local settingsStorage cache ONLY after backend succeeds
-  if (diff.globalChanged || diff.changedOverrides.length > 0 || diff.resetOverrides.length > 0 || diff.resetAllOverrides) {
-    writePrintDoc({ global: regularDraft.global, overrides: regularDraft.overrides || {} }, firmId);
+  const key = bundleKey(effectiveScope, firmId);
+  if (serverRes?.bundle) {
+    const normalized = normalizeServerBundle(serverRes.bundle, effectiveScope, firmId);
+    if (normalized) writeBundleCache(key, normalized);
+  } else if (effectiveScope === 'USER') {
+    if (diff.globalChanged || diff.changedOverrides.length > 0 || diff.resetOverrides.length > 0 || diff.resetAllOverrides) {
+      writePrintDoc({ global: regularDraft.global, overrides: regularDraft.overrides || {} }, firmId);
+    }
+    if (diff.thermalChanged && draftState?.thermal) {
+      const existingBundle = readBundleCache(key);
+      if (existingBundle) {
+        writeBundleCache(key, { ...existingBundle, thermal: draftState.thermal });
+      } else {
+        settingsStorage.setNamespace('thermal', draftState.thermal, firmId);
+      }
+    }
   }
-  if (diff.thermalChanged && draftState?.thermal) {
-    settingsStorage.setNamespace('thermal', draftState.thermal, firmId);
-    settingsStorage.updateSetting('printerType', draftState.thermal.makeThermalDefault ? 'THERMAL' : 'REGULAR');
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('taxzilla_print_config_changed', {
+      detail: { scope: effectiveScope, firmId, saved: true },
+    }));
   }
 
   return { serverRes, diff };
+}
+
+/**
+ * Resets all customizations at the caller's role level and returns the restored inherited bundle.
+ */
+export async function resetPrintCustomization({ roleScope = 'USER', targetFirmId = null, firmId = getActiveFirmId() } = {}) {
+  const effectiveScope = roleScope === 'OWNER' && targetFirmId ? 'FIRM' : roleScope;
+  let res = null;
+  if (effectiveScope === 'PLATFORM') {
+    res = await api.printSettings.developer.resetPlatform();
+  } else if (effectiveScope === 'OWNER' || effectiveScope === 'FIRM') {
+    res = await api.printSettings.owner.resetFirm(targetFirmId || null);
+  } else {
+    res = await api.printSettings.resetMyCustomization();
+  }
+  const cacheFirmId = effectiveScope === 'USER' ? resolveFirm(firmId) : targetFirmId;
+  const key = bundleKey(effectiveScope, cacheFirmId);
+  const normalized = normalizeServerBundle(res, effectiveScope, cacheFirmId);
+  if (normalized) {
+    writeBundleCache(key, normalized);
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('taxzilla_print_config_changed', {
+      detail: { scope: effectiveScope, firmId: cacheFirmId, reset: true, bundle: normalized },
+    }));
+  }
+  return normalized;
 }
 
 export default {
@@ -649,4 +919,9 @@ export default {
   savePrintDocument,
   computePrintDraftDiff,
   savePrintConfigurationBulk,
+  hydratePrintBundle,
+  getCachedPrintBundle,
+  clearPrintBundleCache,
+  resetPrintCustomization,
+  extractConfigDelta,
 };

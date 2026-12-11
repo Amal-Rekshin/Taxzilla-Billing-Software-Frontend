@@ -8,12 +8,12 @@ import {
   Home,
   Landmark,
   LayoutDashboard,
+  LifeBuoy,
   Lock,
   LogOut,
   Package,
   Palette,
   PanelLeftClose,
-  PanelLeftOpen,
   Plus,
   RefreshCw,
   Search,
@@ -36,6 +36,7 @@ import { authStore } from '../services/api';
 import businessProfileService from '../utils/businessProfile';
 import { isAdminEmail } from '../utils/envUsers';
 import settingsStorage from '../utils/settingsStorage';
+import { prefetchRoute } from '../utils/routePrefetch';
 
 export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: propSetActiveRoute, appSettings: propAppSettings }) {
   const navigate = useNavigate();
@@ -85,14 +86,14 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
     try {
       const saved = localStorage.getItem('taxzilla_sidebar_collapsed');
       if (saved !== null) return saved === 'true';
-    } catch (_) {}
+    } catch  {}
     return false;
   });
 
   useEffect(() => {
     try {
       localStorage.setItem('taxzilla_sidebar_collapsed', String(isCollapsed));
-    } catch (_) {}
+    } catch  {}
   }, [isCollapsed]);
 
   // On mobile drawer, sidebar is NEVER collapsed. isCollapsed only controls desktop sidebar.
@@ -353,7 +354,7 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
           { id: 'sale-return', label: 'Sale Return/ Credit Note', hasPlus: true },
           { id: 'taxzilla-pos', label: 'Taxzilla POS' },
           { id: 'job-work-out', label: 'Job Work Out (Challan)', hasPlus: true },
-          { id: 'gst-model-documents', label: 'GST Model Documents' },
+          // { id: 'gst-model-documents', label: 'GST Model Documents' },
           { id: 'sales-graph', label: 'Sales Graph' },
         ]
       },
@@ -465,10 +466,12 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
       }] : []),
       ...(isAdmin ? [
         { id: 'admin-console', label: 'Admin Console', icon: ShieldCheck, targetRoute: 'admin-console' },
-        { id: 'admin-reports', label: 'Organization Reports', icon: ShieldAlert, targetRoute: 'admin-console/reports' }
+        { id: 'admin-reports', label: 'Organization Reports', icon: ShieldAlert, targetRoute: 'admin-console/reports' },
+        { id: 'admin-support', label: 'Support Desk', icon: LifeBuoy, targetRoute: 'admin-console/support' }
       ] : []),
       ...(!isAdmin && !isSuperAdmin ? [
-        { id: 'issue-reports', label: 'Issue Reports', icon: AlertCircle, targetRoute: 'issue-reports' }
+        { id: 'issue-reports', label: 'Issue Reports', icon: AlertCircle, targetRoute: 'issue-reports' },
+        { id: 'support-desk', label: 'Support', icon: LifeBuoy, targetRoute: 'support' }
       ] : []),
       { id: 'templates', label: 'Invoice Templates', icon: Palette, targetRoute: 'templates' },
       { id: 'plans', label: 'Plans & Pricing', icon: CreditCard },
@@ -498,6 +501,17 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
         if (item.id === 'admin-console' || item.id === 'admin' || item.id === 'adminPanel' || item.id === 'admin-reports') {
           if (!isAdmin) return null;
           return hasMenuAccess(item.id) ? item : null;
+        }
+
+        // 2.0 Support Desk (hierarchical support): follows the Organization Reports switch for Admins and the
+        // Issue Reports switch for Users / Employees
+        if (item.id === 'admin-support') {
+          if (!isAdmin) return null;
+          return hasMenuAccess('admin-reports') ? item : null;
+        }
+        if (item.id === 'support-desk') {
+          if (isAdmin || isSuperAdmin) return null;
+          return hasMenuAccess('issue-reports') ? item : null;
         }
 
         // 2.1 Issue Reports: for regular Users / Employees
@@ -643,7 +657,6 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
         )
       : [];
 
-    const suggestedItems = allSearchableItems.slice(0, 7);
 
   return (
     <>
@@ -755,7 +768,6 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
 
           const isLowerHalf = idx > filteredNavItems.length / 2;
           const placement = flyoutPlacement[item.id];
-          const openUpward = placement ? placement.openUpward : isLowerHalf;
           const isFlyoutOpen = isEffectiveCollapsed && activeFlyoutId === item.id;
 
           return (
@@ -768,6 +780,8 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
               {/* Category / Main Item Row */}
               <button
                 type="button"
+                onPointerEnter={() => prefetchRoute(item.targetRoute || item.id)}
+                onFocus={() => prefetchRoute(item.targetRoute || item.id)}
                 onClick={() => handleCategoryClick(item)}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition-all duration-150 cursor-pointer ${isEffectiveCollapsed ? 'justify-center px-2' : ''
                   } ${isItemActive && !item.hasSub
@@ -875,7 +889,7 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
                   {/* Left Continuous Vertical Spine Guide */}
                   <div className="absolute left-[22px] top-2 bottom-4 w-[1px] bg-slate-300/80 pointer-events-none" />
 
-                  {item.subItems.map((sub, sIdx) => {
+                  {item.subItems.map((sub) => {
                     const isSubActive = isSubItemActive(sub, item.subItems);
 
                     return (
@@ -897,6 +911,8 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
                         {/* Subitem Button */}
                         <button
                           type="button"
+                          onPointerEnter={() => prefetchRoute(sub.targetRoute || sub.id)}
+                          onFocus={() => prefetchRoute(sub.targetRoute || sub.id)}
                           onClick={() => setActiveRoute(sub.targetRoute || sub.id)}
                           className={`w-full flex items-center justify-between pl-3 pr-3 py-2 rounded-xl transition-all duration-150 cursor-pointer ml-1 ${isSubActive
                             ? 'bg-white text-slate-900 font-extrabold shadow-sm'
@@ -948,6 +964,18 @@ export default function Sidebar({ activeRoute: propActiveRoute, setActiveRoute: 
                                   else if (sub.id === 'payment-in') {
                                     setActiveRoute('payment-in?create=true');
                                     window.dispatchEvent(new CustomEvent('taxzilla_open_create_payment_in'));
+                                  }
+                                  else if (sub.id === 'bank-accounts') {
+                                    setActiveRoute('bank-accounts?create=true');
+                                    window.dispatchEvent(new CustomEvent('taxzilla_open_create_bank_account'));
+                                  }
+                                  else if (sub.id === 'cash-in-hand') {
+                                    setActiveRoute('cash-in-hand?create=true');
+                                    window.dispatchEvent(new CustomEvent('taxzilla_open_create_cash_in_hand'));
+                                  }
+                                  else if (sub.id === 'loan-accounts') {
+                                    setActiveRoute('loan-accounts?create=true');
+                                    window.dispatchEvent(new CustomEvent('taxzilla_open_create_loan_account'));
                                   }
                                   else setActiveRoute(sub.targetRoute || sub.id);
                                 }}

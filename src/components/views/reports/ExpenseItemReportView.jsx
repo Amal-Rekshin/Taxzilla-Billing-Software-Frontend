@@ -56,10 +56,9 @@ export default function ExpenseItemReportView() {
   const [activeFilterCol, setActiveFilterCol] = useState(null);
   const [colFilters, setColFilters] = useState({});
   const [toastMessage, setToastMessage] = useState('');
-  const [isPeriodOpen, setIsPeriodOpen] = useState(false);
-  const [isFirmOpen, setIsFirmOpen] = useState(false);
+  const [, setIsPeriodOpen] = useState(false);
   const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
-  const [selectedItem, setSelectedItem] = useState(null);
+  const [, setSelectedItem] = useState(null);
 
   // New item expense form state
   const [newExpenseItem, setNewExpenseItem] = useState({

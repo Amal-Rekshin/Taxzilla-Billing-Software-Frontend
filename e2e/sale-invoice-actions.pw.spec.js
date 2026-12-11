@@ -80,6 +80,8 @@ test.beforeEach(async ({ page, context }) => {
     const type = req.resourceType();
     if (type !== 'fetch' && type !== 'xhr') return route.fallback();
     const url = new URL(req.url());
+    // App files the dev server serves (the PDF engine fetches its embedded fonts) are not backend calls.
+    if (/^\/(src|node_modules|@)/.test(url.pathname)) return route.fallback();
     const path = url.pathname.replace(/^\/api(?=\/)/, '');
     const method = req.method();
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -89,7 +91,7 @@ test.beforeEach(async ({ page, context }) => {
       return json({
         user: { id: 'u1', email: 'admin@test.in', name: 'Admin', accountType: 'ADMIN', role: 'ROLE_ADMIN', roleId: 'ROLE_ADMIN', firmIds: [FIRM] },
         firms: [{ id: FIRM, name: 'Test Firm' }], activeFirm: { id: FIRM, name: 'Test Firm' },
-        menuKeys: ['home', 'sale', 'sale.sale-invoices', 'sale.sale-return', 'sale.delivery-challan'], organization: { id: 'o1', name: 'Org' },
+        menuKeys: ['home', 'sale', 'sale.sale-invoices', 'sale.create-sale', 'sale.sale-return', 'sale.delivery-challan'], organization: { id: 'o1', name: 'Org' },
       });
     }
     if (method === 'GET' && path === '/sales/invoices') return json({ content: withActions(server.invoices), totalElements: server.invoices.length });
@@ -98,6 +100,33 @@ test.beforeEach(async ({ page, context }) => {
       return json([
         { action: 'INVOICE_CREATED', at: `${ISO}T09:00:00Z`, actorName: 'Admin', details: { total: 1000, partyName: 'Ravi Traders' } },
       ]);
+    }
+    // One saved invoice (with its lines): the create screens load it for Duplicate and Convert To Return.
+    let d = path.match(/^\/sales\/invoices\/([^/]+)$/);
+    if (d && method === 'GET') {
+      const found = server.invoices.find((i) => i.id === d[1]);
+      return found ? json(withActions(server.invoices).find((i) => i.id === d[1])) : json({ message: 'NOT_FOUND: Invoice not found' }, 404);
+    }
+    // Server-prepared sharing (ShareDtos): the context the dialog shows, then the WhatsApp message and its outcome.
+    d = path.match(/^\/documents\/sale-invoice\/([^/]+)\/share(\/.*)?$/);
+    if (d) {
+      const found = server.invoices.find((i) => i.id === d[1]);
+      const event = { id: 'ev-1', channel: 'WHATSAPP', recipient: '+919876543210', status: 'PREPARED' };
+      if (method === 'GET' && !d[2]) {
+        return json({
+          document: { documentType: 'SALE_INVOICE', documentLabel: 'Sale Invoice', documentId: d[1], documentNumber: found.number, totalAmount: found.total, firmName: 'Test Firm' },
+          party: { partyId: PARTY, partyName: 'Ravi Traders', partyType: 'CUSTOMER', email: '', emailValid: false, phone: '9876543210', whatsappNumber: '919876543210', phoneValid: true },
+          preferredChannel: 'WHATSAPP', emailSubject: `Invoice ${found.number}`, emailPreview: '', whatsappPreview: `Invoice ${found.number} from Test Firm`, recentShares: [],
+        });
+      }
+      if (method === 'POST' && d[2] === '/whatsapp') {
+        const text = `Invoice ${found.number} from Test Firm: http://127.0.0.1/s/abc`;
+        return json({ event, recipient: '+919876543210', message: text, whatsappUrl: `https://wa.me/919876543210?text=${encodeURIComponent(text)}` });
+      }
+      if (method === 'POST' && /^\/events\/[^/]+\/outcome$/.test(d[2] || '')) {
+        server.outcome = JSON.parse(req.postData() || '{}').outcome;
+        return json({ ...event, status: server.outcome });
+      }
     }
     let m = path.match(/^\/sales\/invoices\/([^/]+)\/pdf$/);
     if (m) return route.fulfill({ status: 200, contentType: 'application/pdf', body: PDF });
@@ -282,12 +311,21 @@ test.describe('actions', () => {
     expect(page.server.invoices).toHaveLength(4);
   });
 
-  test('Open PDF fetches and opens the server PDF', async ({ page, context }) => {
+  test('Open PDF builds the PDF with the document engine and opens it in a new tab', async ({ page, context }) => {
     const popup = context.waitForEvent('page');
     await openMenu(page, 'INV-0001');
     await item(page, 'Open PDF').click();
-    await popup;
-    expect(page.server.calls).toContain(`GET /sales/invoices/${id(1)}/pdf`);
+    const tab = await popup;
+    // The tab opens blank inside the click, then is pointed at the PDF built in the browser (same engine and settings as
+    // Print). Headless Chromium has no PDF viewer and turns that navigation into a download of the same blob.
+    const never = () => new Promise(() => {});
+    const opened = await Promise.race([
+      tab.waitForEvent('download').then(async (d) => ({ url: d.url(), name: d.suggestedFilename(), bytes: (await import('node:fs')).readFileSync(await d.path()) })).catch(never),
+      tab.waitForURL(/^blob:/).then(() => ({ url: tab.url() })).catch(never),
+      new Promise((r) => setTimeout(() => r({ url: tab.url() }), 20_000)),
+    ]);
+    expect(opened.url).toMatch(/^blob:/);
+    if (opened.bytes) expect(opened.bytes.subarray(0, 5).toString()).toBe('%PDF-');
   });
 
   test('Preview opens the in-app invoice preview', async ({ page }) => {
@@ -316,16 +354,21 @@ test.describe('actions', () => {
     expect(await frame.locator('body').innerText()).toBe(viaIcon);
   });
 
-  test('Share offers WhatsApp/Email/SMS; WhatsApp opens prefilled with the party phone', async ({ page, context }) => {
+  test('Share offers Email/WhatsApp; WhatsApp opens prefilled with the party phone', async ({ page, context }) => {
     { const b = row(page, 'INV-0001').getByTitle('Share'); await reveal(b, page); await b.click(); }
     await expect(page.getByText('Share Invoice')).toBeVisible();
-    const popup = context.waitForEvent('page');
     await page.getByRole('button', { name: /WhatsApp/ }).click();
+    // The server-prepared share dialog: the party's saved number, then the message the server builds (with the document link).
+    const dialog = page.getByTestId('document-share-dialog');
+    await expect(dialog).toContainText('Share Sale Invoice INV-0001');
+    await expect(dialog.getByTestId('share-recipient')).toContainText('9876543210');
+    const popup = context.waitForEvent('page');
+    await dialog.getByRole('button', { name: 'Share on WhatsApp' }).click();
     const p = await popup;
-    const url = decodeURIComponent(p.url());
-    expect(url).toContain('wa.me/919876543210');
-    expect(url).toContain('INV-0001');
-    expect(page.server.calls).toContain(`GET /sales/invoices/${id(1)}/pdf`); // the real PDF was fetched for sharing
+    await expect.poll(() => decodeURIComponent(p.url())).toContain('wa.me/919876543210');
+    expect(decodeURIComponent(p.url())).toContain('INV-0001');
+    expect(page.server.calls).toContain(`POST /documents/sale-invoice/${id(1)}/share/whatsapp`); // the server prepared it
+    await expect.poll(() => page.server.outcome).toBe('OPENED');
   });
 
   test('View History lists the server events for the invoice', async ({ page }) => {

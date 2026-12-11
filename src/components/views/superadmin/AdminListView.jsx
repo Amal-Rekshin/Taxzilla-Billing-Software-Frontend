@@ -8,21 +8,20 @@ import {
   Users
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import api from '../../../services/api';
 import { formatPhoneInput, getPhoneMaxLength, isValidPhone } from '../../../utils/validationUtils';
 import AdminDetailView from './AdminDetailView';
 import PageSectionHeader from '../../common/PageSectionHeader';
 
 export default function AdminListView() {
-  const navigate = useNavigate();
   const { orgId: routeOrgId } = useParams();
 
   const [admins, setAdmins] = useState([]);
   const [selectedOrgId, setSelectedOrgId] = useState(routeOrgId || null);
   const [isLoading, setIsLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [search, setSearch] = useState('');
+  const [statusFilter] = useState('ALL');
+  const [search] = useState('');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [createdResult, setCreatedResult] = useState(null);
   const [copied, setCopied] = useState(false);
@@ -81,7 +80,7 @@ export default function AdminListView() {
   }, [loadAdmins]);
 
   useEffect(() => {
-    const handleUsersUpdated = (e) => {
+    const handleUsersUpdated = () => {
       loadAdmins(true);
       triggerDetailRefresh();
     };

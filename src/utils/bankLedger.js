@@ -26,11 +26,13 @@ export function buildBankStatement({ accounts, account, paymentsIn, paymentsOut,
     id, date, description, type, refNo: String(refNo || '-'), credit: num(credit), debit: num(debit), status: 'Cleared',
   });
   const isCash = (p) => ['', 'cash'].includes(modeOf(p));
-  (paymentsIn || []).filter((p) => belongs(p.accountId, isCash(p))).forEach((p) =>
+  // A cheque reaches the bank only once Cleared (until then: Cheques Pending; bounced: reversed), as the balance and ledger.
+  const inBank = (p) => p.chequeInBank !== false;
+  (paymentsIn || []).filter((p) => inBank(p) && belongs(p.accountId, isCash(p))).forEach((p) =>
     add(`in-${p.id}`, p.date, `Payment from ${p.partyName || p.party || 'Customer'}`, 'Payment In', p.receiptNo || p.reference, p.total ?? p.amount, 0));
-  (paymentsOut || []).filter((p) => belongs(p.accountId, isCash(p))).forEach((p) =>
+  (paymentsOut || []).filter((p) => inBank(p) && belongs(p.accountId, isCash(p))).forEach((p) =>
     add(`out-${p.id}`, p.date, `Payment to ${p.partyName || p.party || 'Supplier'}`, 'Payment Out', p.receiptNo || p.reference, 0, p.total ?? p.amount));
-  (expenses || []).filter((e) => belongs(e.accountId || e.bankAccountId, isCash(e))).forEach((e) =>
+  (expenses || []).filter((e) => inBank(e) && belongs(e.accountId || e.bankAccountId, isCash(e))).forEach((e) =>
     add(`exp-${e.id}`, e.date, `Expense: ${e.categoryName || e.category || 'General'}`, 'Expense', e.expenseNo, 0, e.total ?? e.amount));
   // Deposits, withdrawals and transfers (their `debit` is money in).
   (entries || []).filter((t) => t.type !== 'Opening Balance' && belongs(t.accountId, false)).forEach((t) =>

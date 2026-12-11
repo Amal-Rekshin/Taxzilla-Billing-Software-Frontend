@@ -55,6 +55,12 @@ export default function ExpenseReportView() {
       party: e.partyName || 'Cash',
       paymentType: e.paymentType || 'Cash',
       amount: Number(e.total !== undefined ? e.total : e.amount) || 0,
+      // Input tax credit the ledger posted (Input CGST / SGST / IGST); a blocked credit (section 17(5)) stays in cost.
+      itcCgst: Number(e.itcCgst || 0),
+      itcSgst: Number(e.itcSgst || 0),
+      itcIgst: Number(e.itcIgst || 0),
+      itc: (Math.round(Number(e.itcCgst || 0) * 100) + Math.round(Number(e.itcSgst || 0) * 100) + Math.round(Number(e.itcIgst || 0) * 100)) / 100,
+      blockedItc: e.itcEligible === false ? Number(e.taxAmount || 0) : 0,
       balance: Number(e.balance || 0),
       status: e.status || 'Paid',
       isGst: Boolean(e.isGst),
@@ -116,6 +122,7 @@ export default function ExpenseReportView() {
       { id: 'party', label: 'PARTY / SUPPLIER', minWidth: 150, defaultWidth: 180 },
       { id: 'paymentType', label: 'PAYMENT TYPE', minWidth: 110, defaultWidth: 130 },
       { id: 'amount', label: 'AMOUNT', minWidth: 110, defaultWidth: 130, align: 'right' },
+      { id: 'itc', label: 'ITC CLAIMED', minWidth: 100, defaultWidth: 120, align: 'right' },
       { id: 'balance', label: 'BALANCE', minWidth: 100, defaultWidth: 110, align: 'right' },
       { id: 'status', label: 'STATUS', minWidth: 90, defaultWidth: 100, align: 'center' },
     ],
@@ -130,6 +137,7 @@ export default function ExpenseReportView() {
     party: 180,
     paymentType: 130,
     amount: 130,
+    itc: 120,
     balance: 110,
     status: 100,
   };
@@ -174,6 +182,8 @@ export default function ExpenseReportView() {
   const totalAmount = useMemo(() => {
     return sortedData.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
   }, [sortedData]);
+  // Summed in paise: equals the ledger's Input GST from expenses and GSTR-3B Table 4(C) to the paisa.
+  const totalItc = useMemo(() => sortedData.reduce((sum, r) => sum + Math.round((Number(r.itc) || 0) * 100), 0) / 100, [sortedData]);
 
   // Excel Export
   const handleExportExcel = () => {
@@ -181,7 +191,7 @@ export default function ExpenseReportView() {
       showToast('No expense records to export.');
       return;
     }
-    const headers = ['Date', 'Expense No', 'Category', 'Party', 'Payment Type', 'Amount (₹)', 'Balance (₹)', 'Status'];
+    const headers = ['Date', 'Expense No', 'Category', 'Party', 'Payment Type', 'Amount (₹)', 'ITC CGST (₹)', 'ITC SGST (₹)', 'ITC IGST (₹)', 'Blocked ITC (₹)', 'Balance (₹)', 'Status'];
     const rows = sortedData.map((r) => [
       r.date || '',
       r.expenseNo || '',
@@ -189,6 +199,10 @@ export default function ExpenseReportView() {
       r.party || '',
       r.paymentType || '',
       (Number(r.amount) || 0).toFixed(2),
+      (Number(r.itcCgst) || 0).toFixed(2),
+      (Number(r.itcSgst) || 0).toFixed(2),
+      (Number(r.itcIgst) || 0).toFixed(2),
+      (Number(r.blockedItc) || 0).toFixed(2),
       (Number(r.balance) || 0).toFixed(2),
       r.status || '',
     ]);
@@ -510,6 +524,13 @@ export default function ExpenseReportView() {
                     <td className="py-2.5 px-3 border-r border-slate-100 text-right font-mono font-semibold text-rose-600">
                       ₹ {(Number(row.amount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
+                    <td
+                      className="py-2.5 px-3 border-r border-slate-100 text-right font-mono text-emerald-700"
+                      title={row.blockedItc ? `ITC blocked (section 17(5)): ₹ ${row.blockedItc.toFixed(2)} kept in the expense cost` : undefined}
+                    >
+                      ₹ {(Number(row.itc) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {row.blockedItc > 0 && <span className="ml-1 text-[9px] font-bold text-amber-600">BLOCKED</span>}
+                    </td>
                     <td className="py-2.5 px-3 border-r border-slate-100 text-right font-mono text-slate-500">
                       ₹ {(Number(row.balance) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
@@ -559,6 +580,12 @@ export default function ExpenseReportView() {
                 Total Expenses:{' '}
                 <span className="font-mono font-bold text-sm text-rose-600 ml-1">
                   ₹ {totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+              <div className="text-slate-600">
+                ITC Claimed:{' '}
+                <span data-testid="expense-total-itc" className="font-mono font-bold text-sm text-emerald-700 ml-1">
+                  ₹ {totalItc.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
             </div>

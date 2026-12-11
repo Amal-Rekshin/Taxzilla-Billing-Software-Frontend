@@ -15,7 +15,7 @@ import { createPortal } from 'react-dom';
 import TableSkeletonRows from '../../common/TableSkeletonRows';
 import { sortSalesRecords } from '../../../hooks/useSalesCollection';
 import useFirmScopedCollection from '../../../hooks/useFirmScopedCollection';
-import FirmFilter, { FirmFilterStatus } from '../../common/FirmFilter';
+import { FirmFilterStatus } from '../../common/FirmFilter';
 import useOtherFirmGuard from '../../../hooks/useOtherFirmGuard';
 import {
   getLiveDatePresets,
@@ -105,7 +105,7 @@ export default function PurchaseOrderView({ onNavigateToCreatePO, onNavigateToCr
 
   // Loads on open, follows every update (incl. the consolidated sync / firm switch) and refreshes on tab return.
   // Firm filter: the active firm (default) reads salesStorage; All Firms / another firm loads that scope from the server.
-  const [records, setRecords, isLoadingRecords, syncError, firmFilter] = useFirmScopedCollection(
+  const [records, , isLoadingRecords, syncError, firmFilter] = useFirmScopedCollection(
     () => salesStorage.getPurchaseOrders(),
     [salesStorage.KEYS.PURCHASE_ORDERS],
     null,
@@ -121,12 +121,8 @@ export default function PurchaseOrderView({ onNavigateToCreatePO, onNavigateToCr
   const [supplierFilter, setSupplierFilter] = useState('All Suppliers');
   const [statusFilter, setStatusFilter] = useState('All Status');
   const [isTablePrintModalOpen, setIsTablePrintModalOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState('');
+  const [toastMessage] = useState('');
 
-  const triggerToast = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(''), 3500);
-  };
 
   const initialPresets = useMemo(() => getLiveDatePresets(), []);
   const [periodFilter, setPeriodFilter] = useState('This Month');
@@ -136,7 +132,7 @@ export default function PurchaseOrderView({ onNavigateToCreatePO, onNavigateToCr
 
   const [colFilters, setColFilters] = useState({});
   const [activeFilterCol, setActiveFilterCol] = useState(null);
-  const [filterText, setFilterText] = useState('');
+  const [, setFilterText] = useState('');
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
 
   const [colWidths, setColWidths] = useState({
@@ -156,8 +152,6 @@ export default function PurchaseOrderView({ onNavigateToCreatePO, onNavigateToCr
   const startX = useRef(0);
   const startWidth = useRef(0);
 
-  const [editingCell, setEditingCell] = useState(null);
-  const [editValue, setEditValue] = useState('');
 
   const handleMouseDownResize = (e, colKey) => {
     e.preventDefault();
@@ -361,21 +355,6 @@ export default function PurchaseOrderView({ onNavigateToCreatePO, onNavigateToCr
 
   const handlePrint = (row) => printDocument(row, 'purchase-order');
 
-  const handleCellSave = (id, field) => {
-    setRecords((prev) =>
-      prev.map((r) => {
-        if (r.id === id) {
-          let val = editValue;
-          if (['total', 'receivedPaid', 'balance'].includes(field)) {
-            val = parseFloat(editValue) || 0;
-          }
-          return { ...r, [field]: val };
-        }
-        return r;
-      })
-    );
-    setEditingCell(null);
-  };
 
   const renderHeaderCell = (colKey, title, width, filterable = true) => {
     const isSorted = sortConfig.key === colKey;

@@ -1,4 +1,11 @@
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { Contact, Filter, Search } from 'lucide-react';
+import { useRef } from 'react';
+
+/** Item 11: above this many parties only the rows in view are mounted (small lists render exactly as before). */
+const PARTY_VIRTUALIZE_FROM = 300;
+/** Fixed row height in the virtual list (fits name + phone), so nothing is measured and nothing shifts. */
+const PARTY_ROW_HEIGHT = 60;
 
 export default function PartyListSidebar({
   partySearchQuery,
@@ -13,6 +20,78 @@ export default function PartyListSidebar({
   onSelectParty,
   className = '',
 }) {
+  const listRef = useRef(null);
+  const virtualize = filteredParties.length > PARTY_VIRTUALIZE_FROM;
+  const virtualizer = useVirtualizer({
+    count: virtualize ? filteredParties.length : 0,
+    getScrollElement: () => listRef.current,
+    estimateSize: () => PARTY_ROW_HEIGHT,
+    overscan: 10,
+    getItemKey: (i) => filteredParties[i]?.id ?? i,
+  });
+
+  const renderParty = (p, rowProps = {}) => {
+    const isSelected = p.id === selectedPartyId;
+    const bal = parseFloat(p.balance || 0);
+    const initial = (p.name || 'P').trim().charAt(0).toUpperCase();
+    const isInactive = String(p.status || '').toLowerCase() === 'inactive';
+    return (
+      <div
+        key={p.id}
+        {...rowProps}
+        onClick={() => {
+          setSelectedPartyId(p.id);
+          onSelectParty?.(p.id);
+        }}
+        className={`px-3.5 sm:px-4 py-2.5 sm:py-3 flex justify-between items-center gap-2.5 cursor-pointer transition ${
+          isSelected
+            ? 'bg-[#f7effa] border-l-4 border-[#753c8d] text-slate-900'
+            : 'hover:bg-slate-50/90 text-slate-700 border-l-4 border-transparent'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <div
+            className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+              isSelected
+                ? 'bg-[#753c8d] text-white'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            {initial}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className={`text-xs truncate ${isSelected ? 'font-bold text-slate-900' : 'font-semibold text-slate-800'}`}>
+                {p.name}
+              </span>
+              {isInactive && (
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-200 text-slate-600 shrink-0">
+                  Inactive
+                </span>
+              )}
+            </div>
+            {p.phone && p.phone !== '-' && (
+              <p className="text-[11px] text-slate-400 truncate mt-0.5">{p.phone}</p>
+            )}
+          </div>
+        </div>
+        <div className="text-right shrink-0">
+          <span
+            className={`text-xs font-bold tabular-nums ${
+              bal > 0
+                ? 'text-[#71a933]'
+                : bal < 0
+                ? 'text-rose-600'
+                : 'text-slate-500'
+            }`}
+          >
+            {p.balance || '0.00'}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className={`w-full md:w-72 lg:w-80 xl:w-[340px] border-r md:border border-slate-200/80 md:rounded-2xl md:shadow-xs flex flex-col bg-white shrink-0 h-full overflow-hidden ${className}`}>
       {/* Mobile-only Quick Search Input */}
@@ -191,72 +270,21 @@ export default function PartyListSidebar({
       </div>
 
       {/* Parties Items Scroll List */}
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-100 min-h-0">
+      <div ref={listRef} className="flex-1 overflow-y-auto divide-y divide-slate-100 min-h-0">
         {filteredParties.length === 0 ? (
           <div className="p-8 text-center text-slate-400 text-xs font-medium">
             No parties added yet
           </div>
+        ) : virtualize ? (
+          <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }} data-testid="party-list-virtual">
+            {virtualizer.getVirtualItems().map((v) =>
+              renderParty(filteredParties[v.index], {
+                'data-index': v.index,
+                style: { position: 'absolute', top: 0, left: 0, width: '100%', height: PARTY_ROW_HEIGHT, transform: `translateY(${v.start}px)` },
+              }))}
+          </div>
         ) : (
-          filteredParties.map((p) => {
-            const isSelected = p.id === selectedPartyId;
-            const bal = parseFloat(p.balance || 0);
-            const initial = (p.name || 'P').trim().charAt(0).toUpperCase();
-            const isInactive = String(p.status || '').toLowerCase() === 'inactive';
-            return (
-              <div
-                key={p.id}
-                onClick={() => {
-                  setSelectedPartyId(p.id);
-                  onSelectParty?.(p.id);
-                }}
-                className={`px-3.5 sm:px-4 py-2.5 sm:py-3 flex justify-between items-center gap-2.5 cursor-pointer transition ${
-                  isSelected
-                    ? 'bg-[#f7effa] border-l-4 border-[#753c8d] text-slate-900'
-                    : 'hover:bg-slate-50/90 text-slate-700 border-l-4 border-transparent'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <div
-                    className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                      isSelected
-                        ? 'bg-[#753c8d] text-white'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    {initial}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className={`text-xs truncate ${isSelected ? 'font-bold text-slate-900' : 'font-semibold text-slate-800'}`}>
-                        {p.name}
-                      </span>
-                      {isInactive && (
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-200 text-slate-600 shrink-0">
-                          Inactive
-                        </span>
-                      )}
-                    </div>
-                    {p.phone && p.phone !== '-' && (
-                      <p className="text-[11px] text-slate-400 truncate mt-0.5">{p.phone}</p>
-                    )}
-                  </div>
-                </div>
-                <div className="text-right shrink-0">
-                  <span
-                    className={`text-xs font-bold tabular-nums ${
-                      bal > 0
-                        ? 'text-[#71a933]'
-                        : bal < 0
-                        ? 'text-rose-600'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    {p.balance || '0.00'}
-                  </span>
-                </div>
-              </div>
-            );
-          })
+          filteredParties.map((p) => renderParty(p))
         )}
       </div>
 

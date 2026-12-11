@@ -20,6 +20,7 @@ import itemsStorage from '../../../utils/itemsStorage';
 import { ReportTopBarFilters } from '../../common/CommonReportFilters';
 import CommonTableColumnFilter from '../../common/CommonTableColumnFilter';
 import { printPageReport } from '../../../features/reports/actions/pageReport';
+import { warnUnlessExpected } from '../../../utils/logger';
 
 function mapStorageTransferToReport(t) {
   const items = Array.isArray(t.items) ? t.items : [];
@@ -150,7 +151,7 @@ export default function StockTransferReportView() {
         showToast('Synced data from local storage');
       }
     } catch (err) {
-      console.warn('[StockTransferReportView] Failed to fetch live data from database:', err);
+      warnUnlessExpected('[StockTransferReportView] Failed to fetch live data from database:', err);
       const cached = itemsStorage.getGodownTransfers ? itemsStorage.getGodownTransfers() : [];
       setDbTransfers(cached);
       if (showToastNotice) {

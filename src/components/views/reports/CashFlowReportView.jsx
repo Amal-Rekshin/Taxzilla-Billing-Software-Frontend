@@ -88,7 +88,7 @@ export default function CashFlowReportView() {
             setDbExpenses(expRes.value.content || (Array.isArray(expRes.value) ? expRes.value : []));
           }
         }
-      } catch (e) {
+      } catch  {
         // Fallback to local storage
       } finally {
         if (active) setIsLoading(false);

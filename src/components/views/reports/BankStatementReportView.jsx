@@ -38,7 +38,7 @@ export default function BankStatementReportView() {
     return presets['This Month'] ? presets['This Month'].endDisplay : formatDateDisplay(new Date());
   });
   const [searchQuery, setSearchQuery] = useState('');
-  const [typeFilter, setTypeFilter] = useState('ALL');
+  const [typeFilter] = useState('ALL');
   const [toastMessage, setToastMessage] = useState('');
 
   const showToast = (msg) => {

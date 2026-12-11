@@ -1,14 +1,11 @@
 import {
-  ArrowRight,
   ClipboardCheck,
   ClipboardList,
-  Edit2,
   Globe,
   Plus,
   Search,
   Sparkles,
   Store,
-  Trash2,
   TrendingUp,
   X,
 } from 'lucide-react';
@@ -19,7 +16,7 @@ import partiesStorage from '../../../utils/partiesStorage';
 import salesStorage from '../../../utils/salesStorage';
 import useFirmScopedCollection from '../../../hooks/useFirmScopedCollection';
 import useOtherFirmGuard from '../../../hooks/useOtherFirmGuard';
-import FirmFilter, { FirmFilterStatus } from '../../common/FirmFilter';
+import { FirmFilterStatus } from '../../common/FirmFilter';
 import { requireParty } from '../../../utils/partyValidation';
 import CommonTableRowActions from '../../common/CommonTableRowActions';
 import DataPagination from '../../common/DataPagination';
@@ -31,7 +28,7 @@ export default function SaleOrderView({ onNavigateToCreateSale, onNavigateToCrea
   const [searchTerm, setSearchTerm] = useState('');
   const [activeTab, setActiveTab] = useState('SALE_ORDERS'); // 'SALE_ORDERS' | 'ONLINE_ORDERS'
   // Firm filter: the active firm (default) reads salesStorage; All Firms / another firm loads that scope from the server.
-  const [orderList, setOrderList, isLoadingOrders, ordersError, firmFilter] = useFirmScopedCollection(
+  const [orderList, setOrderList, isLoadingOrders, ordersError] = useFirmScopedCollection(
     () => salesStorage.getSaleOrders(),
     [salesStorage.KEYS.SALE_ORDERS],
     null,

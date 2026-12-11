@@ -27,7 +27,7 @@ import partiesStorage from '../../../utils/partiesStorage';
 import withDraftScope, { useUnsavedTabs } from '../../common/withDraftScope';
 import salesStorage, { describeSaveError, isMockDraftRow, sanitizeDraftRows } from '../../../utils/salesStorage';
 import { isPartySelectionError, notifyPartyError, partyErrorMessage, requireParty } from '../../../utils/partyValidation';
-import { ensureUniqueTabNumbers, getNextUniqueTabNumber } from '../../../utils/tabUtils';
+import { ensureUniqueTabNumbers } from '../../../utils/tabUtils';
 import { formatPhoneInput, getPhoneMaxLength } from '../../../utils/validationUtils';
 import DocumentNumberHint from '../../common/DocumentNumberHint';
 import { usePartySelectPopup } from '../../common/MasterSelectPopup';
@@ -190,9 +190,6 @@ function CreateDeliveryChallanFull({ onClose, onSave, editData = null }) {
   });
   const [activeTabId, setActiveTabId] = useState(1);
   const [showCalculator, setShowCalculator] = useState(false);
-  const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
-  const [pendingNewItemRowId, setPendingNewItemRowId] = useState(null);
-  const [pendingNewItemName, setPendingNewItemName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
   useUnsavedTabs(tabs);
@@ -244,12 +241,10 @@ function CreateDeliveryChallanFull({ onClose, onSave, editData = null }) {
   } = currentTab;
 
   // Setters scoped to current tab
-  const setPartyName = (val) => updateCurrentTab({ partyName: val });
   const setBillingName = (val) => updateCurrentTab({ billingName: val });
   const setPhoneNo = (val) => updateCurrentTab({ phoneNo: val });
   const setChallanNo = (val) => updateCurrentTab((t) => ({ challanNo: val, autoNumber: false, name: t.originalRecordId ? `Edit ${val}` : `Delivery Challan #${val}` }));
   const setInvoiceDate = (val) => updateCurrentTab({ invoiceDate: val });
-  const setChallanTime = (val) => updateCurrentTab({ challanTime: val });
   const setDueDate = (val) => updateCurrentTab({ dueDate: val });
   const setStateOfSupply = (val) => updateCurrentTab({ stateOfSupply: val });
   const { godowns } = useGodowns();
@@ -264,7 +259,6 @@ function CreateDeliveryChallanFull({ onClose, onSave, editData = null }) {
       if (!found) return r;
       const avail = found.stockInGodown !== undefined ? found.stockInGodown : found.stock;
       return { ...r, availableStock: avail != null && !isNaN(avail) ? Number(avail) : r.availableStock };
-      return r;
     });
     updateCurrentTab({ selectedGodown: val, rows: updatedRows });
   };
@@ -288,7 +282,6 @@ function CreateDeliveryChallanFull({ onClose, onSave, editData = null }) {
   // Column Customization Dropdown State
   const [showColumnDropdown, setShowColumnDropdown] = useState(false);
   const [columnDropdownRect, setColumnDropdownRect] = useState(null);
-  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const columnDropdownRef = useRef(null);
   const [visibleColumns, setVisibleColumns] = useState({
     itemCategory: true,
@@ -594,7 +587,6 @@ function CreateDeliveryChallanFull({ onClose, onSave, editData = null }) {
     setRows((prev) => {
       const updatedList = prev.map((r) => {
         if (r.id !== rowId) return r;
-        const currentGodown = (r.godown || selectedGodown || 'Main Godown').replace(/^Godown:\s*/i, '').trim();
         const availableStock = itm.stockInGodown !== undefined
           ? itm.stockInGodown
           : (itm.stock !== undefined ? itm.stock : null);

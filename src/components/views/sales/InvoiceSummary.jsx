@@ -113,7 +113,7 @@ export default function InvoiceSummary({
           } else if (matched && matched.buyingPrice && !isNaN(parseFloat(matched.buyingPrice)) && parseFloat(matched.buyingPrice) > 0) {
             pCost = parseFloat(matched.buyingPrice);
           }
-        } catch (e) {
+        } catch  {
           // ignore
         }
       }
@@ -883,6 +883,11 @@ export default function InvoiceSummary({
                   } catch (pErr) {
                     console.warn('Party auto-save notice:', pErr);
                   }
+                }
+                if (currentTab.isConversion && currentTab.sourceDocId
+                  && ['estimate', 'proforma', 'challan', 'sale-order'].includes(currentTab.sourceDocType)) {
+                  // The server links the invoice and marks the source converted (once).
+                  invoiceRecord.conversionSourceId = currentTab.sourceDocId;
                 }
                 await salesStorage.saveSaleInvoice(invoiceRecord);
                 salesStorage.clearSaleInvoiceDraftTabs();

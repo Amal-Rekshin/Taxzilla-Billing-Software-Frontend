@@ -56,6 +56,8 @@ export default function DocumentShareDialog({ open, shareType, documentId, initi
     setLoadError(null);
     try {
       const data = await loadShareContext(shareType, documentId);
+      // Without a recipient there is nothing to share to: show it as a load error instead of rendering a broken dialog.
+      if (!data?.party) throw new Error('The sharing details for this document could not be loaded. Try again.');
       setCtx(data);
       setChannel((c) => c || (initialChannel ? normalizeMessageChannel(initialChannel) : (data?.preferredChannel === 'WHATSAPP' ? 'whatsapp' : 'email')));
     } catch (err) {

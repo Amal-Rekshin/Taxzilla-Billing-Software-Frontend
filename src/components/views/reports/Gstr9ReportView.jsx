@@ -34,23 +34,6 @@ function isDateInFinancialYear(dateVal, fyString) {
 }
 
 export default function Gstr9ReportView() {
-  const fyOptions = useMemo(() => {
-    const now = new Date();
-    const curYear = now.getFullYear();
-    const curMonth = now.getMonth();
-    const startYear = curMonth >= 3 ? curYear : curYear - 1;
-    const options = [];
-    for (let i = 0; i < 4; i++) {
-      const sy = startYear - i;
-      const ey = sy + 1;
-      const shortEy = String(ey).slice(-2);
-      options.push({
-        value: `${sy}-${shortEy}`,
-        label: `FY ${sy} - ${ey}`
-      });
-    }
-    return options;
-  }, []);
 
   const [financialYear, setFinancialYear] = useState(() => {
     const now = new Date();

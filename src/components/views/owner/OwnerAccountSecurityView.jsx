@@ -158,7 +158,6 @@ export default function OwnerAccountSecurityView() {
   const {
     data: sessions = [],
     isLoading: sessionsLoading,
-    refetch: refetchSessions,
   } = useQuery({
     queryKey: ['user-sessions'],
     queryFn: async () => {
@@ -252,7 +251,7 @@ export default function OwnerAccountSecurityView() {
   };
 
   return (
-    <div className="px-5 mx-auto space-y-8">
+    <div className="px-1 mx-auto space-y-4">
       {/* Header */}
       <PageSectionHeader
         icon={Shield}
@@ -454,7 +453,7 @@ export default function OwnerAccountSecurityView() {
           <div className="p-8 text-center text-xs text-slate-400">Loading active sessions...</div>
         ) : sessions.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-400">No active sessions found.</div>
-        ) : (
+        ) : (   
           <div className="divide-y divide-slate-100">
             {sessions.map((session) => (
               <div

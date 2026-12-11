@@ -68,7 +68,9 @@ export default function BarcodeItemsTable({
         </div>
       </div>
 
-      {/* Table Header */}
+      {/* Table Header & Rows */}
+      <div className="overflow-x-auto">
+      <div className="min-w-[820px]">
       <div className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-600 uppercase tracking-wider grid grid-cols-12 divide-x divide-slate-200 py-2.5 px-4 text-left">
         <span className="col-span-2">Item Name</span>
         <span className="col-span-1">Item Code</span>
@@ -159,6 +161,8 @@ export default function BarcodeItemsTable({
           </p>
         </div>
       )}
+      </div>
+      </div>
     </div>
   );
 }

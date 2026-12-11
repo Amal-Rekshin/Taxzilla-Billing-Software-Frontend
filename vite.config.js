@@ -47,9 +47,12 @@ export default defineConfig(({ mode }) => {
     (env.VITE_BACKEND_PORT ? `http://127.0.0.1:${env.VITE_BACKEND_PORT}` : 'http://127.0.0.1:8080');
   const spaProxy = createSpaProxy(devBackendTarget);
 
+  const isProfilerBuild = env.VITE_REACT_PROFILER === 'true';
+
   return {
   resolve: {
     dedupe: ['react', 'react-dom'],
+    ...(isProfilerBuild ? { alias: { 'react-dom/client': 'react-dom/profiling' } } : {}),
   },
   optimizeDeps: {
     // Pre-bundle core and lazily imported runtime libraries upfront so dev navigation never triggers mid-session 504 Outdated Optimize Dep reloads.
@@ -109,8 +112,8 @@ export default defineConfig(({ mode }) => {
           // Router
           if (id.includes('node_modules/react-router')) return 'router';
 
-          // TanStack (Query + Virtual)
-          if (id.includes('node_modules/@tanstack')) return 'tanstack';
+          // TanStack Query (first load). Virtual is left ungrouped: only lazy list/report views use it (item 12).
+          if (id.includes('node_modules/@tanstack/react-query') || id.includes('node_modules/@tanstack/query-core')) return 'tanstack';
 
           // Forms & Validation
           if (id.includes('node_modules/react-hook-form') || id.includes('node_modules/zod') || id.includes('node_modules/@hookform')) return 'forms';
@@ -185,6 +188,7 @@ export default defineConfig(({ mode }) => {
     env: {
       VITE_API_BASE_URL: '',
       VITE_SHARED_REPORTS_API_BASE_URL: env.VITE_SHARED_REPORTS_API_BASE_URL,
+      VITE_FRONTEND_URL: '',
       VITE_DEVELOPER_EMAIL: '',
       VITE_OWNER_EMAIL: '',
       VITE_SUPERADMIN_EMAIL: '',

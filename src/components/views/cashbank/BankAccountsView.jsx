@@ -7,24 +7,29 @@ import {
   Calendar,
   CheckCircle2,
   ChevronDown,
+  Copy,
   CreditCard,
   Edit2,
   FileSpreadsheet,
+  FileText,
   Landmark,
   MoreVertical,
   Plus,
   Printer,
   QrCode,
   Search,
+  Smartphone,
   Trash2,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import accountsStorage from '../../../utils/accountsStorage';
 import { formatDateDisplay, getLiveDatePresets, isDateInRange } from '../../../utils/dateUtils';
 import { formatPhoneInput, getPhoneMaxLength } from '../../../utils/validationUtils';
 import { useCurrencySymbol } from '../../../hooks/useFirmSettings';
+import useIsMobile from '../../../hooks/useIsMobile';
 import { printReport, tableDocument } from '../../../documents/documentService';
 import TopNavbar from '../../common/TopNavbar';
 import PageSectionHeader from '../../common/PageSectionHeader';
@@ -55,6 +60,8 @@ export default function BankAccountsView({
   onNavigateToSettings,
 }) {
   const currencySymbol = useCurrencySymbol();
+  const isMobile = useIsMobile();
+  const location = useLocation();
   // Master accounts state
   const [bankAccounts, setBankAccounts] = useState(() => accountsStorage.getBankAccounts());
   const [selectedAccountId, setSelectedAccountId] = useState(() => {
@@ -111,12 +118,16 @@ export default function BankAccountsView({
   const [activeTab, setActiveTab] = useState('transactions'); // 'transactions' | 'details' | 'qr' | 'edc' | 'phonepe'
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef(null);
+  const dateMenuRef = useRef(null);
 
-  // Close 3-dots menu on outside click
+  // Close 3-dots menu & date preset dropdown on outside click
   useEffect(() => {
     const handleOutside = (e) => {
       if (accountMenuRef.current && !accountMenuRef.current.contains(e.target)) {
         setIsAccountMenuOpen(false);
+      }
+      if (dateMenuRef.current && !dateMenuRef.current.contains(e.target)) {
+        setIsDateDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -165,7 +176,7 @@ export default function BankAccountsView({
     });
   }, [allAccountTxns, datePreset, fromDate, toDate, txnSearch]);
 
-  // Totals for selected account
+  // Totals for selected account (all-time & filtered)
   const accountMetrics = useMemo(() => {
     let totalIn = 0;
     let totalOut = 0;
@@ -180,6 +191,16 @@ export default function BankAccountsView({
       count: allAccountTxns.length,
     };
   }, [allAccountTxns]);
+
+  const filteredMetrics = useMemo(() => {
+    let totalIn = 0;
+    let totalOut = 0;
+    filteredTransactions.forEach((t) => {
+      totalIn += Number(t.debit || 0);
+      totalOut += Number(t.credit || 0);
+    });
+    return { totalIn, totalOut };
+  }, [filteredTransactions]);
 
   // Handle Preset Date changes
   const handleDatePresetSelect = (preset) => {
@@ -260,12 +281,42 @@ export default function BankAccountsView({
     storeId: '',
     merchantId: '',
   });
+  const [edcTerminalsByAccount, setEdcTerminalsByAccount] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('taxzilla_edc_terminals_v1') || '{}');
+    } catch {
+      return {};
+    }
+  });
 
   const [isPhonePeModalOpen, setIsPhonePeModalOpen] = useState(false);
   const [phonePeForm, setPhonePeForm] = useState({
     mobile: '',
     storeId: '',
   });
+  const [phonePeByAccount, setPhonePeByAccount] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('taxzilla_phonepe_qr_v1') || '{}');
+    } catch {
+      return {};
+    }
+  });
+
+  // Support Sidebar "+" quick-create shortcut (?create=true or custom event)
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('create') === 'true') {
+      handleOpenAddAccount();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
+
+  useEffect(() => {
+    const onQuickAdd = () => handleOpenAddAccount();
+    window.addEventListener('taxzilla_open_create_bank_account', onQuickAdd);
+    return () => window.removeEventListener('taxzilla_open_create_bank_account', onQuickAdd);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bankAccounts.length]);
 
   // ==========================================
   // HANDLERS
@@ -507,7 +558,7 @@ export default function BankAccountsView({
     printReport(tableDocument({
       title: 'Bank Statement',
       documentKey: 'account_statement',
-      filters: [['Account', selectedAccount.name], ['Account No.', selectedAccount.accountNumber], ['IFSC', selectedAccount.ifsc]].filter(([, v]) => v),
+      filters: [['Account', selectedAccount.name], ['Account No.', selectedAccount.acNo], ['IFSC', selectedAccount.ifsc]].filter(([, v]) => v && v !== 'N/A'),
       columns: ['Date', 'Type', 'Reference / Chq No', 'Particulars', 'Mode', { label: `Debit (${currencySymbol})`, align: 'right' }, { label: `Credit (${currencySymbol})`, align: 'right' }, { label: `Balance (${currencySymbol})`, align: 'right' }],
       rows: filteredTransactions.map((t) => [
         t.displayDate || t.date, t.type, t.refNo || '—', t.name || t.notes || '—', t.paymentMode || '—',
@@ -528,7 +579,7 @@ export default function BankAccountsView({
   };
 
   return (
-    <div className="flex-1 bg-slate-50 flex flex-col font-sans overflow-hidden min-h-[calc(100vh-3.5rem)] select-none">
+    <div className="flex-1 bg-slate-50 flex flex-col font-sans min-h-[calc(100vh-3.5rem)] md:h-[calc(100vh-3.5rem)] md:overflow-hidden select-none">
       {/* Toast Alert Feedback */}
       {toastMessage && (
         <div className="fixed top-14 right-5 z-[10000] flex items-center gap-3 px-5 py-3 rounded-xl shadow-2xl border bg-white border-slate-200 text-slate-800 transition-all duration-300 animate-in fade-in slide-in-from-top-4">
@@ -547,10 +598,13 @@ export default function BankAccountsView({
       <TopNavbar
         searchValue={bankSearch}
         onSearchChange={(e) => setBankSearch(e.target.value)}
-        searchPlaceholder="Search Bank Accounts by name, number, or IFSC..."
+        searchPlaceholder="Search bank name, A/c, or IFSC..."
+        onNavigateToSale={onNavigateToCreateSale}
+        onNavigateToPurchase={onNavigateToCreatePurchase}
+        onNavigateToSettings={onNavigateToSettings}
       />
 
-      <div className="px-3 sm:px-6 pt-3 shrink-0">
+      <div className="px-3 sm:px-6 py-3 shrink-0">
         <PageSectionHeader
           icon={Landmark}
           title="Bank Accounts"
@@ -666,25 +720,32 @@ export default function BankAccountsView({
         /* ----------------------------------------------------
            TWO-COLUMN MASTER-DETAIL SPLIT SCREEN WORKSPACE
            ---------------------------------------------------- */
-        <div className="flex-1 flex overflow-hidden">
-          {/* LEFT COLUMN: Bank Accounts List (w-80 sm:w-96) */}
-          <aside className="w-80 sm:w-96 bg-white border-r border-slate-200 flex flex-col shrink-0">
-            {/* Header: Title + Add Bank Button */}
-            {/* List heading (the page title and "Add Bank" live in the section header) */}
-            <div className="px-4 py-3 border-b border-slate-100">
-              <h2 className="text-sm font-extrabold text-slate-900 tracking-tight">Accounts</h2>
-              <p className="text-[11px] text-slate-500 font-medium">
-                {bankAccounts.length} Connected {bankAccounts.length === 1 ? 'Ledger' : 'Ledgers'}
-              </p>
+        <div className="flex-1 flex flex-col md:flex-row md:overflow-hidden border-t border-slate-200">
+          {/* LEFT COLUMN: Bank Accounts List */}
+          <aside className="w-full md:w-72 lg:w-80 bg-white border-b md:border-b-0 md:border-r border-slate-200 flex flex-col shrink-0 md:min-h-0">
+            {/* Header aligned horizontally with right-pane detail header */}
+            <div className="px-4 sm:px-5 py-2.5 sm:py-3 md:min-h-[64px] border-b border-slate-200 flex items-center justify-between gap-3 md:block">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-900 tracking-tight leading-tight">Accounts</h2>
+                <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                  {bankAccounts.length} Connected {bankAccounts.length === 1 ? 'Ledger' : 'Ledgers'}
+                </p>
+              </div>
+              <div className="text-right md:hidden">
+                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Balance</div>
+                <div className="text-sm font-black text-slate-900 tabular-nums">
+                  {currencySymbol} {totalBankBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </div>
+              </div>
             </div>
 
-            {/* Total Balance Metric Card */}
-            <div className="p-4 bg-gradient-to-br from-purple-50 via-slate-50 to-purple-100/50 border-b border-slate-200">
+            {/* Total Balance Metric Card (desktop & tablet sidebar) */}
+            <div className="hidden md:block p-4 bg-gradient-to-br from-purple-50 via-slate-50 to-purple-100/50 border-b border-slate-200">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Bank Balance</span>
                 <Landmark className="w-4 h-4 text-purple-700" />
               </div>
-              <div className="text-xl font-black text-slate-900 mt-1">
+              <div className="text-xl font-black text-slate-900 mt-1 tabular-nums">
                 {currencySymbol} {totalBankBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
               <div className="text-[10px] text-emerald-600 font-bold mt-0.5 flex items-center gap-1">
@@ -693,7 +754,7 @@ export default function BankAccountsView({
             </div>
 
             {/* Filter Search */}
-            <div className="p-3 border-b border-slate-100">
+            <div className="p-2.5 sm:p-3 border-b border-slate-100">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -701,28 +762,38 @@ export default function BankAccountsView({
                   placeholder="Filter banks..."
                   value={bankSearch}
                   onChange={(e) => setBankSearch(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-800 outline-none focus:border-purple-600"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-7 py-1.5 text-xs text-slate-800 outline-none focus:border-purple-600"
                 />
+                {bankSearch && (
+                  <button
+                    type="button"
+                    aria-label="Clear bank filter"
+                    onClick={() => setBankSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
 
-            {/* Accounts Scrollable List */}
-            <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+            {/* Accounts Scrollable List: horizontal strip on mobile, vertical list on md+ */}
+            <div className="flex md:flex-col gap-2 md:gap-0 overflow-x-auto md:overflow-x-visible md:overflow-y-auto p-2.5 md:p-0 md:flex-1 md:divide-y md:divide-slate-100">
               {filteredBankAccounts.map((account) => {
                 const isSelected = String(account.id) === String(selectedAccount?.id);
                 return (
                   <div
                     key={account.id}
                     onClick={() => setSelectedAccountId(account.id)}
-                    className={`p-3.5 cursor-pointer transition flex items-center justify-between gap-3 ${
+                    className={`min-w-[230px] md:min-w-0 shrink-0 p-3 md:p-3.5 cursor-pointer transition flex items-center justify-between gap-3 rounded-xl md:rounded-none border md:border-0 ${
                       isSelected
-                        ? 'bg-purple-50/70 border-l-4 border-l-[#753c8d]'
-                        : 'hover:bg-slate-50 border-l-4 border-l-transparent'
+                        ? 'bg-purple-50/70 border-[#753c8d]/40 md:border-l-4 md:border-l-[#753c8d]'
+                        : 'border-slate-200 hover:bg-slate-50 md:border-l-4 md:border-l-transparent'
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                       <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-xs shrink-0 shadow-2xs ${
+                        className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center font-black text-xs shrink-0 shadow-2xs ${
                           isSelected
                             ? 'bg-[#753c8d] text-white'
                             : 'bg-slate-100 text-slate-700 border border-slate-200'
@@ -734,7 +805,7 @@ export default function BankAccountsView({
                         <div className="flex items-center gap-1.5">
                           <h3 className="text-xs font-bold text-slate-900 truncate">{account.name}</h3>
                           {account.isDefault && (
-                            <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
                               Primary
                             </span>
                           )}
@@ -747,7 +818,7 @@ export default function BankAccountsView({
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="text-xs font-black text-slate-900">
+                      <div className="text-xs font-black text-slate-900 tabular-nums">
                         {currencySymbol} {Number(account.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </div>
                       <span className="text-[10px] text-emerald-600 font-semibold">Active</span>
@@ -757,38 +828,38 @@ export default function BankAccountsView({
               })}
 
               {filteredBankAccounts.length === 0 && (
-                <div className="p-8 text-center text-xs text-slate-400">No bank accounts match your search.</div>
+                <div className="p-6 md:p-8 text-center text-xs text-slate-400 w-full">No bank accounts match your search.</div>
               )}
             </div>
           </aside>
 
           {/* RIGHT COLUMN: Selected Bank Detail View */}
           {selectedAccount ? (
-            <main className="flex-1 flex flex-col bg-slate-50 overflow-hidden">
+            <main className="flex-1 flex flex-col min-w-0 bg-slate-50 md:overflow-hidden">
               {/* Header Navigation & Top Quick Actions */}
-              <div className="bg-white border-b border-slate-200 px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-2xs">
+              <div className="bg-white border-b border-slate-200 px-3 sm:px-6 py-3 md:min-h-[64px] flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 shrink-0 shadow-2xs">
                 {/* Breadcrumb Info */}
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-700 flex items-center justify-center font-bold">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-700 flex items-center justify-center font-bold shrink-0">
                     <Building2 className="w-4 h-4" />
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-base font-extrabold text-slate-900 tracking-tight">{selectedAccount.name}</h2>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">{selectedAccount.name}</h2>
                       {selectedAccount.isDefault && (
-                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
+                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200 shrink-0">
                           Default Billing Account
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-slate-500 font-medium">
+                    <p className="text-[11px] text-slate-500 font-medium truncate">
                       {selectedAccount.bank} • IFSC: <span className="font-mono">{selectedAccount.ifsc}</span>
                     </p>
                   </div>
                 </div>
 
                 {/* Main Action Buttons */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setIsDepositModalOpen(true)}
@@ -815,7 +886,7 @@ export default function BankAccountsView({
                       setTransferForm((f) => ({ ...f, toAccountId: other?.id || '' }));
                       setIsTransferModalOpen(true);
                     }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs shadow-xs transition cursor-pointer"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#753c8d] hover:bg-[#632d78] text-white font-bold text-xs shadow-xs transition cursor-pointer"
                   >
                     <ArrowLeftRight className="w-3.5 h-3.5" />
                     <span>Transfer Money</span>
@@ -892,135 +963,171 @@ export default function BankAccountsView({
                 </div>
               </div>
 
-              {/* Bank Overview Metric Banner Card */}
-              <div className="p-6 pb-2">
-                <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-5 grid grid-cols-1 md:grid-cols-4 gap-4">
-                  {/* Current Balance */}
-                  <div className="p-3 bg-purple-50/60 rounded-xl border border-purple-100">
-                    <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Current Balance</div>
-                    <div className="text-2xl font-black text-[#753c8d] mt-1">
-                      {currencySymbol} {Number(selectedAccount.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {/* Scrollable Workspace: Overview Banner + Sticky Tabs + Full Tab Content */}
+              <div className="flex-1 md:overflow-y-auto">
+                {/* Bank Overview Metric Banner Card */}
+                <div className="px-3 sm:px-6 pt-4 pb-3">
+                  <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 items-stretch">
+                    {/* Current Balance */}
+                    <div className="p-3 sm:p-3.5 bg-purple-50/60 rounded-xl border border-purple-100 flex flex-col justify-between">
+                      <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Current Balance</div>
+                      <div className="text-xl sm:text-2xl font-black text-[#753c8d] mt-1 tabular-nums">
+                        {currencySymbol} {Number(selectedAccount.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </div>
+                      <div className="text-[11px] text-purple-700 font-semibold mt-1">Available for Disbursements</div>
                     </div>
-                    <div className="text-[11px] text-purple-700 font-semibold mt-0.5">Available for Disbursements</div>
-                  </div>
 
-                  {/* Total Inflow (Credits) */}
-                  <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-100">
-                    <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Received (In)</div>
-                    <div className="text-xl font-black text-emerald-700 mt-1">
-                      {currencySymbol} {accountMetrics.totalIn.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    {/* Total Inflow (Credits) */}
+                    <div className="p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-100 flex flex-col justify-between">
+                      <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Received (In)</div>
+                      <div className="text-xl font-black text-emerald-700 mt-1 tabular-nums">
+                        {currencySymbol} {accountMetrics.totalIn.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </div>
+                      <div className="text-[11px] text-emerald-600 font-semibold mt-1">Deposits &amp; Customer Receipts</div>
                     </div>
-                    <div className="text-[11px] text-emerald-600 font-semibold mt-0.5">Deposits & Customer Receipts</div>
-                  </div>
 
-                  {/* Total Outflow (Debits) */}
-                  <div className="p-3 bg-rose-50/60 rounded-xl border border-rose-100">
-                    <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Spent (Out)</div>
-                    <div className="text-xl font-black text-rose-700 mt-1">
-                      {currencySymbol} {accountMetrics.totalOut.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    {/* Total Outflow (Debits) */}
+                    <div className="p-3.5 bg-rose-50/60 rounded-xl border border-rose-100 flex flex-col justify-between">
+                      <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Spent (Out)</div>
+                      <div className="text-xl font-black text-rose-700 mt-1 tabular-nums">
+                        {currencySymbol} {accountMetrics.totalOut.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </div>
+                      <div className="text-[11px] text-rose-600 font-semibold mt-1">Withdrawals &amp; Vendor Payments</div>
                     </div>
-                    <div className="text-[11px] text-rose-600 font-semibold mt-0.5">Withdrawals & Vendor Payments</div>
-                  </div>
 
-                  {/* Account Snapshot Info */}
-                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
-                    <div className="flex justify-between text-slate-600">
-                      <span className="font-semibold text-slate-400">A/c No:</span>
-                      <span className="font-mono font-bold text-slate-800">{selectedAccount.acNo}</span>
-                    </div>
-                    <div className="flex justify-between text-slate-600">
-                      <span className="font-semibold text-slate-400">IFSC:</span>
-                      <span className="font-mono font-bold text-slate-800">{selectedAccount.ifsc}</span>
-                    </div>
-                    <div className="flex justify-between text-slate-600">
-                      <span className="font-semibold text-slate-400">UPI ID:</span>
-                      <span className="font-bold text-[#753c8d] truncate max-w-[140px]">{selectedAccount.upiId || '—'}</span>
+                    {/* Account Snapshot Info */}
+                    <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-xs flex flex-col justify-center space-y-2 min-w-0">
+                      <div className="flex items-center justify-between gap-2 text-slate-600">
+                        <span className="font-semibold text-slate-400 shrink-0">A/c No:</span>
+                        <span className="font-mono font-bold text-slate-800 truncate" title={selectedAccount.acNo}>{selectedAccount.acNo}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-slate-600">
+                        <span className="font-semibold text-slate-400 shrink-0">IFSC:</span>
+                        <span className="font-mono font-bold text-slate-800 truncate" title={selectedAccount.ifsc}>{selectedAccount.ifsc}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-slate-600">
+                        <span className="font-semibold text-slate-400 shrink-0">UPI ID:</span>
+                        <div className="flex items-center gap-1 min-w-0 flex-1 justify-end">
+                          <span className="font-bold text-[#753c8d] truncate" title={selectedAccount.upiId || '—'}>
+                            {selectedAccount.upiId || '—'}
+                          </span>
+                          {selectedAccount.upiId && (
+                            <button
+                              type="button"
+                              aria-label="Copy UPI ID"
+                              title="Copy UPI ID"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(selectedAccount.upiId)
+                                  .then(() => showToast(`UPI ID ${selectedAccount.upiId} copied`))
+                                  .catch(() => showToast('Could not copy UPI ID', 'error'));
+                              }}
+                              className="p-0.5 rounded text-slate-400 hover:text-[#753c8d] hover:bg-purple-50 shrink-0 cursor-pointer"
+                            >
+                              <Copy className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Sub Navigation Tabs */}
-              <div className="px-6 border-b border-slate-200 bg-white flex items-center gap-6 text-xs font-bold shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('transactions')}
-                  className={`py-3 border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
-                    activeTab === 'transactions'
-                      ? 'border-[#753c8d] text-[#753c8d]'
-                      : 'border-transparent text-slate-500 hover:text-slate-800'
-                  }`}
+                {/* Sub Navigation Tabs */}
+                <div
+                  role="tablist"
+                  aria-label="Bank account sections"
+                  className="sticky top-0 z-10 px-3 sm:px-6 border-y border-slate-200 bg-white flex items-center gap-4 sm:gap-6 text-xs font-bold overflow-x-auto"
                 >
-                  <span>Transactions</span>
-                  <span className="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 text-[10px]">
-                    {allAccountTxns.length}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'transactions'}
+                    onClick={() => setActiveTab('transactions')}
+                    className={`py-3 border-b-2 transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                      activeTab === 'transactions'
+                        ? 'border-[#753c8d] text-[#753c8d]'
+                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    <span>Transactions</span>
+                    <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] leading-none">
+                      {allAccountTxns.length}
+                    </span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('details')}
-                  className={`py-3 border-b-2 transition cursor-pointer ${
-                    activeTab === 'details'
-                      ? 'border-[#753c8d] text-[#753c8d]'
-                      : 'border-transparent text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  Account Details
-                </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'details'}
+                    onClick={() => setActiveTab('details')}
+                    className={`py-3 border-b-2 transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                      activeTab === 'details'
+                        ? 'border-[#753c8d] text-[#753c8d]'
+                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Account Details</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('qr')}
-                  className={`py-3 border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
-                    activeTab === 'qr'
-                      ? 'border-[#753c8d] text-[#753c8d]'
-                      : 'border-transparent text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  <QrCode className="w-3.5 h-3.5" />
-                  <span>UPI QR Code</span>
-                </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'qr'}
+                    onClick={() => setActiveTab('qr')}
+                    className={`py-3 border-b-2 transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                      activeTab === 'qr'
+                        ? 'border-[#753c8d] text-[#753c8d]'
+                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    <span>UPI QR Code</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('edc')}
-                  className={`py-3 border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
-                    activeTab === 'edc'
-                      ? 'border-[#753c8d] text-[#753c8d]'
-                      : 'border-transparent text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  <CreditCard className="w-3.5 h-3.5" />
-                  <span>Card Machine (EDC)</span>
-                </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'edc'}
+                    onClick={() => setActiveTab('edc')}
+                    className={`py-3 border-b-2 transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                      activeTab === 'edc'
+                        ? 'border-[#753c8d] text-[#753c8d]'
+                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    <span>Card Machine (EDC)</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('phonepe')}
-                  className={`py-3 border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
-                    activeTab === 'phonepe'
-                      ? 'border-[#753c8d] text-[#753c8d]'
-                      : 'border-transparent text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  <span className="text-[10px] bg-purple-100 text-purple-700 px-1 rounded">Pe</span>
-                  <span>PhonePe Smart QR</span>
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'phonepe'}
+                    onClick={() => setActiveTab('phonepe')}
+                    className={`py-3 border-b-2 transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                      activeTab === 'phonepe'
+                        ? 'border-[#753c8d] text-[#753c8d]'
+                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>PhonePe Smart QR</span>
+                  </button>
+                </div>
 
-              {/* Main Tab Content Area */}
-              <div className="flex-1 overflow-y-auto p-6">
+                {/* Main Tab Content Area */}
+                <div className="p-3 sm:p-6">
                 {/* ----------------------------------------------------
                     TAB 1: TRANSACTIONS TABLE
                     ---------------------------------------------------- */}
                 {activeTab === 'transactions' && (
                   <div className="space-y-4">
                     {/* Filter and Action Bar */}
-                    <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-3">
+                    <div className="bg-white p-3 sm:p-3.5 rounded-xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
                         {/* Search Input */}
-                        <div className="relative min-w-[220px]">
+                        <div className="relative w-full sm:w-72">
                           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                           <input
                             type="text"
@@ -1032,7 +1139,7 @@ export default function BankAccountsView({
                         </div>
 
                         {/* Date Preset Selector */}
-                        <div className="relative">
+                        <div className="relative" ref={dateMenuRef}>
                           <button
                             type="button"
                             onClick={() => setIsDateDropdownOpen(!isDateDropdownOpen)}
@@ -1063,7 +1170,7 @@ export default function BankAccountsView({
                       </div>
 
                       {/* Export & Actions */}
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
                         <button
                           type="button"
                           onClick={handleExportExcel}
@@ -1084,62 +1191,55 @@ export default function BankAccountsView({
                       </div>
                     </div>
 
-                    {/* Transactions Table */}
+                    {/* Transactions Table (desktop/tablet) or Card List (mobile) */}
                     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                      <table className="w-full text-left text-xs border-collapse">
-                        <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
-                          <tr>
-                            <th className="py-3 px-4">Date</th>
-                            <th className="py-3 px-4">Type</th>
-                            <th className="py-3 px-4">Ref / Chq No.</th>
-                            <th className="py-3 px-4">Particulars / Narration</th>
-                            <th className="py-3 px-4">Mode</th>
-                            <th className="py-3 px-4 text-right">Debit (In)</th>
-                            <th className="py-3 px-4 text-right">Credit (Out)</th>
-                            <th className="py-3 px-4 text-right">Running Balance</th>
-                            <th className="py-3 px-4 text-center">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
+                      {isMobile ? (
+                        <div className="divide-y divide-slate-100">
                           {filteredTransactions.map((txn) => {
                             const isDebit = Number(txn.debit || 0) > 0;
                             return (
-                              <tr key={txn.id} className="hover:bg-slate-50/80 transition">
-                                <td className="py-3 px-4 text-slate-700 font-medium whitespace-nowrap">
-                                  {txn.displayDate || txn.date}
-                                </td>
-                                <td className="py-3 px-4">
-                                  <span
-                                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                                      txn.type === 'Deposit' || txn.type === 'Opening Balance'
-                                        ? 'bg-emerald-100 text-emerald-800'
-                                        : txn.type === 'Sale Receipt'
-                                        ? 'bg-blue-100 text-blue-800'
-                                        : txn.type === 'Withdrawal'
-                                        ? 'bg-rose-100 text-rose-800'
-                                        : txn.type === 'Vendor Payment'
-                                        ? 'bg-amber-100 text-amber-800'
-                                        : 'bg-purple-100 text-purple-800'
-                                    }`}
-                                  >
-                                    {txn.type}
+                              <div key={txn.id} className="p-3.5 space-y-2">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span
+                                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                          txn.type === 'Deposit' || txn.type === 'Opening Balance'
+                                            ? 'bg-emerald-100 text-emerald-800'
+                                            : txn.type === 'Sale Receipt'
+                                            ? 'bg-blue-100 text-blue-800'
+                                            : txn.type === 'Withdrawal'
+                                            ? 'bg-rose-100 text-rose-800'
+                                            : txn.type === 'Vendor Payment'
+                                            ? 'bg-amber-100 text-amber-800'
+                                            : 'bg-purple-100 text-purple-800'
+                                        }`}
+                                      >
+                                        {txn.type}
+                                      </span>
+                                      <span className="text-[11px] text-slate-500 font-medium">{txn.displayDate || txn.date}</span>
+                                    </div>
+                                    <div className="text-xs font-bold text-slate-900 mt-1 break-words">
+                                      {txn.name || txn.notes || '—'}
+                                    </div>
+                                  </div>
+                                  <div className="text-right shrink-0">
+                                    <div className={`text-xs font-black tabular-nums ${isDebit ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                      {isDebit
+                                        ? `+ ${currencySymbol} ${Number(txn.debit).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                                        : txn.credit > 0
+                                        ? `- ${currencySymbol} ${Number(txn.credit).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                                        : '—'}
+                                    </div>
+                                    <div className="text-[10px] text-slate-500 font-semibold tabular-nums">
+                                      Bal: {currencySymbol} {Number(txn.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-50">
+                                  <span className="truncate">
+                                    {txn.paymentMode || '—'} {txn.refNo ? `• ${txn.refNo}` : ''}
                                   </span>
-                                </td>
-                                <td className="py-3 px-4 font-mono text-slate-600">{txn.refNo || '—'}</td>
-                                <td className="py-3 px-4 font-medium text-slate-900 max-w-xs truncate">
-                                  {txn.name || txn.notes || '—'}
-                                </td>
-                                <td className="py-3 px-4 text-slate-600">{txn.paymentMode || '—'}</td>
-                                <td className="py-3 px-4 text-right font-bold text-emerald-600">
-                                  {isDebit ? `${currencySymbol} ${Number(txn.debit).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
-                                </td>
-                                <td className="py-3 px-4 text-right font-bold text-rose-600">
-                                  {!isDebit && txn.credit > 0 ? `${currencySymbol} ${Number(txn.credit).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
-                                </td>
-                                <td className="py-3 px-4 text-right font-black text-slate-900">
-                                  {currencySymbol} {Number(txn.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                                </td>
-                                <td className="py-3 px-4 text-center">
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -1153,41 +1253,139 @@ export default function BankAccountsView({
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
-                                </td>
-                              </tr>
+                                </div>
+                              </div>
                             );
                           })}
-
                           {filteredTransactions.length === 0 && (
-                            <tr>
-                              <td colSpan={9} className="py-12 text-center text-slate-400 text-xs">
-                                <Landmark className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                                <p className="font-bold text-slate-600">No transactions recorded for this period</p>
-                                <p className="text-slate-400 text-[11px] mt-0.5">
-                                  Click "Deposit Money" or "Transfer" above to add transactions to this account
-                                </p>
-                              </td>
-                            </tr>
+                            <div className="py-10 px-4 text-center text-slate-400 text-xs">
+                              <Landmark className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                              <p className="font-bold text-slate-600">No transactions recorded for this period</p>
+                              <p className="text-slate-400 text-[11px] mt-0.5">
+                                Tap "Deposit Money" or "Transfer" above to add transactions
+                              </p>
+                            </div>
                           )}
-                        </tbody>
-                        <tfoot className="bg-slate-50 border-t border-slate-200 font-bold text-xs">
-                          <tr>
-                            <td colSpan={5} className="py-3 px-4 text-slate-600">
-                              Showing {filteredTransactions.length} of {allAccountTxns.length} transactions
-                            </td>
-                            <td className="py-3 px-4 text-right text-emerald-700">
-                              {currencySymbol} {accountMetrics.totalIn.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                            </td>
-                            <td className="py-3 px-4 text-right text-rose-700">
-                              {currencySymbol} {accountMetrics.totalOut.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                            </td>
-                            <td className="py-3 px-4 text-right font-black text-[#753c8d]">
-                              {currencySymbol} {Number(selectedAccount.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                            </td>
-                            <td></td>
-                          </tr>
-                        </tfoot>
-                      </table>
+                          {filteredTransactions.length > 0 && (
+                            <div className="bg-slate-50 px-3.5 py-2.5 text-[11px] font-bold flex flex-wrap items-center justify-between gap-2 border-t border-slate-200">
+                              <span className="text-slate-600">
+                                {filteredTransactions.length} of {allAccountTxns.length} txns
+                              </span>
+                              <div className="flex items-center gap-3 tabular-nums">
+                                <span className="text-emerald-700">In: {currencySymbol} {filteredMetrics.totalIn.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                                <span className="text-rose-700">Out: {currencySymbol} {filteredMetrics.totalOut.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs border-collapse">
+                            <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                              <tr>
+                                <th className="py-3 px-4 whitespace-nowrap">Date</th>
+                                <th className="py-3 px-4 whitespace-nowrap">Type</th>
+                                <th className="py-3 px-4 whitespace-nowrap">Ref / Chq No.</th>
+                                <th className="py-3 px-4">Particulars / Narration</th>
+                                <th className="py-3 px-4 whitespace-nowrap">Mode</th>
+                                <th className="py-3 px-4 text-right whitespace-nowrap">Debit (In)</th>
+                                <th className="py-3 px-4 text-right whitespace-nowrap">Credit (Out)</th>
+                                <th className="py-3 px-4 text-right whitespace-nowrap">Running Balance</th>
+                                <th className="py-3 px-4 text-center whitespace-nowrap">Action</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {filteredTransactions.map((txn) => {
+                                const isDebit = Number(txn.debit || 0) > 0;
+                                return (
+                                  <tr key={txn.id} className="hover:bg-slate-50/80 transition">
+                                    <td className="py-3 px-4 text-slate-700 font-medium whitespace-nowrap">
+                                      {txn.displayDate || txn.date}
+                                    </td>
+                                    <td className="py-3 px-4 whitespace-nowrap">
+                                      <span
+                                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                          txn.type === 'Deposit' || txn.type === 'Opening Balance'
+                                            ? 'bg-emerald-100 text-emerald-800'
+                                            : txn.type === 'Sale Receipt'
+                                            ? 'bg-blue-100 text-blue-800'
+                                            : txn.type === 'Withdrawal'
+                                            ? 'bg-rose-100 text-rose-800'
+                                            : txn.type === 'Vendor Payment'
+                                            ? 'bg-amber-100 text-amber-800'
+                                            : 'bg-purple-100 text-purple-800'
+                                        }`}
+                                      >
+                                        {txn.type}
+                                      </span>
+                                    </td>
+                                    <td className="py-3 px-4 font-mono text-slate-600 whitespace-nowrap">{txn.refNo || '—'}</td>
+                                    <td className="py-3 px-4 font-medium text-slate-900 max-w-xs truncate">
+                                      {txn.name || txn.notes || '—'}
+                                    </td>
+                                    <td className="py-3 px-4 text-slate-600 whitespace-nowrap">{txn.paymentMode || '—'}</td>
+                                    <td className="py-3 px-4 text-right font-bold text-emerald-600 whitespace-nowrap tabular-nums">
+                                      {isDebit ? `${currencySymbol} ${Number(txn.debit).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
+                                    </td>
+                                    <td className="py-3 px-4 text-right font-bold text-rose-600 whitespace-nowrap tabular-nums">
+                                      {!isDebit && txn.credit > 0 ? `${currencySymbol} ${Number(txn.credit).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
+                                    </td>
+                                    <td className="py-3 px-4 text-right font-black text-slate-900 whitespace-nowrap tabular-nums">
+                                      {currencySymbol} {Number(txn.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                    </td>
+                                    <td className="py-3 px-4 text-center whitespace-nowrap">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (window.confirm('Delete this transaction record?')) {
+                                            accountsStorage.deleteTransaction(txn.id);
+                                            showToast('Transaction removed.');
+                                          }
+                                        }}
+                                        className="p-1 text-slate-400 hover:text-rose-600 transition cursor-pointer"
+                                        title="Delete transaction"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+
+                              {filteredTransactions.length === 0 && (
+                                <tr>
+                                  <td colSpan={9} className="py-12 text-center text-slate-400 text-xs">
+                                    <Landmark className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                                    <p className="font-bold text-slate-600">No transactions recorded for this period</p>
+                                    <p className="text-slate-400 text-[11px] mt-0.5">
+                                      Click "Deposit Money" or "Transfer" above to add transactions to this account
+                                    </p>
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                            {filteredTransactions.length > 0 && (
+                              <tfoot className="bg-slate-50 border-t border-slate-200 font-bold text-xs">
+                                <tr>
+                                  <td colSpan={5} className="py-3 px-4 text-slate-600">
+                                    Showing {filteredTransactions.length} of {allAccountTxns.length} transactions
+                                  </td>
+                                  <td className="py-3 px-4 text-right text-emerald-700 whitespace-nowrap tabular-nums">
+                                    {currencySymbol} {filteredMetrics.totalIn.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                  </td>
+                                  <td className="py-3 px-4 text-right text-rose-700 whitespace-nowrap tabular-nums">
+                                    {currencySymbol} {filteredMetrics.totalOut.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                  </td>
+                                  <td className="py-3 px-4 text-right font-black text-[#753c8d] whitespace-nowrap tabular-nums">
+                                    {currencySymbol} {Number(selectedAccount.balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                  </td>
+                                  <td></td>
+                                </tr>
+                              </tfoot>
+                            )}
+                          </table>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1196,8 +1394,8 @@ export default function BankAccountsView({
                     TAB 2: ACCOUNT DETAILS
                     ---------------------------------------------------- */}
                 {activeTab === 'details' && (
-                  <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-6 max-w-4xl">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                  <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-2xs space-y-6 w-full">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                       <div>
                         <h3 className="text-base font-extrabold text-slate-900">Banking Master Credentials</h3>
                         <p className="text-xs text-slate-500">Official statutory bank identifiers and printing preferences</p>
@@ -1275,107 +1473,184 @@ export default function BankAccountsView({
                 {/* ----------------------------------------------------
                     TAB 4: CARD MACHINE (EDC)
                     ---------------------------------------------------- */}
-                {activeTab === 'edc' && (
-                  <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs max-w-4xl space-y-6">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                      <div>
-                        <h3 className="text-base font-extrabold text-slate-900">Card Swiping Machine (POS / EDC)</h3>
-                        <p className="text-xs text-slate-500">Collect Visa, Mastercard, RuPay & Amex card payments at your counter</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setIsCardMachineModalOpen(true)}
-                        className="px-4 py-2 rounded-lg bg-[#753c8d] text-white text-xs font-bold hover:bg-[#632d78] transition cursor-pointer flex items-center gap-1.5"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add EDC Terminal</span>
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50 flex items-start justify-between">
-                        <div className="space-y-2">
-                          <div className="flex items-center gap-2">
-                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                            <h4 className="font-bold text-xs text-slate-900">PineLabs Android POS Terminal</h4>
-                          </div>
-                          <div className="text-[11px] text-slate-600 space-y-0.5">
-                            <p>Terminal ID: <span className="font-mono font-bold">PL-889021</span></p>
-                            <p>Store ID: <span className="font-mono font-bold">TX-HQ-01</span></p>
-                            <p>Settlement: Auto-Settled to {selectedAccount.name}</p>
-                          </div>
-                          <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">
-                            Connected & Ready
-                          </span>
+                {activeTab === 'edc' && (() => {
+                  const linkedTerminals = edcTerminalsByAccount[selectedAccount.id] || [];
+                  return (
+                    <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-2xs w-full space-y-6">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                        <div>
+                          <h3 className="text-base font-extrabold text-slate-900">Card Swiping Machine (POS / EDC)</h3>
+                          <p className="text-xs text-slate-500">Collect Visa, Mastercard, RuPay &amp; Amex card payments at your counter</p>
                         </div>
-                        <CreditCard className="w-10 h-10 text-purple-700 opacity-80" />
-                      </div>
-
-                      <div className="p-5 rounded-2xl border border-dashed border-slate-300 bg-white flex flex-col items-center justify-center text-center p-6 space-y-2">
-                        <CreditCard className="w-8 h-8 text-slate-400" />
-                        <h4 className="text-xs font-bold text-slate-700">Link Another Card Machine</h4>
-                        <p className="text-[11px] text-slate-400 max-w-xs">
-                          Connect Razorpay POS or PhonePe EDC machines to auto-reconcile card charges with invoices
-                        </p>
                         <button
                           type="button"
                           onClick={() => setIsCardMachineModalOpen(true)}
-                          className="text-xs font-bold text-purple-700 hover:underline pt-1 cursor-pointer"
+                          className="px-4 py-2 rounded-lg bg-[#753c8d] text-white text-xs font-bold hover:bg-[#632d78] transition cursor-pointer flex items-center gap-1.5"
                         >
-                          + Configure Terminal
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add EDC Terminal</span>
                         </button>
                       </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {linkedTerminals.map((term) => (
+                          <div key={term.id} className="p-5 rounded-2xl border border-slate-200 bg-slate-50 flex items-start justify-between gap-3">
+                            <div className="space-y-2 min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
+                                <h4 className="font-bold text-xs text-slate-900 truncate">{term.displayName}</h4>
+                              </div>
+                              <div className="text-[11px] text-slate-600 space-y-0.5">
+                                <p>Provider: <span className="font-semibold">{term.provider}</span></p>
+                                <p>Merchant ID: <span className="font-mono font-bold">{term.merchantId}</span></p>
+                                <p>Store ID: <span className="font-mono font-bold">{term.storeId}</span></p>
+                                <p>Settlement: Settled to {selectedAccount.name}</p>
+                              </div>
+                              <div className="flex items-center gap-2 pt-1">
+                                <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">
+                                  Linked
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const next = {
+                                      ...edcTerminalsByAccount,
+                                      [selectedAccount.id]: linkedTerminals.filter((t) => t.id !== term.id),
+                                    };
+                                    setEdcTerminalsByAccount(next);
+                                    try { localStorage.setItem('taxzilla_edc_terminals_v1', JSON.stringify(next)); } catch {}
+                                    showToast(`Removed terminal "${term.displayName}"`);
+                                  }}
+                                  className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            </div>
+                            <CreditCard className="w-9 h-9 text-[#753c8d] opacity-80 shrink-0" />
+                          </div>
+                        ))}
+
+                        <div className="rounded-2xl border border-dashed border-slate-300 bg-white flex flex-col items-center justify-center text-center p-6 space-y-2">
+                          <CreditCard className="w-8 h-8 text-slate-400" />
+                          <h4 className="text-xs font-bold text-slate-700">
+                            {linkedTerminals.length === 0 ? 'No Card Machine Linked Yet' : 'Link Another Card Machine'}
+                          </h4>
+                          <p className="text-[11px] text-slate-400 max-w-xs">
+                            Connect PineLabs, Razorpay POS, Paytm, or PhonePe EDC machines for {selectedAccount.name}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setIsCardMachineModalOpen(true)}
+                            className="text-xs font-bold text-[#753c8d] hover:underline pt-1 cursor-pointer"
+                          >
+                            + Configure Terminal
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* ----------------------------------------------------
                     TAB 5: PHONEPE SMART QR
                     ---------------------------------------------------- */}
-                {activeTab === 'phonepe' && (
-                  <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs max-w-4xl space-y-6">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                      <div>
-                        <h3 className="text-base font-extrabold text-slate-900">PhonePe Merchant Smart QR Integration</h3>
-                        <p className="text-xs text-slate-500">Zero commission direct UPI collections with instant voice alerts</p>
+                {activeTab === 'phonepe' && (() => {
+                  const linkedPhonePe = phonePeByAccount[selectedAccount.id] || null;
+                  return (
+                    <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-2xs w-full space-y-6">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                        <div>
+                          <h3 className="text-base font-extrabold text-slate-900">PhonePe Merchant Smart QR Integration</h3>
+                          <p className="text-xs text-slate-500">Zero commission direct UPI collections with instant voice alerts</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (linkedPhonePe) {
+                              setPhonePeForm({ mobile: linkedPhonePe.mobile, storeId: linkedPhonePe.storeId });
+                            } else {
+                              setPhonePeForm({ mobile: '', storeId: '' });
+                            }
+                            setIsPhonePeModalOpen(true);
+                          }}
+                          className="px-4 py-2 rounded-lg bg-[#753c8d] text-white text-xs font-bold hover:bg-[#632d78] transition cursor-pointer"
+                        >
+                          {linkedPhonePe ? 'Update PhonePe QR' : 'Configure PhonePe QR'}
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setIsPhonePeModalOpen(true)}
-                        className="px-4 py-2 rounded-lg bg-purple-700 text-white text-xs font-bold hover:bg-purple-800 transition cursor-pointer"
-                      >
-                        Configure PhonePe QR
-                      </button>
-                    </div>
 
-                    <div className="bg-purple-50/70 border border-purple-200 rounded-2xl p-5 flex items-start gap-4">
-                      <div className="w-12 h-12 rounded-xl bg-purple-600 text-white font-black text-xl flex items-center justify-center shrink-0 shadow-md">
-                        Pe
-                      </div>
-                      <div className="space-y-1.5 flex-1">
-                        <div className="flex items-center gap-2">
-                          <h4 className="text-sm font-bold text-slate-900">Active PhonePe Store Linked</h4>
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">
-                            Auto-Reconciled
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-600">
-                          Incoming payments scanned via PhonePe QR are verified and mapped directly to customer invoices and bank credit logs.
-                        </p>
-                        <div className="grid grid-cols-2 gap-2 text-xs pt-2">
-                          <div>
-                            <span className="text-slate-400">Registered Phone: </span>
-                            <span className="font-bold text-slate-800">+91 98765 43210</span>
+                      {linkedPhonePe ? (
+                        <div className="bg-purple-50/70 border border-purple-200 rounded-2xl p-5 flex items-start gap-4">
+                          <div className="w-12 h-12 rounded-xl bg-[#753c8d] text-white font-black text-xl flex items-center justify-center shrink-0 shadow-md">
+                            Pe
                           </div>
-                          <div>
-                            <span className="text-slate-400">Target Bank: </span>
-                            <span className="font-bold text-slate-800">{selectedAccount.name}</span>
+                          <div className="space-y-1.5 flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <h4 className="text-sm font-bold text-slate-900">PhonePe Store Linked</h4>
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">
+                                  Configured
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = { ...phonePeByAccount };
+                                  delete next[selectedAccount.id];
+                                  setPhonePeByAccount(next);
+                                  try { localStorage.setItem('taxzilla_phonepe_qr_v1', JSON.stringify(next)); } catch {}
+                                  showToast('PhonePe Smart QR unlinked');
+                                }}
+                                className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                            <p className="text-xs text-slate-600">
+                              Incoming payments scanned via PhonePe QR map directly to {selectedAccount.name}.
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs pt-2">
+                              <div>
+                                <span className="text-slate-400">Registered Phone: </span>
+                                <span className="font-bold text-slate-800 font-mono">{linkedPhonePe.mobile}</span>
+                              </div>
+                              <div>
+                                <span className="text-slate-400">Store ID: </span>
+                                <span className="font-bold text-slate-800 font-mono">{linkedPhonePe.storeId}</span>
+                              </div>
+                              <div>
+                                <span className="text-slate-400">Target Bank: </span>
+                                <span className="font-bold text-slate-800">{selectedAccount.name}</span>
+                              </div>
+                            </div>
                           </div>
                         </div>
-                      </div>
+                      ) : (
+                        <div className="rounded-2xl border border-dashed border-purple-200 bg-purple-50/40 p-6 text-center space-y-2.5 max-w-md mx-auto">
+                          <div className="w-11 h-11 mx-auto rounded-xl bg-purple-100 text-[#753c8d] flex items-center justify-center">
+                            <Smartphone className="w-5 h-5" />
+                          </div>
+                          <h4 className="text-sm font-bold text-slate-800">PhonePe Smart QR Not Configured</h4>
+                          <p className="text-[11px] text-slate-500">
+                            Link your PhonePe Merchant Store ID to settle QR collections into {selectedAccount.name}.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPhonePeForm({ mobile: '', storeId: '' });
+                              setIsPhonePeModalOpen(true);
+                            }}
+                            className="px-4 py-2 rounded-xl bg-[#753c8d] hover:bg-[#632d78] text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                          >
+                            Link PhonePe QR
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
+                </div>
               </div>
             </main>
           ) : (
@@ -1390,8 +1665,8 @@ export default function BankAccountsView({
           MODAL 1: ADD / EDIT BANK ACCOUNT
           ==================================================== */}
       {isAddEditAccountModalOpen && (
-        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden animate-in zoom-in-95 my-8">
+        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden animate-in zoom-in-95 my-auto">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center font-bold">
@@ -1436,7 +1711,10 @@ export default function BankAccountsView({
                     onChange={(e) => setAccountForm({ ...accountForm, bank: e.target.value })}
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800 outline-none focus:border-purple-600 cursor-pointer"
                   >
-                    {POPULAR_INDIAN_BANKS.map((b) => (
+                    {(accountForm.bank && !POPULAR_INDIAN_BANKS.includes(accountForm.bank)
+                      ? [accountForm.bank, ...POPULAR_INDIAN_BANKS]
+                      : POPULAR_INDIAN_BANKS
+                    ).map((b) => (
                       <option key={b} value={b}>
                         {b}
                       </option>
@@ -1621,8 +1899,8 @@ export default function BankAccountsView({
           MODAL 2: DEPOSIT MONEY
           ==================================================== */}
       {isDepositModalOpen && (
-        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in zoom-in-95">
+        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in zoom-in-95 my-auto">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-emerald-50">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold">
@@ -1730,8 +2008,8 @@ export default function BankAccountsView({
           MODAL 3: WITHDRAW MONEY
           ==================================================== */}
       {isWithdrawModalOpen && (
-        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in zoom-in-95">
+        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in zoom-in-95 my-auto">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-rose-50">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-rose-600 text-white flex items-center justify-center font-bold">
@@ -1839,8 +2117,8 @@ export default function BankAccountsView({
           MODAL 4: BANK TO BANK TRANSFER
           ==================================================== */}
       {isTransferModalOpen && (
-        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in zoom-in-95">
+        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in zoom-in-95 my-auto">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-purple-50">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-purple-700 text-white flex items-center justify-center font-bold">
@@ -1951,7 +2229,7 @@ export default function BankAccountsView({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg shadow-sm transition cursor-pointer"
+                  className="px-5 py-2 bg-[#753c8d] hover:bg-[#632d78] text-white font-bold rounded-lg shadow-sm transition cursor-pointer"
                 >
                   Complete Transfer
                 </button>
@@ -1965,8 +2243,8 @@ export default function BankAccountsView({
           MODAL 5: CONFIGURE CARD MACHINE (EDC)
           ==================================================== */}
       {isCardMachineModalOpen && (
-        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in zoom-in-95">
+        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in zoom-in-95 my-auto">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div className="flex items-center gap-2">
                 <CreditCard className="w-5 h-5 text-purple-700" />
@@ -1984,7 +2262,23 @@ export default function BankAccountsView({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                showToast(`EDC Card machine (${cardMachineForm.provider}) configured successfully!`);
+                if (!selectedAccount) return;
+                const existing = edcTerminalsByAccount[selectedAccount.id] || [];
+                const nextTerminal = {
+                  id: `edc-${Date.now()}`,
+                  provider: cardMachineForm.provider,
+                  displayName: cardMachineForm.displayName.trim(),
+                  storeId: cardMachineForm.storeId.trim(),
+                  merchantId: cardMachineForm.merchantId.trim(),
+                };
+                const next = {
+                  ...edcTerminalsByAccount,
+                  [selectedAccount.id]: [...existing, nextTerminal],
+                };
+                setEdcTerminalsByAccount(next);
+                try { localStorage.setItem('taxzilla_edc_terminals_v1', JSON.stringify(next)); } catch {}
+                showToast(`EDC Card machine (${cardMachineForm.provider}) linked successfully!`);
+                setCardMachineForm({ provider: 'PineLabs', displayName: '', storeId: '', merchantId: '' });
                 setIsCardMachineModalOpen(false);
               }}
               className="p-6 space-y-4 text-xs"
@@ -2051,7 +2345,7 @@ export default function BankAccountsView({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg shadow-sm transition cursor-pointer"
+                  className="px-5 py-2 bg-[#753c8d] hover:bg-[#632d78] text-white font-bold rounded-lg shadow-sm transition cursor-pointer"
                 >
                   Link Terminal
                 </button>
@@ -2065,8 +2359,8 @@ export default function BankAccountsView({
           MODAL 6: CONFIGURE PHONEPE SMART QR
           ==================================================== */}
       {isPhonePeModalOpen && (
-        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in zoom-in-95">
+        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in zoom-in-95 my-auto">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-purple-50">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 bg-purple-600 text-white rounded-lg flex items-center justify-center font-bold text-xs">
@@ -2086,7 +2380,17 @@ export default function BankAccountsView({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                showToast('PhonePe Smart QR linked and auto-reconciliation enabled!');
+                if (!selectedAccount) return;
+                const next = {
+                  ...phonePeByAccount,
+                  [selectedAccount.id]: {
+                    mobile: phonePeForm.mobile.trim(),
+                    storeId: phonePeForm.storeId.trim(),
+                  },
+                };
+                setPhonePeByAccount(next);
+                try { localStorage.setItem('taxzilla_phonepe_qr_v1', JSON.stringify(next)); } catch {}
+                showToast('PhonePe Smart QR linked successfully!');
                 setIsPhonePeModalOpen(false);
               }}
               className="p-6 space-y-4 text-xs"
@@ -2134,7 +2438,7 @@ export default function BankAccountsView({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg shadow-sm transition cursor-pointer"
+                  className="px-5 py-2 bg-[#753c8d] hover:bg-[#632d78] text-white font-bold rounded-lg shadow-sm transition cursor-pointer"
                 >
                   Link PhonePe QR
                 </button>

@@ -11,13 +11,14 @@ import partiesStorage from './partiesStorage.js';
 import { readDocumentExtras, writeDocumentExtras } from './documentExtras.js';
 import { resolveStateCode, getGstStateName } from './gstStates.js';
 import { computeDueDate } from './dueDate.js';
-import api, { authStore } from '../services/api.js';
+import api, { authStore, newIdempotencyKey } from '../services/api.js';
 import settingsStorage from './settingsStorage.js';
 import { parseDate, formatDateDisplay, formatDateInput, isDateInRange } from './dateUtils.js';
 import { ensureUniqueTabNumbers } from './tabUtils.js';
 import { extractAccountIdFromPaymentMode, paymentModeLabel, toPaymentModeCode } from './paymentModes.js';
 import { cleanPartyName, PARTY_MESSAGES, PartySelectionError } from './partyValidation.js';
 import { fetchAllPages } from './paginationUtils.js';
+import { warnUnlessExpected } from './logger';
 
 const fetchPagedContent = (fetchPage, params = {}) =>
   fetchAllPages(fetchPage, params).then((content) => ({ content }));
@@ -199,7 +200,7 @@ export function safeGetStorage(key, fallback = []) {
       const item = window.localStorage.getItem(key);
       if (item) return JSON.parse(item);
     }
-  } catch (e) {}
+  } catch  {}
   return fallback;
 }
 
@@ -212,7 +213,7 @@ export function safeSetStorage(key, val) {
         window.localStorage.setItem(key, JSON.stringify(val));
       }
     }
-  } catch (e) {}
+  } catch  {}
 }
 
 const isUUID = (val) =>
@@ -236,7 +237,7 @@ if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.removeItem(k);
       window.sessionStorage.removeItem(k);
     });
-  } catch (e) {}
+  } catch  {}
 }
 
 export const DEFAULT_JOB_WORK_OUT = [
@@ -638,6 +639,47 @@ function linePriceIncludesTax(line, tx) {
   return /^(with tax|inclusive|included)$/i.test(String(tx.priceTaxType || '').trim());
 }
 
+/**
+ * Maps a long list in slices and yields to the browser between them, so syncing a busy firm (13k+ documents) never
+ * blocks the main thread for more than a few milliseconds at a time. Same result as list.map(fn).
+ */
+const MAP_CHUNK = 400;
+const SUPERSEDED = Object.freeze({ superseded: true });
+const yieldToMain = () => (typeof globalThis.scheduler?.yield === 'function'
+  ? globalThis.scheduler.yield()
+  : new Promise((resolve) => setTimeout(resolve, 0)));
+export async function mapInChunks(list, fn, chunk = MAP_CHUNK) {
+  if (!Array.isArray(list)) return [];
+  if (list.length <= chunk) return list.map((x) => fn(x));
+  const out = new Array(list.length);
+  for (let i = 0; i < list.length; i += chunk) {
+    const end = Math.min(list.length, i + chunk);
+    for (let j = i; j < end; j += 1) out[j] = fn(list[j]);
+    if (end < list.length) await yieldToMain();
+  }
+  return out;
+}
+
+// Product lookups for category resolution, built once per products array (the list is replaced, never mutated,
+// on every items sync). A linear find per line cost 13k invoices x 5k items on a busy firm (~0.8 s main thread).
+let productIndexFor = null;
+let productIndex = null;
+function productLookup(allProducts) {
+  if (productIndexFor !== allProducts) {
+    const byId = new Map();
+    const byName = new Map();
+    for (const p of allProducts) {
+      if (!p) continue;
+      if (p.id != null && !byId.has(p.id)) byId.set(p.id, p);
+      const key = p.name ? String(p.name).trim().toLowerCase() : '';
+      if (key && !byName.has(key)) byName.set(key, p);
+    }
+    productIndexFor = allProducts;
+    productIndex = { byId, byName };
+  }
+  return productIndex;
+}
+
 export function mapBackendTransactionToFrontend(tx) {
   if (!tx) return null;
   const total = Number(tx.total || 0);
@@ -722,13 +764,17 @@ export function mapBackendTransactionToFrontend(tx) {
   let resolvedCategory = tx.categoryName || tx.category || '';
   if (!resolvedCategory && Array.isArray(tx.lines) && tx.lines.length > 0) {
     const allProducts = itemsStorage.getProducts ? itemsStorage.getProducts() : [];
+    const lookup = productLookup(Array.isArray(allProducts) ? allProducts : []);
     for (const l of tx.lines) {
       if (l.category || l.categoryName || l.itemCategory) {
         resolvedCategory = l.category || l.categoryName || l.itemCategory;
         break;
       }
       if (l.itemId || l.itemName) {
-        const matched = allProducts.find(p => (l.itemId && p.id === l.itemId) || (l.itemName && p.name && p.name.trim().toLowerCase() === String(l.itemName).trim().toLowerCase()));
+        // Same match as before (first product by id, else first by trimmed lower-case name), via the index.
+        const matched = (l.itemId && lookup.byId.get(l.itemId))
+          || (l.itemName && lookup.byName.get(String(l.itemName).trim().toLowerCase()))
+          || null;
         if (matched?.category && matched.category !== 'ALL' && matched.category !== 'not_in_any') {
           resolvedCategory = matched.category;
           break;
@@ -775,7 +821,9 @@ export function mapBackendTransactionToFrontend(tx) {
     customerName: tx.partyName || 'Cash Sale',
     partyId: tx.partyId,
     convertedFromId: tx.convertedFromId || null,
-    originalInvoiceId: tx.convertedFromId || null,
+    // A credit / debit note's original invoice. (On an invoice or bill the link is the quotation, order or challan it was
+    // made from; that is not an "original invoice", and a copy of the invoice must not carry it.)
+    originalInvoiceId: /RETURN|CREDIT_NOTE|DEBIT_NOTE/.test(String(tx.type || '')) ? (tx.convertedFromId || null) : null,
     // Server-computed row actions (sale invoices) and the optimistic-lock version sent back on update.
     allowedActions: tx.allowedActions || null,
     version: tx.version ?? null,
@@ -1133,6 +1181,8 @@ export function mapFrontendVoucherToBackend(voucher, partyKind) {
     number: docNumber,
     // true: the number is the on-screen preview and the server may issue the next free one instead.
     autoNumber: voucher.autoNumber === true,
+    // Idempotent create (server V33): the same reference returns the document already saved.
+    clientRef: typeof voucher.clientRef === 'string' && voucher.clientRef ? voucher.clientRef.slice(0, 64) : undefined,
     partyId,
     partyName: partyNameStr,
     date: isoDate,
@@ -1161,8 +1211,10 @@ export function mapFrontendVoucherToBackend(voucher, partyKind) {
     packagingCharge: cleanNumber(voucher.packagingCharge || 0, 0),
     otherCharge: cleanNumber(voucher.otherCharge || 0, 0),
     lines: finalLines,
-    // Credit note -> original invoice link (backend column converted_from_id)
-    convertedFromId: isUuidString(voucher.originalInvoiceId) ? voucher.originalInvoiceId : undefined,
+    // Backend column converted_from_id: a credit note's original invoice, or the quotation / order / challan / proforma
+    // an invoice or bill is being made from (the server then marks that document converted, once).
+    convertedFromId: isUuidString(voucher.originalInvoiceId) ? voucher.originalInvoiceId
+      : (isUuidString(voucher.conversionSourceId) ? voucher.conversionSourceId : undefined),
     receivedNow: receivedNum > 0 ? {
       amount: receivedNum,
       mode: receivedMode,
@@ -1215,6 +1267,8 @@ export function mapBackendPaymentInToFrontend(p) {
     party: p.partyName,
     partyId: p.partyId,
     accountId: p.accountId || null,
+    // False for a cheque not yet cleared (or bounced): it has not reached the bank (server: payments.cheque_in_bank).
+    chequeInBank: p.chequeInBank !== false,
     accountName: p.accountName || '',
     amount,
     total: amount,
@@ -1265,6 +1319,8 @@ export function mapBackendPaymentOutToFrontend(p) {
     party: p.partyName || 'Vendor',
     partyId: p.partyId,
     accountId: p.accountId || null,
+    // False for a cheque not yet cleared (or bounced): it has not reached the bank (server: payments.cheque_in_bank).
+    chequeInBank: p.chequeInBank !== false,
     accountName: p.accountName || '',
     paymentType: pType,
     paymentMode: pType,
@@ -1292,7 +1348,7 @@ export function mapBackendExpenseToFrontend(e) {
       if (e.notes.startsWith('{') && e.notes.endsWith('}')) {
         parsedNotes = JSON.parse(e.notes);
       }
-    } catch (err) {}
+    } catch  {}
   }
   const totalAmt = Number(e.amount || 0);
   const taxAmt = Number(e.taxAmount || 0);
@@ -1325,6 +1381,16 @@ export function mapBackendExpenseToFrontend(e) {
     rows: Array.isArray(parsedNotes.items) ? parsedNotes.items : [],
     ...Object.fromEntries(EXPENSE_NOTE_FIELDS.filter((k) => parsedNotes[k] !== undefined).map((k) => [k, parsedNotes[k]])),
     isGst: Boolean(parsedNotes.isGstEnabled ?? parsedNotes.isGst),
+    // The eligibility the expense was posted with (server), and the tax split GSTR-3B and the expense report use.
+    itcEligibility: e.itcEligible === false ? 'Ineligible' : 'Eligible',
+    itcEligible: e.itcEligible !== false,
+    taxCgst: Number(e.taxCgst || 0),
+    taxSgst: Number(e.taxSgst || 0),
+    taxIgst: Number(e.taxIgst || 0),
+    itcCgst: Number(e.itcCgst || 0),
+    itcSgst: Number(e.itcSgst || 0),
+    itcIgst: Number(e.itcIgst || 0),
+    chequeInBank: e.chequeInBank !== false,
     accountId: e.accountId || null,
     bankAccountId: e.accountId || '',
   };
@@ -1342,11 +1408,14 @@ export function mapBackendJobWorkToFrontend(j) {
 
 let lastSalesSyncTime = 0;
 let lastPaymentsAndExpensesSyncTime = 0;
+let lastJobWorkOutSyncTime = 0;
+let jobWorkOutSyncInFlight = null;
 let lastSyncError = null;
 
 export function invalidateSalesCache() {
   lastSalesSyncTime = 0;
   lastPaymentsAndExpensesSyncTime = 0;
+  lastJobWorkOutSyncTime = 0;
 }
 
 function emitSalesUpdate(key, data) {
@@ -1376,13 +1445,14 @@ function moveItemToRecycleBin(item, txnType) {
       paymentType: item.paymentType || item.paymentMode || 'Credit',
       amount: `₹ ${numAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       numericAmount: numAmt,
-      firm: item.firm || 'Main Branch',
+      firm: item.firm || item.businessName || item.firmName || 'Main Branch',
       deletedOn: new Date().toLocaleDateString('en-IN'),
+      deletedAtIso: new Date().toISOString(),
       originalData: item,
     };
     const filteredBin = Array.isArray(bin) ? bin.filter((x) => String(x.id) !== String(entry.id)) : [];
     sessionStorage.setItem('taxzilla_recycle_bin', JSON.stringify([entry, ...filteredBin]));
-  } catch (e) {}
+  } catch  {}
 }
 
 
@@ -1611,6 +1681,8 @@ export const salesStorage = {
       String(authStore?.getBusinessId?.() || '') !== String(firmAtStart || '');
 
     salesSyncInFlight = (async () => {
+      // Chunked mapping yields to the browser; a firm switch meanwhile abandons this sync without a warning.
+      const mapFresh = async (list, fn) => { const out = await mapInChunks(list, fn); if (isStaleSync()) throw SUPERSEDED; return out; };
       if (authStore.shouldSkipFirmSync?.()) {
         return;
       }
@@ -1666,7 +1738,7 @@ export const salesStorage = {
           const invRes = invResult.value;
           const invList = invRes?.content || (Array.isArray(invRes) ? invRes : []);
           if (Array.isArray(invList)) {
-            const backendMapped = invList.map(mapBackendTransactionToFrontend);
+            const backendMapped = (await mapFresh(invList, mapBackendTransactionToFrontend));
             // Only preserve local pending invoices that do not have a backend id yet
             const localPending = inMemoryInvoices.filter((m) => 
               m && m.tempId && !m.id && !backendMapped.some((b) => b.tempId === m.tempId)
@@ -1681,7 +1753,7 @@ export const salesStorage = {
         if (estResult.status === 'fulfilled') {
           const estRes = estResult.value;
           const estList = estRes?.content || (Array.isArray(estRes) ? estRes : []);
-          inMemoryEstimates = deduplicateRecords(estList.map(mapBackendTransactionToFrontend));
+          inMemoryEstimates = deduplicateRecords((await mapFresh(estList, mapBackendTransactionToFrontend)));
         } else {
           console.warn('[salesStorage] Failed to sync estimates:', estResult.reason?.message || estResult.reason);
         }
@@ -1690,7 +1762,7 @@ export const salesStorage = {
         if (orderResult.status === 'fulfilled') {
           const orderRes = orderResult.value;
           const orderList = orderRes?.content || (Array.isArray(orderRes) ? orderRes : []);
-          inMemorySaleOrders = deduplicateRecords(orderList.map(mapBackendTransactionToFrontend));
+          inMemorySaleOrders = deduplicateRecords((await mapFresh(orderList, mapBackendTransactionToFrontend)));
         } else {
           console.warn('[salesStorage] Failed to sync sale orders:', orderResult.reason?.message || orderResult.reason);
         }
@@ -1700,7 +1772,7 @@ export const salesStorage = {
           const challanRes = challanResult.value;
           const challanList = challanRes?.content || (Array.isArray(challanRes) ? challanRes : []);
           if (Array.isArray(challanList)) {
-            const backendMapped = challanList.map(mapBackendTransactionToFrontend);
+            const backendMapped = (await mapFresh(challanList, mapBackendTransactionToFrontend));
             const localPending = inMemoryDeliveryChallans.filter(
               (m) => m && m.id && (!isUUID(m.id) || String(m.id).startsWith('dc-') || m.tempId) && !backendMapped.some((b) => b.id === m.id)
             );
@@ -1714,7 +1786,7 @@ export const salesStorage = {
         if (retResult.status === 'fulfilled') {
           const retRes = retResult.value;
           const retList = retRes?.content || (Array.isArray(retRes) ? retRes : []);
-          inMemorySaleReturns = deduplicateRecords(retList.map(mapBackendTransactionToFrontend));
+          inMemorySaleReturns = deduplicateRecords((await mapFresh(retList, mapBackendTransactionToFrontend)));
         } else {
           console.warn('[salesStorage] Failed to sync sale returns:', retResult.reason?.message || retResult.reason);
         }
@@ -1723,7 +1795,7 @@ export const salesStorage = {
         if (profResult.status === 'fulfilled') {
           const profRes = profResult.value;
           const profList = profRes?.content || (Array.isArray(profRes) ? profRes : []);
-          inMemoryProformas = deduplicateRecords(profList.map(mapBackendTransactionToFrontend));
+          inMemoryProformas = deduplicateRecords((await mapFresh(profList, mapBackendTransactionToFrontend)));
         } else {
           console.warn('[salesStorage] Failed to sync proformas:', profResult.reason?.message || profResult.reason);
         }
@@ -1732,7 +1804,7 @@ export const salesStorage = {
         if (billResult.status === 'fulfilled') {
           const billRes = billResult.value;
           const billList = billRes?.content || (Array.isArray(billRes) ? billRes : []);
-          inMemoryPurchaseBills = deduplicateRecords(billList.map(mapBackendTransactionToFrontend));
+          inMemoryPurchaseBills = deduplicateRecords((await mapFresh(billList, mapBackendTransactionToFrontend)));
         } else {
           console.warn('[salesStorage] Failed to sync purchase bills:', billResult.reason?.message || billResult.reason);
         }
@@ -1741,7 +1813,7 @@ export const salesStorage = {
         if (poResult.status === 'fulfilled') {
           const poRes = poResult.value;
           const poList = poRes?.content || (Array.isArray(poRes) ? poRes : []);
-          inMemoryPurchaseOrders = deduplicateRecords(poList.map(mapBackendTransactionToFrontend));
+          inMemoryPurchaseOrders = deduplicateRecords((await mapFresh(poList, mapBackendTransactionToFrontend)));
         } else {
           console.warn('[salesStorage] Failed to sync purchase orders:', poResult.reason?.message || poResult.reason);
         }
@@ -1750,7 +1822,7 @@ export const salesStorage = {
         if (purRetResult.status === 'fulfilled') {
           const purRetRes = purRetResult.value;
           const purRetList = purRetRes?.content || (Array.isArray(purRetRes) ? purRetRes : []);
-          inMemoryPurchaseReturns = deduplicateRecords(purRetList.map(mapBackendTransactionToFrontend));
+          inMemoryPurchaseReturns = deduplicateRecords((await mapFresh(purRetList, mapBackendTransactionToFrontend)));
         } else {
           console.warn('[salesStorage] Failed to sync purchase returns:', purRetResult.reason?.message || purRetResult.reason);
         }
@@ -1760,7 +1832,7 @@ export const salesStorage = {
           const payInRes = payInResult.value;
           const payInList = payInRes?.content || (Array.isArray(payInRes) ? payInRes : []);
           if (Array.isArray(payInList)) {
-            const mapped = payInList.map(mapBackendPaymentInToFrontend);
+            const mapped = (await mapFresh(payInList, mapBackendPaymentInToFrontend));
             const seen = new Set();
             inMemoryPaymentsIn = mapped.filter((p, idx) => {
               const key = p.id ? `id:${p.id}` : `idx:${idx}`;
@@ -1778,7 +1850,7 @@ export const salesStorage = {
           const payOutRes = payOutResult.value;
           const payOutList = payOutRes?.content || (Array.isArray(payOutRes) ? payOutRes : []);
           if (Array.isArray(payOutList)) {
-            const mapped = payOutList.map(mapBackendPaymentOutToFrontend);
+            const mapped = (await mapFresh(payOutList, mapBackendPaymentOutToFrontend));
 
             const localPending = inMemoryPaymentsOut.filter(
               (m) => m && m.id && (!String(m.id).includes('-') || typeof m.id === 'number') && !mapped.some((b) => b.receiptNo === m.receiptNo)
@@ -1801,7 +1873,7 @@ export const salesStorage = {
         if (expResult.status === 'fulfilled') {
           const expRes = expResult.value;
           const expList = expRes?.content || (Array.isArray(expRes) ? expRes : []);
-          inMemoryExpenses = expList.map(mapBackendExpenseToFrontend);
+          inMemoryExpenses = (await mapFresh(expList, mapBackendExpenseToFrontend));
         } else {
           console.warn('[salesStorage] Failed to sync expenses:', expResult.reason?.message || expResult.reason);
         }
@@ -1811,10 +1883,11 @@ export const salesStorage = {
           const jwRes = jwResult.value;
           const jwList = jwRes?.content || (Array.isArray(jwRes) ? jwRes : []);
           if (Array.isArray(jwList)) {
-            inMemoryJobWorkOut = jwList.map(mapBackendJobWorkToFrontend);
+            inMemoryJobWorkOut = (await mapFresh(jwList, mapBackendJobWorkToFrontend));
+            lastJobWorkOutSyncTime = Date.now();
           }
         } else {
-          console.warn('[salesStorage] Failed to sync job work outs from database:', jwResult.reason?.message || jwResult.reason);
+          warnUnlessExpected('[salesStorage] Failed to sync job work outs from database:', jwResult.reason?.message || jwResult.reason);
         }
 
         lastSalesSyncTime = Date.now();
@@ -1838,6 +1911,7 @@ export const salesStorage = {
           lastSyncError = err?.message || 'Unable to sync records from server.';
           lastSalesSyncTime = 0;
         }
+        if (err === SUPERSEDED) return;
         console.warn('[salesStorage] Failed to sync sales from backend:', err?.message || err);
       } finally {
         if (!isStaleSync()) {
@@ -1854,6 +1928,51 @@ export const salesStorage = {
   fetchFullDocument,
   needsFullDocument,
   resolveDocumentType,
+
+  async syncJobWorkOuts(force = false) {
+    if (!force && Date.now() - lastJobWorkOutSyncTime < 15000 && lastJobWorkOutSyncTime > 0) {
+      return inMemoryJobWorkOut;
+    }
+    if (jobWorkOutSyncInFlight) return jobWorkOutSyncInFlight;
+
+    const firmAtStart = authStore?.getBusinessId?.();
+    const mySyncToken = activePaymentsSyncToken;
+    const isStaleJwSync = () =>
+      mySyncToken !== activePaymentsSyncToken ||
+      String(authStore?.getBusinessId?.() || '') !== String(firmAtStart || '');
+
+    jobWorkOutSyncInFlight = (async () => {
+      // Chunked mapping yields to the browser; a firm switch meanwhile abandons this sync without a warning.
+      const mapFresh = async (list, fn) => { const out = await mapInChunks(list, fn); if (isStaleJwSync()) throw SUPERSEDED; return out; };
+      if (authStore.shouldSkipFirmSync?.()) return inMemoryJobWorkOut;
+      try {
+        const jwRes = await fetchPagedContent((q) => api.jobWorkOut.list(q));
+        if (isStaleJwSync()) return inMemoryJobWorkOut;
+        const jwList = jwRes?.content || (Array.isArray(jwRes) ? jwRes : []);
+        if (Array.isArray(jwList)) {
+          inMemoryJobWorkOut = (await mapFresh(jwList, mapBackendJobWorkToFrontend));
+          lastJobWorkOutSyncTime = Date.now();
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('taxzilla_sales_data_updated', {
+                detail: { key: 'jobWorkOut', data: inMemoryJobWorkOut },
+              })
+            );
+          }
+        }
+      } catch (err) {
+        if (err === SUPERSEDED) return;
+        warnUnlessExpected('[salesStorage] Failed to sync job work outs:', err?.message || err);
+      } finally {
+        if (!isStaleJwSync()) {
+          jobWorkOutSyncInFlight = null;
+        }
+      }
+      return inMemoryJobWorkOut;
+    })();
+
+    return jobWorkOutSyncInFlight;
+  },
 
   /**
    * Syncs only Payments (In/Out), Expenses, and Job Work Out.
@@ -1872,6 +1991,8 @@ export const salesStorage = {
       String(authStore?.getBusinessId?.() || '') !== String(firmAtStart || '');
 
     paymentsAndExpensesSyncInFlight = (async () => {
+      // Chunked mapping yields to the browser; a firm switch meanwhile abandons this sync without a warning.
+      const mapFresh = async (list, fn) => { const out = await mapInChunks(list, fn); if (isStalePaySync()) throw SUPERSEDED; return out; };
       if (authStore.shouldSkipFirmSync?.()) return;
       const token = authStore?.getToken?.();
       const user = authStore?.getUser?.();
@@ -1886,9 +2007,16 @@ export const salesStorage = {
         ]);
         if (isStalePaySync()) return;
 
+        const jwAlreadyFresh = !force && Date.now() - lastJobWorkOutSyncTime < 15000 && lastJobWorkOutSyncTime > 0;
+        const jwPromise = jwAlreadyFresh
+          ? Promise.resolve(inMemoryJobWorkOut)
+          : !force && jobWorkOutSyncInFlight
+            ? jobWorkOutSyncInFlight
+            : fetchPagedContent((q) => api.jobWorkOut.list(q));
+
         const [expResult, jwResult] = await Promise.allSettled([
           fetchPagedContent((q) => api.expenses.list(q)),
-          fetchPagedContent((q) => api.jobWorkOut.list(q)),
+          jwPromise,
         ]);
         if (isStalePaySync()) return;
 
@@ -1904,7 +2032,7 @@ export const salesStorage = {
           const payInRes = payInResult.value;
           const payInList = payInRes?.content || (Array.isArray(payInRes) ? payInRes : []);
           if (Array.isArray(payInList)) {
-            const mapped = payInList.map(mapBackendPaymentInToFrontend);
+            const mapped = (await mapFresh(payInList, mapBackendPaymentInToFrontend));
             const seen = new Set();
             inMemoryPaymentsIn = mapped.filter((p, idx) => {
               const key = p.id ? `id:${p.id}` : `idx:${idx}`;
@@ -1919,7 +2047,7 @@ export const salesStorage = {
           const payOutRes = payOutResult.value;
           const payOutList = payOutRes?.content || (Array.isArray(payOutRes) ? payOutRes : []);
           if (Array.isArray(payOutList)) {
-            const mapped = payOutList.map(mapBackendPaymentOutToFrontend);
+            const mapped = (await mapFresh(payOutList, mapBackendPaymentOutToFrontend));
 
             const localPending = inMemoryPaymentsOut.filter(
               (m) => m && m.id && (!String(m.id).includes('-') || typeof m.id === 'number') && !mapped.some((b) => b.receiptNo === m.receiptNo)
@@ -1939,14 +2067,15 @@ export const salesStorage = {
         if (expResult.status === 'fulfilled') {
           const expRes = expResult.value;
           const expList = expRes?.content || (Array.isArray(expRes) ? expRes : []);
-          inMemoryExpenses = expList.map(mapBackendExpenseToFrontend);
+          inMemoryExpenses = (await mapFresh(expList, mapBackendExpenseToFrontend));
         }
 
-        if (jwResult.status === 'fulfilled') {
+        if (!jwAlreadyFresh && jwResult.status === 'fulfilled') {
           const jwRes = jwResult.value;
           const jwList = jwRes?.content || (Array.isArray(jwRes) ? jwRes : []);
-          if (Array.isArray(jwList)) {
-            inMemoryJobWorkOut = jwList.map(mapBackendJobWorkToFrontend);
+          if (Array.isArray(jwList) && jwList !== inMemoryJobWorkOut) {
+            inMemoryJobWorkOut = (await mapFresh(jwList, mapBackendJobWorkToFrontend));
+            lastJobWorkOutSyncTime = Date.now();
           }
         }
 
@@ -1962,6 +2091,7 @@ export const salesStorage = {
         if (!isStalePaySync()) {
           lastPaymentsAndExpensesSyncTime = 0;
         }
+        if (err === SUPERSEDED) return;
         console.warn('[salesStorage] Failed to sync payments & expenses:', err?.message || err);
       } finally {
         if (!isStalePaySync()) {
@@ -2092,6 +2222,8 @@ export const salesStorage = {
       ...invoice,
       id: tempId,
       tempId,
+      // Item 10: one save reference per new document, kept across retries, so the server never saves it twice.
+      clientRef: invoice.clientRef || newIdempotencyKey(),
       total: initTotal,
       grandTotal: initTotal,
       balance: initBal,
@@ -2341,11 +2473,8 @@ export const salesStorage = {
   markEstimateConverted: async (id) => {
     inMemoryEstimates = inMemoryEstimates.map((e) => (String(e.id) === String(id) ? { ...e, status: 'Converted' } : e));
     emitSalesUpdate('estimates', inMemoryEstimates);
-    if (id && typeof id === 'string' && /^[0-9a-fA-F-]{36}$/.test(id)) {
-      try {
-        await api.sales.convertEstimateToInvoice(id);
-      } catch (e) {}
-    }
+    // The server marked it converted when the invoice / bill was saved with it as conversionSourceId. (Calling the
+    // convert endpoint here made a second invoice / bill from the same document.)
     return inMemoryEstimates;
   },
   getNextEstimateNumber: (offsetOrExtras = 0, maybeExtras = []) => {
@@ -2640,11 +2769,8 @@ export const salesStorage = {
   markSaleOrderConverted: async (id) => {
     inMemorySaleOrders = inMemorySaleOrders.map((o) => (String(o.id) === String(id) ? { ...o, status: 'Converted' } : o));
     emitSalesUpdate('saleOrders', inMemorySaleOrders);
-    if (id && typeof id === 'string' && /^[0-9a-fA-F-]{36}$/.test(id)) {
-      try {
-        await api.sales.convertOrderToInvoice(id);
-      } catch (e) {}
-    }
+    // The server marked it converted when the invoice / bill was saved with it as conversionSourceId. (Calling the
+    // convert endpoint here made a second invoice / bill from the same document.)
     return inMemorySaleOrders;
   },
 
@@ -2768,11 +2894,8 @@ export const salesStorage = {
   markDeliveryChallanConverted: async (id) => {
     inMemoryDeliveryChallans = inMemoryDeliveryChallans.map((c) => (String(c.id) === String(id) ? { ...c, status: 'Converted' } : c));
     emitSalesUpdate('deliveryChallans', inMemoryDeliveryChallans);
-    if (id && typeof id === 'string' && /^[0-9a-fA-F-]{36}$/.test(id)) {
-      try {
-        await api.sales.convertChallanToInvoice(id);
-      } catch (e) {}
-    }
+    // The server marked it converted when the invoice / bill was saved with it as conversionSourceId. (Calling the
+    // convert endpoint here made a second invoice / bill from the same document.)
     return inMemoryDeliveryChallans;
   },
 
@@ -3103,7 +3226,7 @@ export const salesStorage = {
     }
 
     const tempId = bill.id || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `pb-${Date.now()}`);
-    updatedBill = { ...bill, id: tempId };
+    updatedBill = { ...bill, id: tempId, clientRef: bill.clientRef || newIdempotencyKey() };
     inMemoryPurchaseBills = deduplicateRecords([updatedBill, ...inMemoryPurchaseBills]);
     emitSalesUpdate('purchaseBills', inMemoryPurchaseBills);
 
@@ -3399,11 +3522,8 @@ export const salesStorage = {
   markPurchaseOrderConverted: async (id) => {
     inMemoryPurchaseOrders = inMemoryPurchaseOrders.map((p) => (String(p.id) === String(id) ? { ...p, status: 'Converted' } : p));
     emitSalesUpdate('purchaseOrders', inMemoryPurchaseOrders);
-    if (id && typeof id === 'string' && id.includes('-')) {
-      try {
-        await api.purchases.convertOrderToBill(id);
-      } catch (e) {}
-    }
+    // The server marked it converted when the invoice / bill was saved with it as conversionSourceId. (Calling the
+    // convert endpoint here made a second invoice / bill from the same document.)
     return inMemoryPurchaseOrders;
   },
 
@@ -3504,6 +3624,9 @@ export const salesStorage = {
         date: updated.date ? formatDateInput(updated.date) : formatDateInput(new Date()),
         amount: Number(updated.total ?? updated.amount ?? 0),
         taxAmount: Number(updated.taxAmount ?? 0),
+        supplyType: updated.gstSupplyType === 'INTRA' || updated.gstSupplyType === 'INTER' ? updated.gstSupplyType : undefined,
+        // Input tax credit: 'Ineligible' = blocked under section 17(5) (the tax stays in the expense cost). Absent: the category's default.
+        itcEligible: updated.itcEligibility === 'Ineligible' ? false : updated.itcEligibility === 'Eligible' ? true : undefined,
         notes: JSON.stringify({
           expenseNo: updated.expenseNo || updated.docNo,
           categoryName: updated.categoryName || updated.category,
@@ -3950,8 +4073,10 @@ if (typeof window !== 'undefined') {
     activePaymentsSyncToken += 1;
     salesSyncInFlight = null;
     paymentsAndExpensesSyncInFlight = null;
+    jobWorkOutSyncInFlight = null;
     lastSalesSyncTime = 0;
     lastPaymentsAndExpensesSyncTime = 0;
+    lastJobWorkOutSyncTime = 0;
     lastSyncError = null;
     clearAllInMemorySalesCollections();
     emitSalesUpdate('all', {

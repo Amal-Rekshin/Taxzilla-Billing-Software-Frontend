@@ -31,7 +31,7 @@ function formatTime(t) {
   if (!t) return '—';
   try {
     return new Date(t).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
-  } catch (_) {
+  } catch  {
     return String(t);
   }
 }
@@ -51,7 +51,7 @@ function OneTimeWebhookUrl({ url, onDismiss }) {
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
-    } catch (_) {
+    } catch  {
       setCopied(false);
     }
   };

@@ -381,7 +381,6 @@ export const DEFAULT_SETTINGS = {
   itemWiseDiscount: true,
   updateSalePriceFromTxn: true,
   itemQtyDecimals: 2,
-  wholesalePrice: true,
   mrpPrice: true,
   mrpLabel: 'MRP',
   calcSalePriceMrpDisc: false,

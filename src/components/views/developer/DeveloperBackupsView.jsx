@@ -166,7 +166,6 @@ export default function DeveloperBackupsView() {
       queryClient.invalidateQueries({ queryKey: ['dev', 'backups'] });
     } catch (err) {
       if (isAbortError(err) || controller.signal.aborted) {
-        console.log('[DeveloperBackupsView] Restore operation cancelled by user');
         setStatusMsg('Database restore was cancelled.');
         return;
       }

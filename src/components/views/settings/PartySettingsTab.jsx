@@ -27,7 +27,6 @@ export default function PartySettingsTab({
   handleCheckboxChange,
   handleValueChange,
   showNotification,
-  InfoTag,
 }) {
   const [isReminderModalOpen, setIsReminderModalOpen] = useState(false);
   const [reminderTemplate, setReminderTemplate] = useState(

@@ -12,9 +12,7 @@ import {
   formatDateDisplay,
   formatDateInput,
   getLiveDatePresets,
-  isDateInRange,
 } from '../../../utils/dateUtils';
-import itemsStorage from '../../../utils/itemsStorage';
 import salesStorage from '../../../utils/salesStorage';
 import { ReportSubtitleFilters, ReportTopBarFilters } from '../../common/CommonReportFilters';
 import { printPageReport } from '../../../features/reports/actions/pageReport';
@@ -112,6 +110,7 @@ export default function ProfitAndLossReportView() {
   const [storageTick, setStorageTick] = useState(0);
   const [backendReport, setBackendReport] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState(null);
 
   // Sync with live in-memory changes across sales, purchases, and expenses
   useEffect(() => {
@@ -127,6 +126,7 @@ export default function ProfitAndLossReportView() {
       try {
         setIsLoading(true);
         setBackendReport(null);
+        setLoadError(null);
         const fromStr = formatDateInput(fromDate);
         const toStr = formatDateInput(toDate);
         if (api.reports?.getProfitLoss) {
@@ -136,7 +136,7 @@ export default function ProfitAndLossReportView() {
           }
         }
       } catch (e) {
-        // Fall back gracefully to live local data
+        if (active) setLoadError(e?.message || 'Could not load the Profit & Loss from the server');
       } finally {
         if (active) setIsLoading(false);
       }
@@ -145,171 +145,45 @@ export default function ProfitAndLossReportView() {
     return () => { active = false; };
   }, [fromDate, toDate, storageTick]);
 
-  // Real financial metrics computed from database / storage within date range
+  // Item 10: every figure comes from the server P&L (GET /reports/profit-loss): the ledger for verified firms, the
+  // documents for firms whose history is still being posted. Nothing is recomputed or merged in the browser.
   const financialMetrics = useMemo(() => {
-    // 1. Sale Invoices within date range
-    const allInvoices = salesStorage.getSaleInvoices ? salesStorage.getSaleInvoices() : [];
-    const dateFilteredInvoices = allInvoices.filter((inv) =>
-      isDateInRange(inv.date || inv.invoiceDate || inv.createdAt, fromDate, toDate)
-    );
-
-    let totalSale = 0;
-    let taxPayable = 0;
-    dateFilteredInvoices.forEach((inv) => {
-      const tot = Number(inv.total ?? inv.grandTotal ?? 0);
-      const tax = Number(inv.totalTax ?? inv.tax ?? ((Number(inv.cgst) || 0) + (Number(inv.sgst) || 0) + (Number(inv.igst) || 0)));
-      totalSale += tot;
-      taxPayable += tax;
-    });
-
-    // 2. Sale Returns / Credit Notes within date range
-    const allReturns = salesStorage.getSaleReturns ? salesStorage.getSaleReturns() : [];
-    const dateFilteredReturns = allReturns.filter((r) =>
-      isDateInRange(r.date || r.createdAt, fromDate, toDate)
-    );
-    let totalSaleReturn = dateFilteredReturns.reduce((sum, r) => sum + Number(r.total ?? 0), 0);
-
-    // 3. Purchase Bills within date range
-    const allBills = salesStorage.getPurchaseBills ? salesStorage.getPurchaseBills() : [];
-    const dateFilteredBills = allBills.filter((b) =>
-      isDateInRange(b.date || b.billDate || b.createdAt, fromDate, toDate)
-    );
-
-    let totalPurchase = 0;
-    let taxReceivable = 0;
-    dateFilteredBills.forEach((b) => {
-      const tot = Number(b.total ?? b.grandTotal ?? 0);
-      const tax = Number(b.totalTax ?? b.tax ?? ((Number(b.cgst) || 0) + (Number(b.sgst) || 0) + (Number(b.igst) || 0)));
-      totalPurchase += tot;
-      taxReceivable += tax;
-    });
-
-    // 4. Purchase Returns / Debit Notes within date range
-    const allPurchaseReturns = salesStorage.getPurchaseReturns ? salesStorage.getPurchaseReturns() : [];
-    const dateFilteredPurchaseReturns = allPurchaseReturns.filter((pr) =>
-      isDateInRange(pr.date || pr.createdAt, fromDate, toDate)
-    );
-    let totalPurchaseReturn = dateFilteredPurchaseReturns.reduce((sum, pr) => sum + Number(pr.total ?? 0), 0);
-
-    // 5. Stock Valuation from Products
-    const products = itemsStorage.getProducts ? itemsStorage.getProducts() : [];
-    let openingStock = 0;
-    let closingStock = 0;
-    products.forEach((p) => {
-      if (p.type !== 'Service') {
-        const rate = Number(p.purchasePrice || p.pricePerUnit || p.rate || 0);
-        const opQty = Number(p.openingStock || 0);
-        const curQty = Number(p.stock ?? p.currentStock ?? p.qty ?? 0);
-        openingStock += Number(p.openingStockValue || (opQty * rate) || 0);
-        closingStock += Number(p.stockValue || (curQty * rate) || 0);
-      }
-    });
-
-    // 6. Expenses within date range grouped by category
-    const allExpenses = salesStorage.getExpenses ? salesStorage.getExpenses() : [];
-    const dateFilteredExpenses = allExpenses.filter((e) =>
-      isDateInRange(e.date || e.billDate || e.createdAt, fromDate, toDate)
-    );
-
-    let directExpenses = 0;
-    let indirectExpenses = 0;
-    let costOfFinancing = 0;
+    const r = backendReport || {};
+    const n = (v) => Number(v || 0);
+    const totalSale = n(r.totalSales);
+    const totalSaleReturn = n(r.totalSaleReturns);
+    const totalPurchase = n(r.totalPurchases);
+    const totalPurchaseReturn = n(r.totalPurchaseReturns);
+    const directExpenses = n(r.directExpenses);
+    const indirectExpenses = n(r.indirectExpenses);
     const categoryTotals = {};
-
-    dateFilteredExpenses.forEach((e) => {
-      const amt = Number(e.amount ?? e.total ?? 0);
-      const cat = (e.categoryName || e.category || 'Other Expenses').trim();
-      categoryTotals[cat] = (categoryTotals[cat] || 0) + amt;
-
-      const lower = cat.toLowerCase();
-      if (
-        lower.includes('freight') ||
-        lower.includes('transport') ||
-        lower.includes('packing') ||
-        lower.includes('direct') ||
-        lower.includes('manufacturing') ||
-        lower.includes('wages')
-      ) {
-        directExpenses += amt;
-      } else if (
-        lower.includes('bank') ||
-        lower.includes('interest') ||
-        lower.includes('loan') ||
-        lower.includes('financing')
-      ) {
-        costOfFinancing += amt;
-        indirectExpenses += amt;
-      } else {
-        indirectExpenses += amt;
-      }
+    let costOfFinancing = 0; // display breakdown only: interest-type categories inside indirect expenses
+    Object.entries(r.expenseCategories && typeof r.expenseCategories === 'object' ? r.expenseCategories : {}).forEach(([cat, val]) => {
+      categoryTotals[cat] = n(val);
+      if (/bank|interest|loan|financing/i.test(cat)) costOfFinancing += n(val);
     });
-
-    const totalExpense = directExpenses + indirectExpenses;
-
-    // Incorporate backend reports if returned
-    if (backendReport) {
-      if (backendReport.totalSales !== undefined) totalSale = Math.max(totalSale, Number(backendReport.totalSales));
-      if (backendReport.totalPurchases !== undefined) totalPurchase = Math.max(totalPurchase, Number(backendReport.totalPurchases));
-      if (backendReport.totalSaleReturns !== undefined) totalSaleReturn = Math.max(totalSaleReturn, Number(backendReport.totalSaleReturns));
-      if (backendReport.totalPurchaseReturns !== undefined) totalPurchaseReturn = Math.max(totalPurchaseReturn, Number(backendReport.totalPurchaseReturns));
-      // The direct / indirect split stays as worked out above: taking each side's larger figure would count an expense twice.
-      if (backendReport.totalExpenses !== undefined) {
-        if (Number(backendReport.totalExpenses) > (directExpenses + indirectExpenses)) {
-          indirectExpenses = Number(backendReport.totalExpenses) - directExpenses;
-        }
-      }
-      if (Object.keys(categoryTotals).length === 0 && backendReport.expenseCategories && typeof backendReport.expenseCategories === 'object') {
-        Object.entries(backendReport.expenseCategories).forEach(([cat, val]) => {
-          const amt = Number(val || 0);
-          categoryTotals[cat] = Math.max(categoryTotals[cat] || 0, amt);
-        });
-      }
-      if (backendReport.taxPayable !== undefined && Number(backendReport.taxPayable) > 0) {
-        taxPayable = Math.max(taxPayable, Number(backendReport.taxPayable)); // the list's figure also has cess
-      }
-      if (backendReport.taxReceivable !== undefined && Number(backendReport.taxReceivable) > 0) {
-        taxReceivable = Math.max(taxReceivable, Number(backendReport.taxReceivable));
-      }
-      if (backendReport.openingStock !== undefined && Number(backendReport.openingStock) > 0) {
-        openingStock = Number(backendReport.openingStock);
-      }
-      if (backendReport.closingStock !== undefined && Number(backendReport.closingStock) > 0) {
-        closingStock = Number(backendReport.closingStock);
-      }
-    }
-
-    const netSales = totalSale - totalSaleReturn;
-    const netPurchases = totalPurchase - totalPurchaseReturn;
-    const stockAdjustment = closingStock - openingStock;
-    const computedGrossProfit = netSales - netPurchases - directExpenses + (stockAdjustment !== 0 ? stockAdjustment : 0);
-    const grossProfit = (backendReport?.grossProfit !== undefined && totalSale === 0 && totalPurchase === 0)
-      ? Number(backendReport.grossProfit)
-      : computedGrossProfit;
-    const computedNetProfit = grossProfit - indirectExpenses;
-    const netProfit = (backendReport?.netProfit !== undefined && totalSale === 0 && totalPurchase === 0)
-      ? Number(backendReport.netProfit)
-      : computedNetProfit;
-
     return {
       totalSale,
       totalSaleReturn,
       totalPurchase,
       totalPurchaseReturn,
-      netSales,
-      netPurchases,
-      openingStock,
-      closingStock,
-      taxPayable,
-      taxReceivable,
+      netSales: totalSale - totalSaleReturn,
+      netPurchases: totalPurchase - totalPurchaseReturn,
+      openingStock: n(r.openingStock),
+      closingStock: n(r.closingStock),
+      costOfGoodsSold: n(r.costOfGoodsSold),
+      otherIncome: n(r.otherIncome),
+      taxPayable: n(r.taxPayable),
+      taxReceivable: n(r.taxReceivable),
       directExpenses,
       indirectExpenses,
       costOfFinancing,
-      totalExpense,
+      totalExpense: r.totalExpenses !== undefined && r.totalExpenses !== null ? n(r.totalExpenses) : directExpenses + indirectExpenses,
       categoryTotals,
-      grossProfit,
-      netProfit,
+      grossProfit: n(r.grossProfit),
+      netProfit: n(r.netProfit),
     };
-  }, [fromDate, toDate, storageTick, backendReport]);
+  }, [backendReport]);
 
   // Base Data Model for taxzilla View
   const taxzillaData = useMemo(() => {
@@ -708,6 +582,11 @@ export default function ProfitAndLossReportView() {
           }
         }
       `}</style>
+      {loadError && (
+        <p role="alert" data-testid="pl-load-error" className="mx-4 mt-3 px-3 py-2 text-xs rounded-lg border border-rose-200 bg-rose-50 text-rose-700">
+          {loadError}. Figures are not shown until the server report loads; use Refresh to try again.
+        </p>
+      )}
 
       {/* Toast Notification */}
       {toastMessage && (

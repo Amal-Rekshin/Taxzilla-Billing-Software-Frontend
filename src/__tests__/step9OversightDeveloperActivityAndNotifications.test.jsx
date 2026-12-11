@@ -152,7 +152,7 @@ describe('Step 9: Oversight, Developer Activity, Notifications', () => {
     expect(container.textContent).toContain('L2 Owner');
 
     // Export CSV button check
-    const exportBtn = container.querySelector('button[title*="Export"], button');
+    const _exportBtn = container.querySelector('button[title*="Export"], button');
     expect(container.textContent).toContain('Export CSV');
 
     // Audit entries check

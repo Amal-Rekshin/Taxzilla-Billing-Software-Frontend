@@ -6,8 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import GstModelDocumentsView from '../components/views/sales/GstModelDocumentsView';
 import {
   ALL_CUSTOMIZABLE_COLUMNS,
-  amountInWords,
-  computeHsnSummary,
   getDefaultColumnsForDocType,
   mapRecordToDocument,
   resolveGstType,
@@ -50,7 +48,7 @@ describe('GST Model Documents Customization and Independent Templates Suite', ()
   it('provides independent default column configurations for each document type', () => {
     const saleCols = getDefaultColumnsForDocType('sale');
     const dcCols = getDefaultColumnsForDocType('dc');
-    const estCols = getDefaultColumnsForDocType('est');
+    const _estCols = getDefaultColumnsForDocType('est');
 
     expect(saleCols.length).toBe(ALL_CUSTOMIZABLE_COLUMNS.length);
     expect(dcCols.length).toBe(ALL_CUSTOMIZABLE_COLUMNS.length);

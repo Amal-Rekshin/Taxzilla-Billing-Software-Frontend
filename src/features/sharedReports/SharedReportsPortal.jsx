@@ -9,7 +9,6 @@ import {
   KeyRound,
   Lock,
   LogOut,
-  Printer,
   Search,
   ShieldCheck,
   UserRound,

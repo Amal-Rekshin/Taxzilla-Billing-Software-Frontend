@@ -169,7 +169,6 @@ export default function GlobalUsersView() {
   // Metrics summary counts based on loaded data
   const adminCount = users.filter((u) => u.accountType === 'ADMIN').length;
   const userCount = users.filter((u) => u.accountType === 'USER').length;
-  const superAdminCount = users.filter((u) => u.accountType === 'SUPER_ADMIN').length;
   const activeCount = users.filter((u) => !u.status || u.status === 'ACTIVE').length;
 
   return (

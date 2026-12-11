@@ -36,6 +36,36 @@ export function roundTo(val, decimals = 2) {
 }
 
 /**
+ * GST of one line, matching the backend GstCalculator: for an intra-state supply CGST and SGST are each computed
+ * and rounded on their own (half = taxable x rate / 200), so they are always equal and the line's GST is their sum;
+ * inter-state IGST = taxable x rate / 100. With a tax-inclusive price pass the inclusive net amount: the entered
+ * price stays the line total and an odd paisa moves into the taxable value.
+ * Returns { taxable, tax, cgst, sgst, igst }.
+ */
+export function splitLineGst({ taxable = 0, rate = 0, isInterState = false, inclusiveNet = null }) {
+  const r = Number(rate) || 0;
+  if (r <= 0) {
+    const t = inclusiveNet !== null ? roundTo(inclusiveNet) : roundTo(taxable);
+    return { taxable: t, tax: 0, cgst: 0, sgst: 0, igst: 0 };
+  }
+  if (inclusiveNet !== null) {
+    const net = Math.max(0, Number(inclusiveNet) || 0);
+    const rawTaxable = roundTo(net / (1 + r / 100));
+    const rawTax = roundTo(net - rawTaxable);
+    if (isInterState) return { taxable: rawTaxable, tax: rawTax, cgst: 0, sgst: 0, igst: rawTax };
+    const half = roundTo(rawTax / 2);
+    return { taxable: roundTo(net - 2 * half), tax: roundTo(2 * half), cgst: half, sgst: half, igst: 0 };
+  }
+  const base = Math.max(0, Number(taxable) || 0);
+  if (isInterState) {
+    const igst = roundTo((base * r) / 100);
+    return { taxable: roundTo(base), tax: igst, cgst: 0, sgst: 0, igst };
+  }
+  const half = roundTo((base * r) / 200);
+  return { taxable: roundTo(base), tax: roundTo(2 * half), cgst: half, sgst: half, igst: 0 };
+}
+
+/**
  * Calculates values for an individual line row.
  * Returns { qty, pricePerUnit, grossAmount, discountAmount, discountPercent, taxableAmount, taxPercent, taxAmount, cessRate, cessAmount, totalAmount }
  */
@@ -49,6 +79,7 @@ export function calculateLineValues({
   cessRate = 0,
   cessAmount = '',
   isExempt = false,
+  isInterState = null,
 }) {
   const nQty = parseFloat(qty) || 0;
   const nPrice = parseFloat(pricePerUnit) || 0;
@@ -93,6 +124,12 @@ export function calculateLineValues({
       } else {
         tax = totalTaxAndCess;
         cess = 0;
+        if (isInterState !== null) {
+          // Known supply type: equal CGST/SGST halves, entered price stays the line total.
+          const g = splitLineGst({ rate, isInterState, inclusiveNet: netInclusive });
+          taxable = g.taxable;
+          tax = g.tax;
+        }
       }
     } else {
       taxable = netInclusive;
@@ -103,7 +140,8 @@ export function calculateLineValues({
   } else {
     // Price excludes tax: tax added on top
     taxable = Math.max(0, roundTo(gross - nDiscAmt));
-    tax = isExempt || rate <= 0 ? 0 : roundTo((taxable * rate) / 100);
+    tax = isExempt || rate <= 0 ? 0
+      : (isInterState !== null ? splitLineGst({ taxable, rate, isInterState }).tax : roundTo((taxable * rate) / 100));
     cess = isExempt || nCessRate <= 0 ? (parseFloat(cessAmount) || 0) : roundTo((taxable * nCessRate) / 100);
     total = roundTo(taxable + tax + cess);
   }
@@ -143,6 +181,12 @@ export function calculateDocumentTotals({
   businessStateCode = '33', // Default Tamil Nadu
   placeOfSupplyStateCode = '33',
 }) {
+  // Determine State Tax Treatment (needed per line: CGST/SGST halves are rounded per line, like the backend)
+  const bState = String(businessStateCode || '').trim().padStart(2, '0');
+  const pState = String(placeOfSupplyStateCode || businessStateCode || '').trim().padStart(2, '0');
+  const isInterState = Boolean(bState && pState && bState !== pState);
+  const isUtgst = !isInterState && isUnionTerritoryWithoutLegislature(bState);
+
   let lineTaxableSum = 0;
   let lineTaxSum = 0;
   let lineCessSum = 0;
@@ -165,6 +209,7 @@ export function calculateDocumentTotals({
       cessRate: r.cessRate,
       cessAmount: r.cessAmount,
       isExempt: Boolean(r.exempt),
+      isInterState,
     });
 
     lineTaxableSum += rowCalc.taxableAmount;
@@ -197,12 +242,6 @@ export function calculateDocumentTotals({
 
   const netTaxable = roundTo(Math.max(0, lineTaxableSum - docDiscount) + addCharges);
 
-  // Determine State Tax Treatment
-  const bState = String(businessStateCode || '').trim().padStart(2, '0');
-  const pState = String(placeOfSupplyStateCode || businessStateCode || '').trim().padStart(2, '0');
-  const isInterState = Boolean(bState && pState && bState !== pState);
-  const isUtgst = !isInterState && isUnionTerritoryWithoutLegislature(bState);
-
   let cgstTotal = 0;
   let sgstTotal = 0;
   let utgstTotal = 0;
@@ -211,9 +250,9 @@ export function calculateDocumentTotals({
   if (isInterState) {
     igstTotal = lineTaxSum;
   } else {
-    // 50-50 split with zero 1-paisa drift
+    // Each line's GST is already two equal rounded halves, so the document halves are exactly equal too.
     const halfTax = roundTo(lineTaxSum / 2);
-    const balanceTax = roundTo(lineTaxSum - halfTax);
+    const balanceTax = halfTax;
     cgstTotal = halfTax;
     if (isUtgst) {
       utgstTotal = balanceTax;
@@ -253,6 +292,7 @@ export function calculateDocumentTotals({
 }
 
 export default {
+  splitLineGst,
   calculateLineValues,
   calculateDocumentTotals,
   isUnionTerritoryWithoutLegislature,

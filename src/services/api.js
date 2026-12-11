@@ -404,6 +404,10 @@ export const authStore = {
   setViewAsSessionId(sessionId) {
     try {
       if (typeof sessionStorage === 'undefined') return;
+      // Announce only a real change: listeners reload the session on this event and store its id again, so announcing
+      // an unchanged id looped forever (hundreds of requests a second while a View-as session was active).
+      const next = sessionId ? String(sessionId) : null;
+      if (sessionStorage.getItem('taxzilla_view_as_session_id') === next) return;
       if (sessionId) {
         sessionStorage.setItem('taxzilla_view_as_session_id', String(sessionId));
       } else {
@@ -712,9 +716,9 @@ async function renewSession(tokenAtStart) {
       traceId: response.headers?.get?.('X-Trace-Id') || undefined,
     };
 
-    if (response.status === 401) {
+    if (response.status === 401 || (response.status === 403 && data?.code === 'IP_NOT_ALLOWED')) {
       if (!authStore.hasSession()) return null; // the user signed out while the reply was on its way
-      recordSessionEvent('refresh_rejected', { ...details, ...sessionIdentity() });
+      recordSessionEvent('refresh_rejected', { ...details, ...(data?.code ? { code: data.code } : {}), ...sessionIdentity() });
       endRejectedSession(response.status);
       return null;
     }
@@ -921,7 +925,7 @@ async function _doApiRequest(endpoint, options = {}) {
         headers['X-View-As-Token'] = viewAsToken;
       }
     }
-  } catch (_) {}
+  } catch  {}
 
   let businessId = authStore.getBusinessId();
   if (!businessId) {
@@ -1023,6 +1027,14 @@ async function _doApiRequest(endpoint, options = {}) {
   }
 
   if (!response.ok) {
+    if (
+      response.status === 403 &&
+      body?.code === 'IP_NOT_ALLOWED' &&
+      !isPublicAuth &&
+      (authStore.getUser()?.accountType === 'OWNER' || endpoint === '/auth/me')
+    ) {
+      authStore.clear(true, 'IP_NOT_ALLOWED');
+    }
     if (response.status === 503 && body?.code === 'MAINTENANCE') {
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('taxzilla:maintenance', { detail: body }));
@@ -2006,9 +2018,10 @@ export const api = {
       const qs = new URLSearchParams(params).toString();
       return apiRequest(`/purchases/bills${qs ? `?${qs}` : ''}`);
     },
-    async createBill(data) {
+    async createBill(data, { idempotencyKey = newIdempotencyKey() } = {}) {
       return apiRequest('/purchases/bills', {
         method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
         body: JSON.stringify(data),
       });
     },
@@ -2302,10 +2315,18 @@ export const api = {
       return apiRequest('/expenses/categories');
     },
 
-    async createCategory(name) {
+    async createCategory(name, { itcEligible } = {}) {
       return apiRequest('/expenses/categories', {
         method: 'POST',
-        body: JSON.stringify({ name }),
+        body: JSON.stringify(itcEligible === false ? { name, itcEligible } : { name }),
+      });
+    },
+
+    /** Sets a category's default input tax credit eligibility (section 17(5) blocked credits). */
+    async updateCategory(id, { itcEligible }) {
+      return apiRequest(`/expenses/categories/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ itcEligible: Boolean(itcEligible) }),
       });
     },
   },
@@ -2469,6 +2490,20 @@ export const api = {
       if (toDate) params.set('toDate', toDate);
       const qs = params.toString() ? `?${params.toString()}` : '';
       return apiRequest(`/reports/profit-and-loss${qs}`);
+    },
+    // Item 10: accounting reports are computed by the server (ledger for verified firms; `basis` says what is covered).
+    async getTrialBalance({ asOf } = {}) {
+      return apiRequest(`/reports/trial-balance${asOf ? `?asOf=${encodeURIComponent(asOf)}` : ''}`);
+    },
+    async getBalanceSheet({ asOf } = {}) {
+      return apiRequest(`/reports/balance-sheet${asOf ? `?asOf=${encodeURIComponent(asOf)}` : ''}`);
+    },
+    async getGstr1({ fromDate, toDate } = {}) {
+      const params = new URLSearchParams();
+      if (fromDate) params.set('fromDate', fromDate);
+      if (toDate) params.set('toDate', toDate);
+      const qs = params.toString() ? `?${params.toString()}` : '';
+      return apiRequest(`/reports/gstr-1${qs}`);
     },
   },
 
@@ -3322,6 +3357,15 @@ export const api = {
         params.set('size', String(size));
         return apiRequest(`/api/owner/admins?${params.toString()}`);
       },
+      async get(id) {
+        return apiRequest(`/api/owner/admins/${id}`);
+      },
+      async update(id, payload) {
+        return apiRequest(`/api/owner/admins/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+      },
       async reassign(payload, stepUpToken) {
         return apiRequest('/api/owner/admins/reassign', {
           method: 'POST',
@@ -3478,6 +3522,15 @@ export const api = {
           body: JSON.stringify(data),
         });
       },
+      async update(id, data) {
+        return apiRequest(`/api/super/announcements/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify(data),
+        });
+      },
+      async cancel(id) {
+        return apiRequest(`/api/super/announcements/${id}/cancel`, { method: 'POST' });
+      },
       async send(payloadOrId) {
         if (typeof payloadOrId === 'string') {
           return apiRequest(`/api/super/announcements/${payloadOrId}/send`, { method: 'POST' });
@@ -3577,11 +3630,12 @@ export const api = {
         async stats() {
           return apiRequest('/api/owner/platform-billing/dashboard');
         },
-        async refund(id, { reason, amount }, stepUpToken) {
+        async refund(id, { reason, amount }, stepUpToken, idempotencyKey) {
           return apiRequest(`/api/owner/platform-billing/payments/${id}/refund`, {
             method: 'POST',
             headers: {
               ...(stepUpToken ? { 'X-Step-Up-Token': stepUpToken } : {}),
+              ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
             },
             body: JSON.stringify({ reason, amount }),
           });
@@ -4130,10 +4184,21 @@ export const api = {
       async get(key) {
         return apiRequest(`/api/super/notification-templates/${key}`);
       },
+      async create(data) {
+        return apiRequest('/api/super/notification-templates', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        });
+      },
       async update(key, data) {
         return apiRequest(`/api/super/notification-templates/${key}`, {
           method: 'PUT',
           body: JSON.stringify(data),
+        });
+      },
+      async reset(key) {
+        return apiRequest(`/api/super/notification-templates/${key}/reset`, {
+          method: 'POST',
         });
       },
     },
@@ -4599,6 +4664,109 @@ export const api = {
     },
     async dismiss(id) {
       return apiRequest(`/api/announcements/${id}/dismiss`, { method: 'POST' });
+    },
+  },
+
+  // Hierarchical support desk (/api/v1/.../support): User -> Admin -> Super Admin -> Owner -> Developer on one ticket.
+  // `panel` is 'admin' | 'super-admin' | 'owner' | 'developer'; requester calls use /api/v1/support.
+  supportDesk: {
+    _query(params = {}) {
+      const q = new URLSearchParams();
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== '' && v !== false) q.set(k, String(v));
+      });
+      const s = q.toString();
+      return s ? `?${s}` : '';
+    },
+    categories() {
+      return apiRequest('/api/v1/support/categories');
+    },
+    create({ category, subject, description, priority, files = [] }) {
+      if (files.length) {
+        const fd = new FormData();
+        fd.append('category', category);
+        fd.append('subject', subject);
+        fd.append('description', description);
+        if (priority) fd.append('priority', priority);
+        files.forEach((f) => fd.append('attachments', f));
+        return apiRequest('/api/v1/support/requests', { method: 'POST', body: fd });
+      }
+      return apiRequest('/api/v1/support/requests', {
+        method: 'POST',
+        body: JSON.stringify({ category, subject, description, priority }),
+      });
+    },
+    my(params = {}) {
+      return apiRequest(`/api/v1/support/requests/my${this._query(params)}`);
+    },
+    queue(panel, params = {}) {
+      return apiRequest(`/api/v1/${panel}/support/requests${this._query(params)}`);
+    },
+    get(id, panel) {
+      return panel === 'developer'
+        ? apiRequest(`/api/v1/developer/support/requests/${id}`)
+        : apiRequest(`/api/v1/support/requests/${id}`);
+    },
+    reply(id, { message, internal = false, developerNote = false, files = [] }, panel) {
+      if (files.length) {
+        const fd = new FormData();
+        fd.append('message', message);
+        if (internal) fd.append('internal', 'true');
+        if (developerNote) fd.append('developerNote', 'true');
+        files.forEach((f) => fd.append('attachments', f));
+        return apiRequest(`/api/v1/support/requests/${id}/reply`, { method: 'POST', body: fd });
+      }
+      const base = panel && panel !== 'requester' ? `/api/v1/${panel}/support` : '/api/v1/support';
+      return apiRequest(`${base}/requests/${id}/reply`, {
+        method: 'POST',
+        body: JSON.stringify({ message, internal, developerNote }),
+      });
+    },
+    attach(id, files, note) {
+      const fd = new FormData();
+      files.forEach((f) => fd.append('attachments', f));
+      if (note) fd.append('note', note);
+      return apiRequest(`/api/v1/support/requests/${id}/attachments`, { method: 'POST', body: fd });
+    },
+    downloadAttachment(url) {
+      return apiRequest(url, { responseType: 'blob' });
+    },
+    assignees(id) {
+      return apiRequest(`/api/v1/support/requests/${id}/assignees`);
+    },
+    assign(panel, id, assigneeUserId, reason) {
+      return apiRequest(`/api/v1/${panel}/support/requests/${id}/assign`, {
+        method: 'POST',
+        body: JSON.stringify({ assigneeUserId: assigneeUserId || null, reason: reason || null }),
+      });
+    },
+    escalate(panel, id, reason) {
+      return apiRequest(`/api/v1/${panel}/support/requests/${id}/escalate`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      });
+    },
+    updateStatus(panel, id, { status, priority, note }) {
+      return apiRequest(`/api/v1/${panel}/support/requests/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: status || null, priority: priority || null, note: note || null }),
+      });
+    },
+    approve(id, note) {
+      return apiRequest(`/api/v1/owner/support/requests/${id}/approve`, { method: 'POST', body: JSON.stringify({ note: note || null }) });
+    },
+    reject(id, note) {
+      return apiRequest(`/api/v1/owner/support/requests/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) });
+    },
+    reopen(panel, id, note) {
+      const base = panel && panel !== 'requester' ? `/api/v1/${panel}/support` : '/api/v1/support';
+      return apiRequest(`${base}/requests/${id}/reopen`, { method: 'POST', body: JSON.stringify({ note: note || null }) });
+    },
+    analytics() {
+      return apiRequest('/api/v1/developer/support/analytics');
+    },
+    auditLogs(params = {}) {
+      return apiRequest(`/api/v1/developer/support/audit-logs${this._query(params)}`);
     },
   },
 
@@ -5084,6 +5252,15 @@ export const api = {
   },
 
   printSettings: {
+    async getBundle(options = {}) {
+      return apiRequest('/api/print-settings/bundle', { skipDedupe: true, ...options });
+    },
+    async resetMyCustomization(options = {}) {
+      return apiRequest('/api/print-settings/reset-my-customization', {
+        method: 'POST',
+        ...options,
+      });
+    },
     async getGlobal(options = {}) {
       return apiRequest('/api/print-settings', options);
     },
@@ -5125,6 +5302,54 @@ export const api = {
         method: 'POST',
         ...options,
       });
+    },
+    developer: {
+      async getBundle(options = {}) {
+        return apiRequest('/api/dev/print-settings/bundle', { skipDedupe: true, ...options });
+      },
+      async saveBulk(data, options = {}) {
+        return apiRequest('/api/dev/print-settings/bulk', {
+          method: 'PUT',
+          body: JSON.stringify(data),
+          ...options,
+        });
+      },
+      async resetPlatform(options = {}) {
+        return apiRequest('/api/dev/print-settings/reset-platform', {
+          method: 'POST',
+          ...options,
+        });
+      },
+      async resetOverrides(options = {}) {
+        return apiRequest('/api/dev/print-settings/reset-overrides', {
+          method: 'POST',
+          ...options,
+        });
+      },
+    },
+    owner: {
+      async getFirms(options = {}) {
+        return apiRequest('/api/owner/print-settings/firms', { skipDedupe: true, ...options });
+      },
+      async getBundle(firmId = null, options = {}) {
+        const qs = firmId ? `?firmId=${encodeURIComponent(firmId)}` : '';
+        return apiRequest(`/api/owner/print-settings/bundle${qs}`, { skipDedupe: true, ...options });
+      },
+      async saveBulk(data, firmId = null, options = {}) {
+        const qs = firmId ? `?firmId=${encodeURIComponent(firmId)}` : '';
+        return apiRequest(`/api/owner/print-settings/bulk${qs}`, {
+          method: 'PUT',
+          body: JSON.stringify(data),
+          ...options,
+        });
+      },
+      async resetFirm(firmId = null, options = {}) {
+        const qs = firmId ? `?firmId=${encodeURIComponent(firmId)}` : '';
+        return apiRequest(`/api/owner/print-settings/reset-firm${qs}`, {
+          method: 'POST',
+          ...options,
+        });
+      },
     },
   },
 
@@ -5198,6 +5423,8 @@ export const api = {
     // Taxzilla subscription checkout (Super Admin), on Taxzilla's own Razorpay account.
     platform: {
       status: () => apiRequest('/api/platform/subscriptions/payment-gateway/status'),
+      coupons: (planId) => apiRequest(`/api/platform/subscriptions/coupons${planId ? `?planId=${encodeURIComponent(planId)}` : ''}`),
+      quote: (data) => apiRequest('/api/platform/subscriptions/quote', { method: 'POST', body: JSON.stringify(data) }),
       createOrder: (data) => apiRequest('/api/platform/subscriptions/orders', { method: 'POST', body: JSON.stringify(data) }),
       verify: (data) => apiRequest('/api/platform/subscriptions/payments/verify', { method: 'POST', body: JSON.stringify(data) }),
       history: (page = 0, size = 20) => apiRequest(`/api/platform/subscriptions/payments/history?page=${page}&size=${size}`),
@@ -5340,6 +5567,104 @@ export const api = {
     },
     async getOverview() {
       return apiRequest('/api/email-management/overview');
+    },
+  },
+
+  financialYears: {
+    async list() {
+      return apiRequest('/api/financial-years');
+    },
+    async current() {
+      return apiRequest('/api/financial-years/current');
+    },
+    async create(payload) {
+      return apiRequest('/api/financial-years', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    async activate(id) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/activate`, {
+        method: 'POST',
+      });
+    },
+    async summary(id) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/summary`);
+    },
+    async validate(id, closingDate) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/validate`, {
+        method: 'POST',
+        body: JSON.stringify(closingDate ? { closingDate } : {}),
+      });
+    },
+    async closingReports(id, closingDate) {
+      const qs = closingDate ? `?closingDate=${encodeURIComponent(closingDate)}` : '';
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/closing-reports${qs}`);
+    },
+    async backup(id, payload = {}) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/backup`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    async backupStatus(id) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/backup/status`);
+    },
+    async downloadBackup(id, backupId) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/backup/${encodeURIComponent(backupId)}/download`, {
+        responseType: 'blob',
+      });
+    },
+    async restoreBackup(id, backupId, payload) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/backup/${encodeURIComponent(backupId)}/restore`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    async calculateOpeningBalances(id, payload = {}) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/calculate-opening-balances`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    async getOpeningBalances(id) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/opening-balances`);
+    },
+    async adjustOpeningBalance(id, payload) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/opening-balances/adjust`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    async approveOpeningBalances(id, payload = {}) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/opening-balances/approve`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    async getSequences(id) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/sequences`);
+    },
+    async updateSequences(id, payload) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/sequences`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+    },
+    async close(id, payload) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/close`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    async reopen(id, payload) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/reopen`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    async auditLogs(id) {
+      return apiRequest(`/api/financial-years/${encodeURIComponent(id)}/audit-logs`);
     },
   },
 };

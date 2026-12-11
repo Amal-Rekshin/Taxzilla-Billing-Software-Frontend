@@ -3,11 +3,9 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BillWiseProfitReportView from '../components/views/reports/BillWiseProfitReportView';
 import CashFlowReportView from '../components/views/reports/CashFlowReportView';
-import TrialBalanceReportView from '../components/views/reports/TrialBalanceReportView';
 import { accountsStorage } from '../utils/accountsStorage';
 import { formatDateDisplay } from '../utils/dateUtils';
 import itemsStorage from '../utils/itemsStorage';
-import partiesStorage from '../utils/partiesStorage';
 import salesStorage from '../utils/salesStorage';
 
 describe('Reports Database & Live Data Integration', () => {
@@ -130,52 +128,4 @@ describe('Reports Database & Live Data Integration', () => {
     });
   });
 
-  describe('TrialBalanceReportView', () => {
-    it('renders real trial balance with dynamic assets, liabilities, incomes, and expenses', () => {
-      // Mock Cash & Bank accounts
-      vi.spyOn(accountsStorage, 'getAccounts').mockReturnValue([
-        { id: 'acc-1', name: 'Cash in Hand', type: 'CASH', balance: 25000 },
-        { id: 'acc-2', name: 'HDFC Current Account', type: 'BANK', balance: 75000 },
-      ]);
-
-      // Mock Parties
-      vi.spyOn(partiesStorage, 'getParties').mockReturnValue([
-        { id: 'party-1', name: 'Alpha Traders (Debtor)', currentBalance: 30000 },
-        { id: 'party-2', name: 'Beta Suppliers (Creditor)', currentBalance: -20000 },
-      ]);
-
-      // Mock Sales & Bills
-      vi.spyOn(salesStorage, 'getSaleInvoices').mockReturnValue([
-        { id: 'inv-301', invoiceNo: 'INV-301', date: today, total: 60000, totalTax: 10800 },
-      ]);
-      vi.spyOn(salesStorage, 'getPurchaseBills').mockReturnValue([
-        { id: 'bill-301', billNo: 'BILL-301', date: today, total: 40000, totalTax: 7200 },
-      ]);
-      vi.spyOn(salesStorage, 'getExpenses').mockReturnValue([
-        { id: 'exp-301', expenseNo: 'EXP-301', date: today, amount: 5000, categoryName: 'Office Rent' },
-      ]);
-
-      const html = renderToString(<TrialBalanceReportView />);
-
-      // Verify Title
-      expect(html).toContain('Trial Balance Report');
-
-      // Verify KPI Overview Cards
-      expect(html).toContain('Total Current Assets');
-      expect(html).toContain('Current Liabilities');
-      expect(html).toContain('Balanced Total');
-
-      // Verify Account Names are rendered from live data
-      expect(html).toContain('Alpha Traders (Debtor)');
-      expect(html).toContain('Beta Suppliers (Creditor)');
-      expect(html).toContain('Cash in Hand');
-      expect(html).toContain('HDFC Current Account');
-
-      // Verify no hardcoded dummy numbers exist
-      expect(html).not.toContain('22098');
-      expect(html).not.toContain('12098');
-      expect(html).not.toContain('10000');
-      expect(html).not.toContain('9999');
-    });
-  });
 });

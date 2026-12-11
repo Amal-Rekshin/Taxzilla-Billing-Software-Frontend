@@ -16,7 +16,6 @@ import { printPageReport } from '../../../features/reports/actions/pageReport';
 
 export default function StockSummaryReportView() {
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
-  const [isDateFilterActive, setIsDateFilterActive] = useState(false);
   const [asOfDate, setAsOfDate] = useState(() => formatDateDisplay(new Date()));
   const [showItemsInStock, setShowItemsInStock] = useState(false);
   const { godownNames } = useGodowns();

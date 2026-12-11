@@ -118,7 +118,7 @@ describe('Role-Based Record Isolation & Silent Filtration', () => {
       let result = [];
       try {
         result = filterEntriesForCurrentUser(dataset);
-      } catch (e) {
+      } catch  {
         errorThrown = true;
       }
 

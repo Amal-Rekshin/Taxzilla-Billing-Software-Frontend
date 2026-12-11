@@ -4,8 +4,7 @@ import TopNavbar from '../../common/TopNavbar';
 import PageSectionHeader from '../../common/PageSectionHeader';
 
 export default function BackupDriveView({ onNavigateToSale, onNavigateToPurchase }) {
-  const [isDriveConnected, setIsDriveConnected] = useState(true);
-  const [driveAccount, setDriveAccount] = useState('alice@example.com');
+  const [driveAccount] = useState('alice@example.com');
   const [notice, setNotice] = useState('');
 
   const handleDriveBackup = () => {

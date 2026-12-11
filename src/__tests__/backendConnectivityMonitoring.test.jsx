@@ -7,7 +7,6 @@ import {
 } from '../services/backendConnectivityManager';
 import {
   BackendConnectivityProvider,
-  useBackendConnectivity,
 } from '../context/BackendConnectivityContext';
 import BackendConnectionIndicator from '../components/common/BackendConnectionIndicator';
 import { axiosClient } from '../services/axiosClient';

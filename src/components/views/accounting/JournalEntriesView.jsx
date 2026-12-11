@@ -33,6 +33,7 @@ import partiesStorage from '../../../utils/partiesStorage';
 import settingsStorage from '../../../utils/settingsStorage';
 import TopNavbar from '../../common/TopNavbar';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import { useRowWindow, MoreRowsRow } from '../../../hooks/useRowWindow';
 
 function getTodayDisplayDate() {
   const d = new Date();
@@ -337,6 +338,9 @@ export default function JournalEntriesView({ onNavigateToCreateSale }) {
       isLedgerBalanced: Math.abs(totalDebitSum - totalCreditSum) < 0.01,
     };
   }, [filteredJournalEntries]);
+
+  // Busy firms have thousands of vouchers: mount them in batches as the user scrolls (totals use the full list).
+  const journalRowWindow = useRowWindow(filteredJournalEntries, { batch: 100 });
 
   // Helper to generate clean blank rows for a new journal entry
   const createBlankRows = () => [
@@ -1008,7 +1012,7 @@ export default function JournalEntriesView({ onNavigateToCreateSale }) {
               </thead>
 
               <tbody className="divide-y divide-slate-100">
-                {filteredJournalEntries.map((e) => {
+                {journalRowWindow.visibleRows.map((e) => {
                   return (
                     <tr key={e.id} className="hover:bg-slate-50/70 transition-colors">
                       {/* Batch & Voucher No */}
@@ -1204,6 +1208,7 @@ export default function JournalEntriesView({ onNavigateToCreateSale }) {
                     </tr>
                   );
                 })}
+                <MoreRowsRow win={journalRowWindow} colSpan={12} noun="vouchers" testId="journal-rows-more" />
               </tbody>
             </table>
 

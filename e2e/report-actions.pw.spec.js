@@ -38,12 +38,15 @@ test.beforeEach(async ({ page }) => {
     sessionStorage.setItem('taxzilla_active_business_id', firm);
     sessionStorage.setItem('taxzilla_active_firm_id', firm);
     sessionStorage.setItem('taxzilla_auth_user', JSON.stringify({ id: 'u1', email: 'admin@test.in', name: 'Admin', accountType: 'ADMIN', role: 'ROLE_ADMIN', roleId: 'ROLE_ADMIN', firmIds: [firm] }));
-    // Record what the report print frame would print instead of opening the OS dialog.
+    // Record what the print frame would print instead of opening the OS dialog. Reports print through the shared
+    // document engine, which names its frame (taxzilla-print-frame) after appending it, so the id is checked at print time.
     const append = Node.prototype.appendChild;
     Node.prototype.appendChild = function appendChild(child) {
       const out = append.call(this, child);
-      if (child && child.id === 'taxzilla-report-print-frame') {
+      if (child && child.tagName === 'IFRAME' && child.contentWindow) {
+        const own = child.contentWindow.print.bind(child.contentWindow);
         child.contentWindow.print = () => {
+          if (child.id !== 'taxzilla-print-frame') return own();
           const d = child.contentDocument;
           window.__printed = (window.__printed || []).concat({
             title: d.title, rows: d.querySelectorAll('tbody tr').length, buttons: d.querySelectorAll('button, nav, aside').length,
@@ -61,6 +64,8 @@ test.beforeEach(async ({ page }) => {
     const type = req.resourceType();
     if (type !== 'fetch' && type !== 'xhr') return route.fallback();
     const url = new URL(req.url());
+    // App files the dev server serves (the PDF engine fetches its embedded fonts) are not backend calls.
+    if (/^\/(src|node_modules|@)/.test(url.pathname)) return route.fallback();
     const p = url.pathname.replace(/^\/api(?=\/)/, '');
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
@@ -182,7 +187,7 @@ test('legacy report Print button prints the report layout (Day Book) instead of 
   const printed = (await page.evaluate(() => window.__printed))[0];
   expect(printed.text).toContain('Day Book');
   expect(printed.rows).toBe(150); // every transaction of the day, not only the rows on screen
-  expect(printed.text).toContain('Total Money-In'); // footer totals shown outside the table
+  expect(printed.text.toUpperCase()).toContain('TOTAL MONEY-IN'); // footer totals shown outside the table (labels print in capitals)
   expect(printed.text.toUpperCase()).not.toContain('PRINT / SHARE'); // the row-actions column is not printed
   expect(printed.text).toContain('Period');
   expect(printed.buttons).toBe(0);

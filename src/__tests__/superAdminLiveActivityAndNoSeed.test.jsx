@@ -184,7 +184,7 @@ describe('OwnerSuperAdminActivityView - Real Live Logs and Seed Data Removal', (
   });
 
   it('loads data immediately on initial mount with ALL selected by default without any user action required', async () => {
-    const listSpy = vi.spyOn(api.owner.superAdmins, 'list').mockImplementation(async () => {
+    const _listSpy = vi.spyOn(api.owner.superAdmins, 'list').mockImplementation(async () => {
       // Simulate slight network delay
       await new Promise((r) => setTimeout(r, 20));
       return {

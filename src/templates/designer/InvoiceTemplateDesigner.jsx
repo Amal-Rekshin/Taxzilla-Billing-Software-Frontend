@@ -29,7 +29,7 @@ export default function InvoiceTemplateDesigner() {
   const navigate = useNavigate();
   const location = useLocation();
   const { id: routeTemplateId } = useParams();
-  const { hasPermission, user } = useAuth();
+  const { hasPermission } = useAuth();
 
   const canCustomize = hasPermission('TEMPLATE_CUSTOMIZE');
   const canManageFirm = hasPermission('TEMPLATE_MANAGE_FIRM');

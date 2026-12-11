@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { createElement, lazy, Profiler, Suspense, useEffect, useRef, useState } from 'react';
 import { env } from './config/env';
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { DocumentNumberNotice } from './components/common/DocumentNumberHint';
@@ -30,13 +30,20 @@ import {
   formatIdleExpirationMessage,
   getConfiguredTimeoutMinutes,
   isIdleExpiredNow,
-  markUserActivity,
 } from './utils/idleSession';
+import { recordLoginAndResolveHome } from './utils/postLogin';
+import { useFinancialYear } from './utils/financialYearStore';
+import { prefetchRoute, registerRoutePrefetch } from './utils/routePrefetch';
 
-const lazyWithRetry = (factory) =>
-  lazy(async () => {
+// A loaded view renders directly (no Suspense fallback: React keeps a shown fallback for >= 300 ms); `preload` loads it
+// early, e.g. the view of the URL the app opens on.
+const lazyWithRetry = (factory) => {
+  let loaded = null;
+  let pending = null;
+  const load = () => (pending ||= factory().then((m) => { loaded = m; return m; }, (e) => { pending = null; throw e; }));
+  const Lazy = lazy(async () => {
     try {
-      return await factory();
+      return await load();
     } catch (err) {
       const isDynamicImportError =
         err?.message?.includes('Importing a module script failed') ||
@@ -56,6 +63,22 @@ const lazyWithRetry = (factory) =>
       throw err;
     }
   });
+  // Already loading (preloaded): wait with a state update instead of suspending, so the page shows as soon as it is
+  // ready. Not started (or failed): React.lazy as before (retry/reload and error boundaries unchanged).
+  const View = (props) => {
+    const [state, setState] = useState(() => (loaded ? 'ready' : pending ? 'waiting' : 'lazy'));
+    useEffect(() => {
+      if (state !== 'waiting' || loaded) return undefined;
+      let live = true;
+      pending.then(() => live && setState('ready'), () => live && setState('lazy'));
+      return () => { live = false; };
+    }, [state]);
+    if (loaded) return createElement(loaded.default, props);
+    return state === 'waiting' ? createElement(ViewLoadingFallback) : createElement(Lazy, props);
+  };
+  View.preload = load;
+  return View;
+};
 
 // Lazy load secondary views & creation screens
 const DashboardPage = lazyWithRetry(() => import('./features/dashboard/components/DashboardPage'));
@@ -80,12 +103,23 @@ const AccountingSubView = lazyWithRetry(() => import('./components/views/Account
 const ReportsView = lazyWithRetry(() => import('./components/views/ReportsView'));
 const SyncSubView = lazyWithRetry(() => import('./components/views/SyncSubView'));
 const UtilitiesSubView = lazyWithRetry(() => import('./components/views/UtilitiesSubView'));
+
+// Item 12: hovering a menu entry starts loading that section (same modules as the lazy views above, so same chunks).
+registerRoutePrefetch(['home'], DashboardPage.preload);
+registerRoutePrefetch(['parties', 'party-details', 'loyalty-points', 'taxzilla-network', 'whatsapp-connect'], PartiesSubView.preload);
+registerRoutePrefetch(['items', 'item-categories', 'item-units', 'godown-management'], ItemsView.preload);
+registerRoutePrefetch(['sale', 'sale-invoices', 'estimate-quotation', 'proforma-invoice', 'payment-in', 'sale-order', 'delivery-challan', 'sale-return', 'job-work-out', 'taxzilla-pos'], SaleSubView.preload);
+registerRoutePrefetch(['purchase', 'payment-out', 'expenses', 'purchase-order', 'purchase-return'], PurchaseSubView.preload);
+registerRoutePrefetch(['cashBank', 'cash-in-hand', 'cheques', 'loan-accounts'], CashBankSubView.preload);
+registerRoutePrefetch(['accounting', 'chart-of-accounts', 'journal-entries', 'account-statements'], AccountingSubView.preload);
+registerRoutePrefetch(['reports'], ReportsView.preload);
+// The view of the URL the app opens on loads with the app code, not after the shell has rendered.
+if (typeof window !== 'undefined') prefetchRoute(window.location.pathname);
 const ImportItemsView = lazyWithRetry(() => import('./components/views/utilities/ImportItemsView'));
 const ImportPartiesView = lazyWithRetry(() => import('./components/views/utilities/ImportPartiesView'));
 const SettingsView = lazyWithRetry(() => import('./components/views/SettingsView'));
 const InvoiceTemplateGallery = lazyWithRetry(() => import('./templates/gallery/InvoiceTemplateGallery'));
 const InvoiceTemplateDesigner = lazyWithRetry(() => import('./templates/designer/InvoiceTemplateDesigner'));
-const PlansView = lazyWithRetry(() => import('./components/views/PlansView'));
 const BillingView = lazyWithRetry(() => import('./components/views/admin/BillingView'));
 const EditProfileView = lazyWithRetry(() => import('./components/views/settings/EditProfileView'));
 const AdminConsoleView = lazyWithRetry(() => import('./components/views/admin-console/AdminConsoleView'));
@@ -95,28 +129,24 @@ const ResetPasswordPage = lazyWithRetry(() => import('./components/auth/ResetPas
 const SignOutPage = lazyWithRetry(() => import('./components/auth/SignOutPage'));
 const SuperAdminLayout = lazyWithRetry(() => import('./components/views/superadmin/SuperAdminLayout'));
 const AdminListView = lazyWithRetry(() => import('./components/views/superadmin/AdminListView'));
-const AdminDetailView = lazyWithRetry(() => import('./components/views/superadmin/AdminDetailView'));
 const PlansSubscriptionsView = lazyWithRetry(() => import('./components/views/superadmin/PlansSubscriptionsView'));
 const PlatformPaymentsView = lazyWithRetry(() => import('./components/views/superadmin/PlatformPaymentsView'));
 const PlatformBillingView = lazyWithRetry(() => import('./components/views/superadmin/PlatformBillingView'));
 const GlobalUsersView = lazyWithRetry(() => import('./components/views/superadmin/GlobalUsersView'));
 const GlobalAuditLogsView = lazyWithRetry(() => import('./components/views/superadmin/GlobalAuditLogsView'));
 const SuperAdminDashboardView = lazyWithRetry(() => import('./components/views/superadmin/SuperAdminDashboardView'));
-const DataExplorerView = lazyWithRetry(() => import('./components/views/superadmin/DataExplorerView'));
 const SuperAdminAccountView = lazyWithRetry(() => import('./components/views/superadmin/SuperAdminAccountView'));
 const SuperAdminPaymentGatewayView = lazyWithRetry(() => import('./components/views/superadmin/SuperAdminPaymentGatewayView'));
-const PlatformSubscriptionBillingView = lazyWithRetry(() => import('./components/views/superadmin/PlatformSubscriptionBillingView'));
 const OwnerPlatformPaymentGatewayView = lazyWithRetry(() => import('./components/views/owner/OwnerPlatformPaymentGatewayView'));
-const PlatformSettingsView = lazyWithRetry(() => import('./components/views/superadmin/PlatformSettingsView'));
 const CommunicationCenterView = lazyWithRetry(() => import('./components/views/superadmin/CommunicationCenterView'));
 const MaintenancePageView = lazyWithRetry(() => import('./components/common/MaintenancePageView'));
 const UserReportsView = lazyWithRetry(() => import('./components/views/support/UserReportsView'));
 const AdminReportsView = lazyWithRetry(() => import('./components/views/admin-console/AdminReportsView'));
 const CustomerSupportView = lazyWithRetry(() => import('./components/views/superadmin/CustomerSupportView'));
+const SupportCenter = lazyWithRetry(() => import('./features/support/SupportCenter'));
+const SupportDeskRoute = lazyWithRetry(() => import('./features/support/SupportDeskRoute'));
 const SuspendedSupportPortalView = lazyWithRetry(() => import('./components/views/support/SuspendedSupportPortalView'));
 const PlatformAnalyticsView = lazyWithRetry(() => import('./components/views/superadmin/PlatformAnalyticsView'));
-const SystemMonitoringView = lazyWithRetry(() => import('./components/views/superadmin/SystemMonitoringView'));
-const DatabaseBackupsView = lazyWithRetry(() => import('./components/views/superadmin/DatabaseBackupsView'));
 const HelpDocumentationView = lazyWithRetry(() => import('./components/views/superadmin/HelpDocumentationView'));
 const RoleHierarchyGovernanceView = lazyWithRetry(() => import('./components/views/superadmin/RoleHierarchyGovernanceView'));
 const DeveloperLayout = lazyWithRetry(() => import('./components/views/developer/DeveloperLayout'));
@@ -136,6 +166,7 @@ const DeveloperDataExplorerView = lazyWithRetry(() => import('./components/views
 const DeveloperFeatureFlagsView = lazyWithRetry(() => import('./components/views/developer/DeveloperFeatureFlagsView'));
 const DeveloperEmergencyControlsView = lazyWithRetry(() => import('./components/views/developer/DeveloperEmergencyControlsView'));
 const DeveloperEmailManagementView = lazyWithRetry(() => import('./components/views/developer/DeveloperEmailManagementView'));
+const DeveloperSettingsView = lazyWithRetry(() => import('./components/views/developer/DeveloperSettingsView'));
 const ApiExplorerView = lazyWithRetry(() => import('./components/views/developer/api-explorer/ApiExplorerView'));
 const OwnerLayout = lazyWithRetry(() => import('./components/views/owner/OwnerLayout'));
 const OwnerDashboardView = lazyWithRetry(() => import('./components/views/owner/OwnerDashboardView'));
@@ -171,6 +202,7 @@ import { analyzeAndSyncAllPlacesFromSessionStorage } from './services/sessionOrc
 import salesStorage from './utils/salesStorage';
 import settingsStorage from './utils/settingsStorage';
 import { applyAppZoom, getAppZoom } from './utils/zoomUtils';
+import { isPerfMonitorEnabled, onRouteProfilerRender, recordRouteNavigation } from './utils/perfMonitor';
 
 // Accessible in-page loading fallback for lazy-loaded route views
 const ViewLoadingFallback = () => (
@@ -181,7 +213,6 @@ const ViewLoadingFallback = () => (
 
 // Route wrapper that guards Admin-only modules
 function AdminRouteWrapper({ onNavigateToRoute }) {
-  const navigate = useNavigate();
   const auth = useAuth();
 
   const isDev = Boolean(
@@ -292,7 +323,7 @@ function RoleBasedRedirect() {
 
   const storedUser = authStore.getUser();
   const activeUser = auth?.user || storedUser;
-  const isAdmin = Boolean(
+  const _isAdmin = Boolean(
     activeUser?.accountType === 'ADMIN' ||
     activeUser?.role === 'ROLE_ADMIN' ||
     activeUser?.role === 'ADMIN' ||
@@ -318,8 +349,8 @@ export function PageAuthorityGuard({ pageId, pageTitle, permission, children }) 
   const navigate = useNavigate();
   const auth = useAuth();
 
-  const isDev = Boolean(auth?.isDeveloper || authStore.isDeveloper?.());
-  const isOwner = Boolean(auth?.isOwner || authStore.isOwner?.());
+  const _isDev = Boolean(auth?.isDeveloper || authStore.isDeveloper?.());
+  const _isOwner = Boolean(auth?.isOwner || authStore.isOwner?.());
   const isSuperAdmin = Boolean(authStore.getToken() && (auth?.isSuperAdmin || authStore.isSuperAdmin?.()));
 
   // `permission` (e.g. "sales.create") is the User's per-firm permission the page needs in the active firm.
@@ -571,6 +602,23 @@ export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
   const auth = useAuth();
+  const routeNavStartRef = useRef(typeof performance !== 'undefined' ? performance.now() : 0);
+  const lastTrackedPathRef = useRef(location.pathname);
+
+  if (lastTrackedPathRef.current !== location.pathname) {
+    lastTrackedPathRef.current = location.pathname;
+    routeNavStartRef.current = typeof performance !== 'undefined' ? performance.now() : 0;
+  }
+
+  useEffect(() => {
+    if (!isPerfMonitorEnabled()) return undefined;
+    const start = routeNavStartRef.current;
+    const path = location.pathname;
+    const rafId = requestAnimationFrame(() => {
+      recordRouteNavigation(path, (typeof performance !== 'undefined' ? performance.now() : 0) - start);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [location.pathname]);
 
   // Organization and user status checks for banners and blockers
   const orgStatus = auth?.organization?.status;
@@ -607,7 +655,15 @@ export default function App() {
       auth?.subscriptionAccess?.isExpired ||
       (expiryTargetMs !== null && expiryTargetMs <= Date.now())
   );
-  const isExpiringSoon = !isEffectivelyExpired && daysLeft !== null && daysLeft <= 7 && daysLeft >= 0;
+  const effectiveDaysLeft =
+    daysLeft ??
+    (typeof auth?.subscriptionAccess?.daysRemaining === 'number'
+      ? auth.subscriptionAccess.daysRemaining
+      : expiryTargetMs !== null
+        ? Math.max(0, Math.floor((expiryTargetMs - Date.now()) / 86_400_000))
+        : null);
+  const isExpiringSoon =
+    !isEffectivelyExpired && effectiveDaysLeft !== null && effectiveDaysLeft <= 7 && effectiveDaysLeft >= 0;
 
   // F3: Authentication backed strictly by in-memory token and /auth/me
   const [isAuthenticated, setIsAuthenticated] = useState(() => authStore.isAuthenticated());
@@ -654,7 +710,7 @@ export default function App() {
           }
           return;
         }
-      } catch (err) {
+      } catch  {
         // Not authenticated
       }
       // A temporary renewal failure keeps the session; only a session that cannot be renewed goes to the login page.
@@ -687,6 +743,12 @@ export default function App() {
 
   // Dynamic Page Authority notification notice
   const [authorityNotice, setAuthorityNotice] = useState(null);
+
+  const {
+    selectedFinancialYear,
+    isHistoricalReadOnly,
+    returnToActiveFinancialYear,
+  } = useFinancialYear();
 
   useEffect(() => {
     const handleRevoked = (e) => {
@@ -777,7 +839,7 @@ export default function App() {
             }
           }
         }
-      } catch (err) {
+      } catch  {
         // Silently ignore background poll errors
       }
     };
@@ -1305,38 +1367,10 @@ export default function App() {
             element={
               <LoginPage
                 onLoginSuccess={(loggedInUser) => {
-                  const isDeveloper = loggedInUser?.accountType === 'DEVELOPER' || loggedInUser?.role === 'ROLE_DEVELOPER';
-                  const isOwner = loggedInUser?.accountType === 'OWNER' || loggedInUser?.role === 'ROLE_OWNER';
-                  const isSuperAdmin = !isDeveloper && !isOwner && (loggedInUser?.accountType === 'SUPER_ADMIN' || loggedInUser?.role === 'ROLE_SUPER_ADMIN' || loggedInUser?.roleName === 'SUPER_ADMIN');
-                  const isAdmin = !isDeveloper && !isOwner && !isSuperAdmin && (loggedInUser?.roleId === 'ROLE_ADMIN' || loggedInUser?.role === 'Admin' || loggedInUser?.accountType === 'ADMIN' || isAdminEmail(loggedInUser?.email));
-
-                  if (isDeveloper) {
-                    sessionStorage.setItem('taxzilla_just_logged_in_developer', 'true');
-                  } else if (isOwner) {
-                    sessionStorage.setItem('taxzilla_just_logged_in_owner', 'true');
-                  } else if (isSuperAdmin) {
-                    sessionStorage.setItem('taxzilla_just_logged_in_superadmin', 'true');
-                  } else if (isAdmin) {
-                    sessionStorage.setItem('taxzilla_just_logged_in_admin', 'true');
-                  } else {
-                    sessionStorage.setItem('taxzilla_just_logged_in', 'true');
-                  }
-
-                  markUserActivity();
+                  const home = recordLoginAndResolveHome(loggedInUser);
                   setIsAuthenticated(true);
                   analyzeAndSyncAllPlacesFromSessionStorage().catch(() => { });
-
-                  if (isDeveloper) {
-                    navigate('/developer/dashboard', { replace: true });
-                  } else if (isOwner) {
-                    navigate('/owner/dashboard', { replace: true });
-                  } else if (isSuperAdmin) {
-                    navigate('/super-admin/dashboard', { replace: true });
-                  } else if (isAdmin) {
-                    navigate('/admin-console', { replace: true });
-                  } else {
-                    navigate('/home', { replace: true });
-                  }
+                  navigate(home, { replace: true });
                 }}
               />
             }
@@ -1473,10 +1507,10 @@ export default function App() {
             <AlertTriangle className="w-4 h-4 shrink-0 text-slate-950" />
             <span>
               Your organization subscription expires in{' '}
-              {isSubDayExpiry(expiryTarget, daysLeft) ? (
-                <LiveExpiryCountdown target={expiryTarget} daysRemaining={daysLeft} expiredLabel="Expired" />
+              {isSubDayExpiry(expiryTarget, effectiveDaysLeft) ? (
+                <LiveExpiryCountdown target={expiryTarget} daysRemaining={effectiveDaysLeft} expiredLabel="Expired" />
               ) : (
-                `${daysLeft} day${daysLeft > 1 ? 's' : ''}`
+                `${effectiveDaysLeft} day${effectiveDaysLeft === 1 ? '' : 's'}`
               )}
               . Please contact your administrator or Taxzilla to renew.
             </span>
@@ -1528,7 +1562,7 @@ export default function App() {
           )}
 
           {/* Dynamic Route View Content managed by React Router with Error Boundary */}
-          <main className={`flex-1 flex flex-col w-full min-h-0 ${location.pathname.startsWith('/developer') || location.pathname.startsWith('/owner') ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+          <main className={`flex-1 flex flex-col w-full min-w-0 min-h-0 ${location.pathname.startsWith('/developer') || location.pathname.startsWith('/owner') ? 'overflow-hidden' : 'overflow-y-auto'}`}>
             {/* Compact Module-Level Read-Only Notification */}
             {(auth?.isPlanExpired || auth?.isReadOnlyMode || isExpired) && !auth?.isDeveloper && !auth?.isOwner && location.pathname !== '/plans' && location.pathname !== '/super-admin/plans' && location.pathname !== '/super-admin/subscription/billing' && location.pathname !== '/home' && (
               <ReadOnlyModeBanner
@@ -1538,8 +1572,43 @@ export default function App() {
                 }}
               />
             )}
+            {isHistoricalReadOnly && selectedFinancialYear && !location.pathname.startsWith('/developer') && !location.pathname.startsWith('/owner') && (
+              <div
+                role="status"
+                data-testid="historical-fy-readonly-banner"
+                className="bg-purple-50 border-b border-purple-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-800 shrink-0 z-20"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded bg-[#753c8d] text-white font-bold text-[10px] uppercase">
+                    {selectedFinancialYear.status}
+                  </span>
+                  <span>
+                    Viewing historical <strong>{selectedFinancialYear.label}</strong> ({selectedFinancialYear.startDate} to {selectedFinancialYear.endDate}) in <strong>Read-Only Mode</strong>. Previous invoices, GST, stock, and reports remain accessible for viewing and export.
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {location.pathname !== '/close-financial-year' && (
+                    <button
+                      type="button"
+                      data-taxzilla-allow-readonly="true"
+                      onClick={() => navigate('/close-financial-year')}
+                      className="px-2.5 py-1 rounded border border-[#753c8d]/30 bg-white text-[#753c8d] font-bold hover:bg-purple-100 cursor-pointer"
+                    >
+                      Manage FY
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-taxzilla-allow-readonly="true"
+                    onClick={returnToActiveFinancialYear}
+                    className="px-3 py-1 rounded bg-[#753c8d] hover:bg-[#632d78] text-white font-bold cursor-pointer"
+                  >
+                    Return to Active FY
+                  </button>
+                </div>
+              </div>
+            )}
             <ErrorBoundary
-              key={location.pathname}
               resetKey={location.pathname}
               onBackToHome={() => {
                 if (location.pathname === '/home') {
@@ -1558,8 +1627,13 @@ export default function App() {
             >
               <SubscriptionAccessGuard>
                 <ReadOnlyPageGuard
+                  customReadOnlyMessage={
+                    isHistoricalReadOnly && selectedFinancialYear && !auth?.isReadOnlyMode && !auth?.isPlanExpired && !isExpired
+                      ? `Historical ${selectedFinancialYear.label} is Closed (Read-Only). Switch back to the Active Financial Year or reopen it with Owner approval.`
+                      : undefined
+                  }
                   isReadOnlyOverride={
-                    Boolean(auth?.isReadOnlyMode || auth?.isPlanExpired || isExpired) &&
+                    (Boolean(auth?.isReadOnlyMode || auth?.isPlanExpired || isExpired) &&
                     !auth?.isDeveloper &&
                     !auth?.isOwner &&
                     !location.pathname.startsWith('/plans') &&
@@ -1567,11 +1641,17 @@ export default function App() {
                     !location.pathname.startsWith('/super-admin/subscription/billing') &&
                     !location.pathname.startsWith('/account-security') &&
                     !location.pathname.startsWith('/developer') &&
-                    !location.pathname.startsWith('/owner')
+                    !location.pathname.startsWith('/owner')) ||
+                    (Boolean(isHistoricalReadOnly) &&
+                    !location.pathname.startsWith('/close-financial-year') &&
+                    !location.pathname.startsWith('/developer') &&
+                    !location.pathname.startsWith('/owner'))
                   }
                 >
                   <Suspense fallback={<ViewLoadingFallback />}>
-                    <Routes>
+                    {(() => {
+                      const routesEl = (
+                        <Routes>
                       {/* Redirects & Error Pages */}
                       <Route path="/" element={<RoleBasedRedirect />} />
                       <Route path="/login" element={<RoleBasedRedirect />} />
@@ -2491,6 +2571,7 @@ export default function App() {
                       <Route path="/admin-panel" element={<Navigate to="/admin-console" replace />} />
                       <Route path="/admin-console" element={<AdminRouteWrapper onNavigateToRoute={(r) => navigate('/' + r)} />} />
                       <Route path="/admin-console/reports" element={<AdminReportsView />} />
+                      <Route path="/admin-console/support" element={<RequireRole roles={['ADMIN']} redirectTo="/support"><SupportDeskRoute /></RequireRole>} />
                       <Route path="/users" element={<Navigate to="/admin-console" replace />} />
                       <Route path="/user-management" element={<Navigate to="/admin-console" replace />} />
                       <Route path="/setup" element={<SetupPasswordPage />} />
@@ -2500,6 +2581,8 @@ export default function App() {
                       {/* Role-Based Issue Reporting (Level 1 User -> Admin) */}
                       <Route path="/issue-reports" element={<UserReportsView />} />
                       <Route path="/support/reports" element={<UserReportsView />} />
+                      {/* Hierarchical support desk: every role can raise and follow its own requests here */}
+                      <Route path="/support" element={<SupportCenter panel="requester" />} />
 
                       {/* 15. Super Admin Platform Management (Lazy Loaded, Protected) */}
                       <Route path="/super-admin" element={<SuperAdminLayout />}>
@@ -2512,7 +2595,8 @@ export default function App() {
                         <Route path="payments" element={<RequireRole roles={['OWNER']} redirectTo="/super-admin/plans"><PlatformPaymentsView /></RequireRole>} />
                         <Route path="platform-billing" element={<RequireRole roles={['OWNER']} redirectTo="/super-admin/plans"><PlatformBillingView /></RequireRole>} />
                         <Route path="users" element={<RequirePermission code="org.view"><GlobalUsersView /></RequirePermission>} />
-                        <Route path="support" element={<RequirePermission code="support.manage"><CustomerSupportView /></RequirePermission>} />
+                        <Route path="support" element={<RequirePermission code="support.manage"><SupportDeskRoute legacyHref="/super-admin/support/legacy" /></RequirePermission>} />
+                        <Route path="support/legacy" element={<RequirePermission code="support.manage"><CustomerSupportView /></RequirePermission>} />
                         <Route path="audit-logs" element={<RequirePermission code="audit.view"><GlobalAuditLogsView /></RequirePermission>} />
                         <Route path="communications" element={<RequirePermission code="announcement.send"><CommunicationCenterView /></RequirePermission>} />
                         <Route path="communication" element={<RequirePermission code="announcement.send"><CommunicationCenterView /></RequirePermission>} />
@@ -2550,9 +2634,12 @@ export default function App() {
                         <Route path="invoice-templates" element={<OwnerInvoiceTemplatesPreview isDev={true} />} />
                         <Route path="permission-matrix" element={<OwnerPermissionMatrixView />} />
                         <Route path="reports" element={<CustomerSupportView />} />
-                        <Route path="support" element={<CustomerSupportView />} />
+                        <Route path="support" element={<SupportDeskRoute legacyHref="/developer/reports" />} />
                         <Route path="help" element={<HelpDocumentationView />} />
                         <Route path="email-management" element={<DeveloperEmailManagementView />} />
+                        <Route path="settings" element={<DeveloperSettingsView />} />
+                        <Route path="settings/print" element={<DeveloperSettingsView />} />
+                        <Route path="print-settings" element={<Navigate to="/developer/settings/print" replace />} />
                       </Route>
 
                       {/* 17. Owner (Super Super Admin) Panel Route Tree */}
@@ -2571,9 +2658,12 @@ export default function App() {
                         <Route path="payments" element={<RequirePermission code="billing.view"><PlatformPaymentsView /></RequirePermission>} />
                         <Route path="analytics" element={<RequirePermission code="analytics.view"><OwnerAnalyticsView /></RequirePermission>} />
                         <Route path="settings" element={<RequirePermission code="settings.platform.edit"><OwnerSettingsView /></RequirePermission>} />
+                        <Route path="settings/print" element={<RequirePermission code="settings.platform.edit"><OwnerSettingsView initialTab="print" /></RequirePermission>} />
+                        <Route path="print-settings" element={<Navigate to="/owner/settings/print" replace />} />
                         <Route path="communications" element={<RequirePermission code="announcement.send"><CommunicationCenterView /></RequirePermission>} />
                         <Route path="communication" element={<RequirePermission code="announcement.send"><CommunicationCenterView /></RequirePermission>} />
-                        <Route path="support" element={<RequirePermission code="support.manage"><CustomerSupportView /></RequirePermission>} />
+                        <Route path="support" element={<RequirePermission code="support.manage"><SupportDeskRoute legacyHref="/owner/support/legacy" /></RequirePermission>} />
+                        <Route path="support/legacy" element={<RequirePermission code="support.manage"><CustomerSupportView /></RequirePermission>} />
                         <Route path="help" element={<RequirePermission code="support.manage"><HelpDocumentationView /></RequirePermission>} />
                         <Route path="coupons" element={<RequirePermission code="plan.view"><OwnerCouponsView /></RequirePermission>} />
                         <Route path="notifications" element={<OwnerNotificationsView />} />
@@ -2594,7 +2684,16 @@ export default function App() {
 
                       {/* Fallback 404 Error Page */}
                       <Route path="*" element={<ErrorPageView />} />
-                    </Routes>
+                        </Routes>
+                      );
+                      return isPerfMonitorEnabled() ? (
+                        <Profiler id={`route:${location.pathname}`} onRender={onRouteProfilerRender}>
+                          {routesEl}
+                        </Profiler>
+                      ) : (
+                        routesEl
+                      );
+                    })()}
                   </Suspense>
                 </ReadOnlyPageGuard>
               </SubscriptionAccessGuard>

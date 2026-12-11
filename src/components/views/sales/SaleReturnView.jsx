@@ -13,7 +13,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import TableSkeletonRows from '../../common/TableSkeletonRows';
 import { sortSalesRecords } from '../../../hooks/useSalesCollection';
 import useFirmScopedCollection from '../../../hooks/useFirmScopedCollection';
-import FirmFilter, { FirmFilterStatus } from '../../common/FirmFilter';
+import { FirmFilterStatus } from '../../common/FirmFilter';
 import useOtherFirmGuard from '../../../hooks/useOtherFirmGuard';
 import { isDateInRange } from '../../../utils/dateUtils';
 import salesStorage from '../../../utils/salesStorage';
@@ -78,7 +78,7 @@ export default function SaleReturnView({
   // Column Filters & Sorting State
   const [colFilters, setColFilters] = useState({});
   const [activeFilterCol, setActiveFilterCol] = useState(null);
-  const [filterText, setFilterText] = useState('');
+  const [, setFilterText] = useState('');
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
 
   // Column Resizing State
@@ -102,8 +102,7 @@ export default function SaleReturnView({
   const startWidth = useRef(0);
 
   // Inline Editing State
-  const [editingCell, setEditingCell] = useState(null); // { id, field }
-  const [editValue, setEditValue] = useState('');
+ // { id, field }
 
   // --- 2. COLUMN RESIZING HANDLERS ---
   const handleMouseDownResize = (e, colKey) => {
@@ -361,24 +360,6 @@ export default function SaleReturnView({
   };
 
   // --- 6. INLINE EDITING HANDLER ---
-  const handleCellSave = (id, field) => {
-    setRecords((prev) => {
-      const updated = prev.map((r) => {
-        if (r.id === id) {
-          let val = editValue;
-          if (['total', 'receivedPaid', 'balance'].includes(field)) {
-            val = parseFloat(editValue) || 0;
-          }
-          const mod = { ...r, [field]: val };
-          salesStorage.saveSaleReturn(mod);
-          return mod;
-        }
-        return r;
-      });
-      return updated;
-    });
-    setEditingCell(null);
-  };
 
   // Render Column Header helper
   const renderHeaderCell = (colKey, title, width, filterable = true) => {

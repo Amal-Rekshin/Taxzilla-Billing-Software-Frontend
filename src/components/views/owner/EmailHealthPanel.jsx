@@ -97,7 +97,24 @@ export default function EmailHealthPanel() {
       </div>
       <div className={card}>
         <h3 className="font-bold text-slate-800 mb-2">Approved email types</h3>
-        <div className="overflow-x-auto">
+        <div className="md:hidden divide-y divide-slate-100">
+          {types.map((t) => (
+            <div key={t.featureKey} className="py-3 first:pt-1 last:pb-1 space-y-1.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-semibold text-slate-800 break-words">{t.name}</div>
+                  <div className="text-[11px] font-mono text-slate-400 break-all">{t.featureKey}</div>
+                </div>
+                <span className="shrink-0">
+                  <Badge tone={t.enabled ? 'good' : 'off'}>{t.mandatory ? 'Always on' : t.enabled ? 'Enabled' : 'Disabled'}</Badge>
+                </span>
+              </div>
+              <div className="text-xs text-slate-600"><span className="font-semibold text-slate-500">Sent when:</span> {t.trigger}</div>
+              <div className="text-xs text-slate-600"><span className="font-semibold text-slate-500">Sent to:</span> {t.recipients}</div>
+            </div>
+          ))}
+        </div>
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="text-xs text-slate-500">
               <tr><th className="py-2 pr-4">Email</th><th className="py-2 pr-4">Sent when</th><th className="py-2 pr-4">Sent to</th><th className="py-2">Status</th></tr>
@@ -108,7 +125,7 @@ export default function EmailHealthPanel() {
                   <td className="py-2 pr-4 text-slate-800">{t.name}<div className="text-[11px] text-slate-400">{t.featureKey}</div></td>
                   <td className="py-2 pr-4 text-slate-600">{t.trigger}</td>
                   <td className="py-2 pr-4 text-slate-600">{t.recipients}</td>
-                  <td className="py-2"><Badge tone={t.enabled ? 'good' : 'off'}>{t.mandatory ? 'Always on' : t.enabled ? 'Enabled' : 'Disabled'}</Badge></td>
+                  <td className="py-2 whitespace-nowrap"><Badge tone={t.enabled ? 'good' : 'off'}>{t.mandatory ? 'Always on' : t.enabled ? 'Enabled' : 'Disabled'}</Badge></td>
                 </tr>
               ))}
             </tbody>

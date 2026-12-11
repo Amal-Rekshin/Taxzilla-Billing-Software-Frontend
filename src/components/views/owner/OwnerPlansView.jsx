@@ -11,8 +11,7 @@ import {
   Lock,
   Plus,
   Sparkles,
-  X,
-  Zap
+  X
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -120,21 +119,6 @@ export default function OwnerPlansView() {
     }
   };
 
-  const handleReorder = async (plan, delta) => {
-    const currentOrder = Number(plan.sortOrder) || 0;
-    const newOrder = Math.max(0, currentOrder + delta);
-    if (newOrder === currentOrder) return;
-    try {
-      if (api.owner?.plans?.reorder) {
-        await api.owner.plans.reorder(plan.id, newOrder);
-      } else {
-        await api.owner.plans.update(plan.id, { sortOrder: newOrder });
-      }
-      queryClient.invalidateQueries({ queryKey: ['owner', 'plans'] });
-    } catch (err) {
-      console.error('Failed to reorder plan:', err);
-    }
-  };
 
   const handleSaveEdit = (e) => {
     e.preventDefault();

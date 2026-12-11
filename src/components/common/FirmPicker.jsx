@@ -1,4 +1,4 @@
-import { Building2, Check, ChevronDown, Globe, Loader2, Plus, Search, Settings2, ShieldCheck, UserCheck, Users } from 'lucide-react';
+import { Building2, Check, ChevronDown, Globe, Loader2, Plus, Search, Settings2, UserCheck, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import api, { authStore } from '../../services/api';
@@ -25,9 +25,10 @@ export default function FirmPicker() {
   const [switchError, setSwitchError] = useState('');
   const [multiFirmEnabled, setMultiFirmEnabled] = useState(() => settingsStorage.getSetting('multiFirmEnabled', true));
 
-  // Hierarchy Accessible Firms for Super Admin
+  // Hierarchy Accessible Firms for Super Admin (loaded lazily when dropdown opens)
   const [hierarchyGroups, setHierarchyGroups] = useState([]);
   const [loadingHierarchy, setLoadingHierarchy] = useState(false);
+  const [hierarchyLoaded, setHierarchyLoaded] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
@@ -39,9 +40,14 @@ export default function FirmPicker() {
     return unsub;
   }, []);
 
-  // Fetch accessible hierarchy firms for Super Admin when dropdown opens or on mount
   useEffect(() => {
     if (!isSuperAdmin) return;
+    setHierarchyLoaded(false);
+  }, [isSuperAdmin, authFirms]);
+
+  // Fetch accessible hierarchy firms for Super Admin lazily when the dropdown opens
+  useEffect(() => {
+    if (!isSuperAdmin || !isOpen || hierarchyLoaded) return;
     let cancelled = false;
 
     const loadHierarchy = async () => {
@@ -50,6 +56,7 @@ export default function FirmPicker() {
         const groups = await api.hierarchy.accessibleFirms();
         if (!cancelled && Array.isArray(groups)) {
           setHierarchyGroups(groups);
+          setHierarchyLoaded(true);
         }
       } catch (err) {
         console.warn('[FirmPicker] Failed to load hierarchy firms:', err);
@@ -62,7 +69,7 @@ export default function FirmPicker() {
     return () => {
       cancelled = true;
     };
-  }, [isSuperAdmin]);
+  }, [isSuperAdmin, isOpen, hierarchyLoaded]);
 
   const canCreateFirms = Boolean(isSuperAdmin || isAdmin || isUser);
   const hasFirms = firms && firms.length > 0;
@@ -272,7 +279,7 @@ export default function FirmPicker() {
                       <div>
                         <div className="font-bold">All Firms (Hierarchy Consolidated)</div>
                         <div className="text-[10px] text-purple-700/80 font-normal">
-                          Consolidated transactions, sales, items & parties ({firmCountLabel})
+                          Consolidated All Datas ({firmCountLabel})
                         </div>
                       </div>
                     </div>

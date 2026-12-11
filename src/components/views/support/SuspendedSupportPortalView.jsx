@@ -13,7 +13,6 @@ import {
   Mail,
   MessageSquare,
   Paperclip,
-  Phone,
   Plus,
   RefreshCw,
   Send,

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import salesStorage, { renumberSubsequentItems } from '../utils/salesStorage';
+import salesStorage from '../utils/salesStorage';
 import settingsStorage from '../utils/settingsStorage';
 
 describe('Exact Invoice Numbering Behavior - DELETE vs CANCEL', () => {

@@ -6,8 +6,10 @@ export default function SystemStatusBanner() {
   const { data } = useQuery({
     queryKey: ['system', 'status'],
     queryFn: () => api.systemStatus.get(),
-    refetchInterval: (query) => (query.state.error ? false : 15_000),
-    staleTime: 10_000,
+    refetchInterval: (query) => (query.state.error ? false : 60_000),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
+    staleTime: 30_000,
     retry: false,
   });
 

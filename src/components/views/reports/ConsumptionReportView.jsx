@@ -15,6 +15,7 @@ import salesStorage from '../../../utils/salesStorage';
 import { ReportTopBarFilters } from '../../common/CommonReportFilters';
 import CommonTableColumnFilter from '../../common/CommonTableColumnFilter';
 import { printPageReport } from '../../../features/reports/actions/pageReport';
+import { warnUnlessExpected } from '../../../utils/logger';
 
 export default function ConsumptionReportView() {
   const [period, setPeriod] = useState('This Month');
@@ -78,7 +79,7 @@ export default function ConsumptionReportView() {
         showToast('Synced data from local storage');
       }
     } catch (err) {
-      console.warn('[ConsumptionReportView] Failed to fetch live data from database:', err);
+      warnUnlessExpected('[ConsumptionReportView] Failed to fetch live data from database:', err);
       const cached = salesStorage.getJobWorkOuts ? salesStorage.getJobWorkOuts() : [];
       setDbJobWorkOuts(cached);
       if (showToastNotice) {

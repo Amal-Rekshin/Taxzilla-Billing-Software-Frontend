@@ -11,7 +11,7 @@ export default function OwnerNotificationsView() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ['owner', 'notifications', unreadOnly, page],
     queryFn: () =>
       api.owner.notifications.list({
@@ -36,7 +36,6 @@ export default function OwnerNotificationsView() {
   });
 
   const notifications = data?.content || data?.items || (Array.isArray(data) ? data : []);
-  const totalElements = data?.totalElements || notifications.length;
   const totalPages = data?.totalPages || 1;
 
   const handleItemClick = (n) => {

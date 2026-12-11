@@ -159,7 +159,7 @@ describe('Plan Customization, Highlight & Reordering Tests', () => {
 
   it('Create Plan drawer allows entering Plan Code, Validation Extend, Arrange Order, and Highlight checkbox', async () => {
     vi.spyOn(api.owner.plans, 'list').mockResolvedValue(samplePlans);
-    const createSpy = vi.spyOn(api.owner.plans, 'create').mockResolvedValue({
+    const _createSpy = vi.spyOn(api.owner.plans, 'create').mockResolvedValue({
       id: 'plan-103',
       code: 'enterprise_vip',
       name: 'Enterprise VIP',

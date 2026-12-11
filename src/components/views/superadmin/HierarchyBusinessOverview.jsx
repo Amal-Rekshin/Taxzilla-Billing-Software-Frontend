@@ -3,6 +3,32 @@ import { AlertTriangle, BarChart3, Building, Receipt, ShoppingCart, TrendingDown
 import React, { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import api from '../../../services/api';
+import { CustomizeMenu, useWidgetPreferences } from '../../../features/dashboard/components/CustomizeMenu';
+
+const HIERARCHY_WIDGET_CATALOG = [
+  {
+    category: 'Business KPIs',
+    items: [
+      { id: 'hbSalesKpi', label: 'Total Sales' },
+      { id: 'hbPurchasesKpi', label: 'Total Purchases' },
+      { id: 'hbExpensesKpi', label: 'Expenses' },
+      { id: 'hbNetKpi', label: 'Net Profit' },
+      { id: 'hbReceivablesKpi', label: 'Receivables' },
+      { id: 'hbPayablesKpi', label: 'Payables' },
+    ],
+  },
+  {
+    category: 'Charts & Breakdown',
+    items: [
+      { id: 'hbMonthlyChart', label: 'Monthly Sales, Purchases & Expenses' },
+      { id: 'hbTopCustomers', label: 'Top Customers' },
+      { id: 'hbTopSuppliers', label: 'Top Suppliers' },
+      { id: 'hbBySegment', label: 'By Admin / By Firm' },
+      { id: 'hbRecentTransactions', label: 'Recent Transactions' },
+      { id: 'hbLowStock', label: 'Low Stock Alerts' },
+    ],
+  },
+];
 
 /**
  * Combined business figures across the caller's hierarchy (GET /api/hierarchy/business-overview).
@@ -77,6 +103,7 @@ function PartyList({ title, rows }) {
 
 export default function HierarchyBusinessOverview() {
   const [rangeId, setRangeId] = useState('12m');
+  const { hiddenWidgets, isHidden, toggleWidget, resetWidgets } = useWidgetPreferences('taxzilla_hierarchy_hidden_widgets');
 
   const { from, to } = useMemo(() => {
     const months = RANGES.find((r) => r.id === rangeId)?.months || 12;
@@ -116,21 +143,31 @@ export default function HierarchyBusinessOverview() {
             {' · read-only'}
           </p>
         </div>
-        <div className="flex items-center gap-1.5 self-start sm:self-auto" role="group" aria-label="Period">
-          {RANGES.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => setRangeId(r.id)}
-              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
-                rangeId === r.id
-                  ? 'bg-[#753C8D] text-white border-[#753C8D]'
-                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              {r.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-auto">
+          <div className="flex items-center gap-1.5" role="group" aria-label="Period">
+            {RANGES.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setRangeId(r.id)}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                  rangeId === r.id
+                    ? 'bg-[#753C8D] text-white border-[#753C8D]'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+          <CustomizeMenu
+            catalog={HIERARCHY_WIDGET_CATALOG}
+            title="Customize Business Overview"
+            subtitle="Show or hide hierarchy widgets"
+            hiddenWidgets={hiddenWidgets}
+            onToggleWidget={toggleWidget}
+            onReset={resetWidgets}
+          />
         </div>
       </div>
 
@@ -140,23 +177,39 @@ export default function HierarchyBusinessOverview() {
         </div>
       ) : (
         <>
+          {(!isHidden('hbSalesKpi') || !isHidden('hbPurchasesKpi') || !isHidden('hbExpensesKpi') || !isHidden('hbNetKpi') || !isHidden('hbReceivablesKpi') || !isHidden('hbPayablesKpi')) && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
-            <Kpi label="Total Sales" icon={TrendingUp} tone="text-emerald-600"
-              value={isLoading ? '…' : inr(totals.sales)} sub={`${totals.salesCount ?? 0} invoices`} />
-            <Kpi label="Total Purchases" icon={ShoppingCart} tone="text-sky-600"
-              value={isLoading ? '…' : inr(totals.purchases)} sub={`${totals.purchaseCount ?? 0} bills`} />
-            <Kpi label="Expenses" icon={Receipt} tone="text-amber-600"
-              value={isLoading ? '…' : inr(totals.expenses)} sub="in the period" />
-            <Kpi label="Net (Sales − Purchases − Expenses)" icon={Wallet} tone="text-[#753C8D]"
-              value={isLoading ? '…' : inr(totals.netProfit)} sub="cash-basis estimate" />
-            <Kpi label="Receivables" icon={TrendingUp} tone="text-emerald-600"
-              value={isLoading ? '…' : inr(totals.receivables)} sub={`received ${inr(totals.paymentsIn)}`} />
-            <Kpi label="Payables" icon={TrendingDown} tone="text-rose-600"
-              value={isLoading ? '…' : inr(totals.payables)} sub={`paid ${inr(totals.paymentsOut)}`} />
+            {!isHidden('hbSalesKpi') && (
+              <Kpi label="Total Sales" icon={TrendingUp} tone="text-emerald-600"
+                value={isLoading ? '…' : inr(totals.sales)} sub={`${totals.salesCount ?? 0} invoices`} />
+            )}
+            {!isHidden('hbPurchasesKpi') && (
+              <Kpi label="Total Purchases" icon={ShoppingCart} tone="text-sky-600"
+                value={isLoading ? '…' : inr(totals.purchases)} sub={`${totals.purchaseCount ?? 0} bills`} />
+            )}
+            {!isHidden('hbExpensesKpi') && (
+              <Kpi label="Expenses" icon={Receipt} tone="text-amber-600"
+                value={isLoading ? '…' : inr(totals.expenses)} sub="in the period" />
+            )}
+            {!isHidden('hbNetKpi') && (
+              <Kpi label="Net (Sales − Purchases − Expenses)" icon={Wallet} tone="text-[#753C8D]"
+                value={isLoading ? '…' : inr(totals.netProfit)} sub="cash-basis estimate" />
+            )}
+            {!isHidden('hbReceivablesKpi') && (
+              <Kpi label="Receivables" icon={TrendingUp} tone="text-emerald-600"
+                value={isLoading ? '…' : inr(totals.receivables)} sub={`received ${inr(totals.paymentsIn)}`} />
+            )}
+            {!isHidden('hbPayablesKpi') && (
+              <Kpi label="Payables" icon={TrendingDown} tone="text-rose-600"
+                value={isLoading ? '…' : inr(totals.payables)} sub={`paid ${inr(totals.paymentsOut)}`} />
+            )}
           </div>
+          )}
 
+          {(!isHidden('hbMonthlyChart') || !isHidden('hbTopCustomers') || !isHidden('hbTopSuppliers')) && (
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-3.5">
-            <div className="xl:col-span-2 bg-white rounded-xl border border-slate-200/90 shadow-2xs p-4 min-w-0">
+            {!isHidden('hbMonthlyChart') && (
+            <div className={`${isHidden('hbTopCustomers') && isHidden('hbTopSuppliers') ? 'xl:col-span-3' : 'xl:col-span-2'} bg-white rounded-xl border border-slate-200/90 shadow-2xs p-4 min-w-0`}>
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-3">Monthly Sales, Purchases & Expenses</h3>
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
@@ -173,12 +226,17 @@ export default function HierarchyBusinessOverview() {
                 </ResponsiveContainer>
               </div>
             </div>
-            <div className="grid grid-cols-1 gap-3.5 min-w-0">
-              <PartyList title="Top Customers" rows={data?.topCustomers || []} />
-              <PartyList title="Top Suppliers" rows={data?.topSuppliers || []} />
+            )}
+            {(!isHidden('hbTopCustomers') || !isHidden('hbTopSuppliers')) && (
+            <div className={`grid grid-cols-1 gap-3.5 min-w-0 ${isHidden('hbMonthlyChart') ? 'xl:col-span-3' : ''}`}>
+              {!isHidden('hbTopCustomers') && <PartyList title="Top Customers" rows={data?.topCustomers || []} />}
+              {!isHidden('hbTopSuppliers') && <PartyList title="Top Suppliers" rows={data?.topSuppliers || []} />}
             </div>
+            )}
           </div>
+          )}
 
+          {!isHidden('hbBySegment') && (
           <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-4 min-w-0">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-3 flex items-center gap-1.5">
               <Building className="w-3.5 h-3.5" />
@@ -218,9 +276,12 @@ export default function HierarchyBusinessOverview() {
               </table>
             </div>
           </div>
+          )}
 
+          {(!isHidden('hbRecentTransactions') || !isHidden('hbLowStock')) && (
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-3.5">
-            <div className="xl:col-span-2 bg-white rounded-xl border border-slate-200/90 shadow-2xs p-4 min-w-0">
+            {!isHidden('hbRecentTransactions') && (
+            <div className={`${isHidden('hbLowStock') ? 'xl:col-span-3' : 'xl:col-span-2'} bg-white rounded-xl border border-slate-200/90 shadow-2xs p-4 min-w-0`}>
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-3">Recent Transactions</h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs min-w-[560px]">
@@ -254,7 +315,9 @@ export default function HierarchyBusinessOverview() {
                 </table>
               </div>
             </div>
-            <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-4 min-w-0">
+            )}
+            {!isHidden('hbLowStock') && (
+            <div className={`bg-white rounded-xl border border-slate-200/90 shadow-2xs p-4 min-w-0 ${isHidden('hbRecentTransactions') ? 'xl:col-span-3' : ''}`}>
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-3 flex items-center gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
                 Low Stock Alerts
@@ -275,7 +338,9 @@ export default function HierarchyBusinessOverview() {
                 </ul>
               )}
             </div>
+            )}
           </div>
+          )}
         </>
       )}
     </section>

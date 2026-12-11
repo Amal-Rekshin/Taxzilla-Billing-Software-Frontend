@@ -68,15 +68,17 @@ export default function ApiExplorerStatsCards({
 
       {/* Error Banner */}
       {isError && (
-        <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-300 text-xs flex items-center justify-between">
+        <div className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
+          isDark ? 'bg-rose-950/60 border-rose-800 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-700'
+        }`}>
           <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <AlertTriangle className={`w-4 h-4 shrink-0 ${isDark ? 'text-rose-400' : 'text-rose-600'}`} />
             <span>Failed to load API Explorer metrics.</span>
           </div>
           <button
             type="button"
             onClick={onRetry}
-            className="font-bold underline hover:text-white"
+            className={`font-bold underline ${isDark ? 'hover:text-white' : 'hover:text-rose-900'}`}
           >
             Retry
           </button>

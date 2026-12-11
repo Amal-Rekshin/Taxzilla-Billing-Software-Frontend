@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { MENU_KEY_MAP } from '../config/menuCatalog';
 import api, { authStore } from '../services/api';
-import { analyzeAndSyncAllPlacesFromSessionStorage } from '../services/sessionOrchestrator';
+import { syncSessionInBackground } from '../services/sessionSync';
 import { permissionForMenuKey } from '../utils/firmPermissions';
 import { isAdminEmail, isSuperAdminEmail } from '../utils/envUsers';
 import { clearLastActivity, useIdleTimeout } from '../hooks/useIdleTimeout';
@@ -15,6 +15,7 @@ import {
 } from '../utils/idleSession';
 import { backendConnectivityManager } from '../services/backendConnectivityManager';
 import { confirmLosingWork } from '../utils/unsavedForms';
+import { warnUnlessExpected } from '../utils/logger';
 
 const AuthContext = createContext(null);
 
@@ -107,7 +108,7 @@ export function AuthProvider({ children }) {
         }
 
         // 3. Automatically analyze all places using sessionStorage data
-        analyzeAndSyncAllPlacesFromSessionStorage().catch(() => {});
+        syncSessionInBackground().catch(() => {});
 
         return true;
       }
@@ -276,7 +277,7 @@ export function AuthProvider({ children }) {
           }
         }
       } catch (err) {
-        console.warn('[AuthContext] Background refreshMe error:', err);
+        warnUnlessExpected('[AuthContext] Background refreshMe error:', err);
       }
     };
 
@@ -329,7 +330,7 @@ export function AuthProvider({ children }) {
         return { restricted: Boolean(res?.restricted), loaded: true, byFirm };
       });
     } catch (err) {
-      console.warn('[AuthContext] Could not load firm permissions:', err?.message || err);
+      warnUnlessExpected('[AuthContext] Could not load firm permissions:', err?.message || err);
     }
   }, []);
   loadFirmPermissionsRef.current = loadFirmPermissions;
@@ -370,7 +371,7 @@ export function AuthProvider({ children }) {
         api.setActiveFirmId(null);
       }
     }
-    analyzeAndSyncAllPlacesFromSessionStorage().catch(() => {});
+    syncSessionInBackground().catch(() => {});
   }, []);
 
   /**

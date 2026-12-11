@@ -10,7 +10,7 @@
  */
 import { resolveDocumentLoad, applyLoadedDocument } from '../hooks/useFullDocument';
 import accountsStorage from '../utils/accountsStorage';
-import { getDocumentOverride, resolveEffectivePrintConfig, standardPrintConfig } from '../utils/printConfigurationResolver';
+import { getDocumentOverride, hydratePrintBundle, resolveEffectivePrintConfig, standardPrintConfig } from '../utils/printConfigurationResolver';
 import salesStorage, {
   fetchFullDocument, mapBackendExpenseToFrontend, mapBackendJobWorkToFrontend, mapBackendPaymentInToFrontend, mapBackendPaymentOutToFrontend,
 } from '../utils/salesStorage';
@@ -40,7 +40,7 @@ if (typeof window !== 'undefined') {
     .forEach((ev) => window.addEventListener(ev, bumpRevision));
 }
 
-/** Reads the firm's settings from the server again now and then, without blocking when cached settings are already ready. */
+/** Reads the firm's settings and resolved print bundle from the server, without blocking when cached settings are already ready. */
 async function freshSettings() {
   const firmId = getActiveFirmId();
   if (!isServerFirmId(firmId) || isSharedPortalMode()) return;
@@ -51,11 +51,15 @@ async function freshSettings() {
       refreshedAt.set(firmId, Date.now());
       Promise.resolve(settingsStorage.hydrate(firmId, { force: true })).catch(() => null);
     }
+    Promise.resolve(hydratePrintBundle({ roleScope: 'USER', firmId })).catch(() => null);
     return;
   }
   refreshedAt.set(firmId, Date.now());
   await Promise.race([
-    Promise.resolve(settingsStorage.hydrate(firmId, { force: false })).catch(() => null),
+    Promise.all([
+      Promise.resolve(settingsStorage.hydrate(firmId, { force: false })).catch(() => null),
+      Promise.resolve(hydratePrintBundle({ roleScope: 'USER', firmId })).catch(() => null),
+    ]),
     new Promise((resolve) => setTimeout(resolve, REFRESH_WAIT_MS)),
   ]);
 }
@@ -208,16 +212,26 @@ export async function layoutLoaded(record, type, { printer, copyLabel, draft, co
 }
 
 /** Same, without page breaks: for the first paint of a preview. */
-export function quickPages(record, type, { printer, draft, config, thermal } = {}) {
+export function quickPages(record, type, { printer, draft, config, thermal, showCopies = false } = {}) {
   const doc = resolveDocument(record, type, { draft, config });
   if (wantsThermal(doc.key, printer, record)) return { ...doc, layout: quickThermalLayout(doc.model, thermal || getThermalSettings()) };
-  return { ...doc, layout: quickLayout(doc.model, doc.config) };
+  const first = quickLayout(doc.model, doc.config);
+  if (!showCopies) return { ...doc, layout: first };
+  const copies = Math.min(10, Math.max(1, Number(doc.config.printCopies) || 1));
+  if (copies <= 1) return { ...doc, layout: first };
+  const labelled = doc.config.printOriginalDuplicate !== false && doc.model.copyLabels;
+  const list = [first];
+  for (let i = 1; i < copies; i += 1) {
+    const copyLabel = i < COPY_LABELS.length ? COPY_LABELS[i] : `Copy ${i + 1}`;
+    list.push(labelled ? quickLayout(doc.model, doc.config, { copyLabel }) : first);
+  }
+  return { ...doc, layout: joinLayouts(list) };
 }
 
 async function prepare(record, type, options = {}) {
   await freshSettings();
   const loaded = await loadDocument(record, type);
-  return { record: loaded, ...(await layoutLoaded(loaded, type, options)) };
+  return { record: loaded, ...(await (options.singleCopy ? layoutLoaded(loaded, type, options) : layoutCopies(loaded, type, options))) };
 }
 
 function report(err, action) {
@@ -256,7 +270,7 @@ export async function printLayout(layout) {
 }
 
 /** The copies to print, each with its own label (Original, Duplicate, Triplicate). */
-async function layoutCopies(record, type, options) {
+export async function layoutCopies(record, type, options = {}) {
   const first = await layoutLoaded(record, type, options);
   if (first.layout.thermal) {
     const copies = Math.min(10, Math.max(1, Number(options.copies ?? getThermalSettings().numberOfCopies) || 1));
@@ -266,7 +280,8 @@ async function layoutCopies(record, type, options) {
   const labelled = first.config.printOriginalDuplicate !== false && first.model.copyLabels;
   const list = [first.layout];
   for (let i = 1; i < copies; i += 1) {
-    list.push(labelled ? await layoutDocument(first.model, first.config, { copyLabel: COPY_LABELS[Math.min(i, COPY_LABELS.length - 1)] }) : first.layout);
+    const copyLabel = i < COPY_LABELS.length ? COPY_LABELS[i] : `Copy ${i + 1}`;
+    list.push(labelled ? await layoutDocument(first.model, first.config, { copyLabel }) : first.layout);
   }
   return { ...first, layout: joinLayouts(list) };
 }

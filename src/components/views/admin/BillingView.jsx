@@ -175,7 +175,7 @@ export default function BillingView() {
         ...prev,
         couponResult: initialCalc,
       }));
-    } catch (err) {
+    } catch  {
       // Non-blocking offline calculation
       const rawPrice = billingCycle === 'YEARLY'
         ? (plan.priceYearly ?? pv.priceYearly ?? 0)
@@ -305,7 +305,7 @@ export default function BillingView() {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `TaxInvoice_${safeInvNo.replace(/[\/\\]/g, '_')}.pdf`;
+        a.download = `TaxInvoice_${safeInvNo.replace(/[/\\]/g, '_')}.pdf`;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -456,7 +456,7 @@ export default function BillingView() {
                   <Users className="w-4 h-4 text-purple-600" />
                 </div>
                 <div className="text-lg font-black text-slate-900">
-                  {inheritedSub?.limits?.maxUsers === -1 ? 'Unlimited' : `${inheritedSub?.limits?.maxUsers ?? 25} Users`}
+                  {inheritedSub?.limits?.maxUsers === -1 ? 'Unlimited' : `${inheritedSub?.limits?.maxUsers ?? 0} Users`}
                 </div>
                 <div className="text-[11px] text-slate-400">Staff & operator access limit</div>
               </div>

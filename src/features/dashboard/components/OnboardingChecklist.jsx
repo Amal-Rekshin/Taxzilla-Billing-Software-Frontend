@@ -10,6 +10,7 @@ import { getCompanyInfo } from '../../../utils/documentDataService';
 import { businessProfileService } from '../../../utils/businessProfile';
 import settingsStorage from '../../../utils/settingsStorage';
 import printResolver from '../../../utils/printConfigurationResolver';
+import { useSubscriptionReadOnly } from '../../../components/common/ReadOnlyNotice';
 
 const STEP_ICONS = {
   business_details: Building2,
@@ -93,6 +94,8 @@ export function OnboardingChecklist({ onNavigate, className = '' }) {
   });
 
   const [dismissedLocally, setDismissedLocally] = useState(false);
+  // Read-Only Mode: dismissing is a write (the server refuses it), so it shows the read-only notice instead.
+  const { guardWriteAction } = useSubscriptionReadOnly();
   const [liveRevision, setLiveRevision] = useState(0);
 
   // Subscribe to all application domain events so the checklist updates INSTANTLY
@@ -154,14 +157,14 @@ export function OnboardingChecklist({ onNavigate, className = '' }) {
     return null;
   }
 
-  const handleDismiss = async () => {
+  const handleDismiss = () => guardWriteAction(async () => {
     setDismissedLocally(true);
     try {
       await dashboardApi.dismissOnboarding();
     } catch {
       // ignore
     }
-  };
+  });
 
   const handleStepClick = (step) => {
     if (typeof onNavigate === 'function') {

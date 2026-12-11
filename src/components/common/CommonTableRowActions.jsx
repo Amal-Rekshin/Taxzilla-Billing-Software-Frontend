@@ -1010,6 +1010,8 @@ export default function CommonTableRowActions({
                     key={idx}
                     type="button"
                     disabled={isDisabled}
+                    // The action is the button's name; a reason it is unavailable is its description (title), not part of the name.
+                    aria-label={item.label}
                     title={isRestricted ? readOnlyTooltip : statusReason || undefined}
                     onClick={() => {
                       setIsMenuOpen(false);

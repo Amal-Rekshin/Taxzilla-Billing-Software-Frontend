@@ -1,13 +1,19 @@
-import { FileSpreadsheet, FileText, Globe, Printer, RotateCcw, Save } from 'lucide-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Building2, FileSpreadsheet, FileText, Globe, Layers, Printer, RotateCcw, Save, ShieldCheck } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { defaultTemplatesList } from '../../../assets/Templates';
+import { useAuth } from '../../../context/AuthContext';
+import { DEFAULT_THERMAL_SETTINGS, getThermalSettings } from '../../../documents/thermalSettings';
+import api, { authStore } from '../../../services/api';
 import { ALL_CUSTOMIZABLE_COLUMNS, getDefaultColumnsForDocType } from '../../../utils/documentDataService';
-import { getThermalSettings } from '../../../documents/thermalSettings';
 import printResolver, {
   ALL_PRINTABLE_DOCUMENTS,
   computePrintDraftDiff,
+  DEFAULT_GLOBAL_PRINT_CONFIG,
   deepMerge,
+  getCachedPrintBundle,
+  hydratePrintBundle,
   PRINT_SETTINGS_SECTIONS,
+  resetPrintCustomization,
   resolveEffectivePrintConfig,
   savePrintConfigurationBulk,
 } from '../../../utils/printConfigurationResolver';
@@ -30,23 +36,48 @@ import {
 import ThermalPrintSettings from './ThermalPrintSettings';
 import { SettingsButton, SettingsSectionCard, SettingsSelect } from './ui/SettingsUI';
 
+function detectRoleScope(explicitScope, auth) {
+  if (explicitScope && explicitScope !== 'AUTO') return explicitScope;
+  const user = auth?.user || authStore.getUser?.() || {};
+  const type = String(auth?.accountType || user?.accountType || '').toUpperCase();
+  if (auth?.isDeveloper || authStore.isDeveloper?.() || type === 'DEVELOPER') return 'PLATFORM';
+  if (auth?.isOwner || authStore.isOwner?.() || type === 'OWNER') return 'OWNER';
+  return 'USER';
+}
+
+function snapshotFromBundle(bundle, targetFirmId) {
+  if (bundle?.regular) {
+    return {
+      regular: {
+        global: deepMerge(DEFAULT_GLOBAL_PRINT_CONFIG, bundle.regular.global || {}),
+        overrides: bundle.regular.overrides || {},
+      },
+      thermal: {
+        ...DEFAULT_THERMAL_SETTINGS,
+        ...(bundle.thermal || {}),
+      },
+    };
+  }
+  return {
+    regular: printResolver.getPrintDocument(targetFirmId),
+    thermal: {
+      ...getThermalSettings(targetFirmId),
+      makeThermalDefault: settingsStorage.getSetting('printerType', 'REGULAR') === 'THERMAL',
+    },
+  };
+}
+
 export default function PrintSettingsTab({
+  roleScope: propRoleScope = 'AUTO',
   printerType: propPrinterType,
-  printSubTab,
-  setPrintSubTab,
   templatesList = defaultTemplatesList,
-  selectedTemplate = 'tally',
-  setSelectedTemplate,
-  themeColors = [],
-  themeColor = '#753C8D',
-  setThemeColor,
-  printState = {},
-  setPrintState,
-  handlePrintStateChange,
   showNotification = () => {},
   InfoTag,
   onDirtyChange,
 }) {
+  const auth = useAuth();
+  const roleScope = useMemo(() => detectRoleScope(propRoleScope, auth), [propRoleScope, auth]);
+
   // Which settings are shown. The printer used for printing is chosen in the thermal settings (Make Thermal Printer Default).
   const [printerType, setPrinterType] = useState(() => propPrinterType || settingsStorage.getSetting('printerType', 'REGULAR'));
 
@@ -54,47 +85,100 @@ export default function PrintSettingsTab({
   const [configMode, setConfigMode] = useState('GLOBAL');
   // Selected Document Type for Override or Preview
   const [selectedDocType, setSelectedDocType] = useState('sale');
-  // Active Section from the 14 sections
+  // Active Section from the 12 sections
   const [activeSection, setActiveSection] = useState('general');
 
-  // Centralized draft state for Regular (Global + Overrides) AND Thermal printer.
-  // Nothing outside this page sees draft changes until explicit Save Settings.
-  const loadSnapshot = (targetFirmId) => ({
-    regular: printResolver.getPrintDocument(targetFirmId),
-    thermal: {
-      ...getThermalSettings(targetFirmId),
-      makeThermalDefault: settingsStorage.getSetting('printerType', 'REGULAR') === 'THERMAL',
-    },
-  });
+  // Owner-only: optional target firm selector ('' = Owner Default across all their firms)
+  const [ownerFirms, setOwnerFirms] = useState([]);
+  const [selectedOwnerFirmId, setSelectedOwnerFirmId] = useState('');
 
   const [firmId, setFirmId] = useState(() => getActiveFirmId());
-  const [saved, setSaved] = useState(() => loadSnapshot(getActiveFirmId()));
+  const activeTargetFirmId = roleScope === 'OWNER' ? (selectedOwnerFirmId || null) : (roleScope === 'PLATFORM' ? null : firmId);
+  const effectiveScope = roleScope === 'OWNER' && selectedOwnerFirmId ? 'FIRM' : roleScope;
+
+  const [serverBundle, setServerBundle] = useState(() =>
+    getCachedPrintBundle(effectiveScope, activeTargetFirmId)
+  );
+  const [saved, setSaved] = useState(() =>
+    snapshotFromBundle(getCachedPrintBundle(effectiveScope, activeTargetFirmId), firmId)
+  );
   const [draft, setDraft] = useState(saved);
+  const [isLoadingBundle, setIsLoadingBundle] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
   const [errors, setErrors] = useState([]);
   const diff = useMemo(() => computePrintDraftDiff(saved, draft), [saved, draft]);
   const isDirty = diff.isDirty;
   const dirtyRef = useRef(false);
+
   useEffect(() => {
     dirtyRef.current = isDirty;
     onDirtyChange?.(isDirty);
   }, [isDirty, onDirtyChange]);
 
+  const applyBundleSnapshot = useCallback((bundle, nextFirmId) => {
+    setServerBundle(bundle || null);
+    const snap = snapshotFromBundle(bundle, nextFirmId);
+    setSaved(snap);
+    setDraft(snap);
+    setErrors([]);
+  }, []);
+
+  // Load Owner's firms list for the Firm/Scope selector when in Owner Panel
+  useEffect(() => {
+    if (roleScope !== 'OWNER' || !authStore?.getToken?.()) return undefined;
+    let cancelled = false;
+    api.printSettings?.owner?.getFirms?.()
+      .then((list) => {
+        if (!cancelled && Array.isArray(list)) setOwnerFirms(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [roleScope]);
+
+  // Hydrate resolved print bundle from server (Developer -> Owner -> Firm -> User)
+  const loadFromServer = useCallback(async ({ force = true } = {}) => {
+    const nextFirmId = getActiveFirmId();
+    setFirmId(nextFirmId);
+    const target = roleScope === 'OWNER' ? (selectedOwnerFirmId || null) : (roleScope === 'PLATFORM' ? null : nextFirmId);
+    const scopeToFetch = roleScope === 'OWNER' && selectedOwnerFirmId ? 'FIRM' : roleScope;
+    const token = authStore?.getToken?.();
+    if (!token) {
+      applyBundleSnapshot(getCachedPrintBundle(scopeToFetch, target), nextFirmId);
+      return;
+    }
+    setIsLoadingBundle(true);
+    try {
+      const bundle = await hydratePrintBundle({ roleScope, firmId: target, force });
+      if (!dirtyRef.current) {
+        applyBundleSnapshot(bundle, nextFirmId);
+      }
+    } finally {
+      setIsLoadingBundle(false);
+    }
+  }, [roleScope, selectedOwnerFirmId, applyBundleSnapshot]);
+
+  useEffect(() => {
+    loadFromServer({ force: true });
+  }, [loadFromServer]);
+
   useEffect(() => {
     // Another firm: its own settings are loaded and unsaved changes of the previous firm are dropped.
     const load = () => {
-      const nextFirmId = getActiveFirmId();
-      const doc = loadSnapshot(nextFirmId);
-      setFirmId(nextFirmId);
-      setSaved(doc);
-      setDraft(doc);
-      setErrors([]);
+      dirtyRef.current = false;
+      loadFromServer({ force: true });
     };
     // The server copy of this firm's settings arrived: unsaved changes stay.
     const refresh = (e) => {
       const ns = e?.detail?.ns;
       if (ns && ns !== '*' && ns !== 'print' && ns !== 'thermal') return;
-      if (!dirtyRef.current) load();
+      if (!dirtyRef.current) {
+        const target = roleScope === 'OWNER' ? (selectedOwnerFirmId || null) : (roleScope === 'PLATFORM' ? null : getActiveFirmId());
+        const scopeToFetch = roleScope === 'OWNER' && selectedOwnerFirmId ? 'FIRM' : roleScope;
+        applyBundleSnapshot(getCachedPrintBundle(scopeToFetch, target), getActiveFirmId());
+      }
     };
     window.addEventListener('taxzilla_settings_ns_updated', refresh);
     window.addEventListener('taxzilla_active_firm_changed', load);
@@ -102,7 +186,7 @@ export default function PrintSettingsTab({
       window.removeEventListener('taxzilla_settings_ns_updated', refresh);
       window.removeEventListener('taxzilla_active_firm_changed', load);
     };
-  }, []);
+  }, [loadFromServer, applyBundleSnapshot, roleScope, selectedOwnerFirmId]);
 
   // Closing or reloading the page with unsaved changes asks first.
   useEffect(() => {
@@ -170,6 +254,49 @@ export default function PrintSettingsTab({
     }
   };
 
+  const handleResetScopeToDefault = async () => {
+    if (isResetting || isSaving) return;
+    const confirmMsg =
+      roleScope === 'PLATFORM'
+        ? 'Reset Platform Default print settings? This will remove all Developer platform customizations and restore the original system defaults.'
+        : roleScope === 'OWNER'
+        ? selectedOwnerFirmId
+          ? 'Reset this firm’s default print settings? This will remove firm-specific customizations and restore the inherited Owner / Developer default.'
+          : 'Reset Owner Default print settings? This will remove your Owner customizations and restore the Developer platform default.'
+        : 'Reset My Customization? This will remove only your personal print overrides and restore the inherited Firm / Owner default.';
+
+    if (!window.confirm(confirmMsg)) return;
+
+    setIsResetting(true);
+    setErrors([]);
+    try {
+      const nextBundle = await resetPrintCustomization({
+        roleScope,
+        targetFirmId: selectedOwnerFirmId || null,
+        firmId,
+      });
+      if (nextBundle) {
+        applyBundleSnapshot(nextBundle, firmId);
+      } else {
+        await loadFromServer({ force: true });
+      }
+      if (roleScope === 'OWNER') {
+        api.printSettings?.owner?.getFirms?.().then((list) => Array.isArray(list) && setOwnerFirms(list)).catch(() => {});
+      }
+      showNotification(
+        roleScope === 'PLATFORM'
+          ? 'Platform defaults restored to original system defaults.'
+          : roleScope === 'OWNER'
+          ? 'Firm defaults restored to inherited Developer defaults.'
+          : 'Your personal customization was removed and the inherited template has been restored.'
+      );
+    } catch (err) {
+      setErrors([err?.message || 'Could not reset print settings.']);
+    } finally {
+      setIsResetting(false);
+    }
+  };
+
   const handleDiscard = () => {
     setDraft(saved);
     setErrors([]);
@@ -180,13 +307,34 @@ export default function PrintSettingsTab({
     setIsSaving(true);
     setErrors([]);
     try {
-      await savePrintConfigurationBulk(saved, draft, firmId);
-      const nextSaved = loadSnapshot(firmId);
-      setSaved(nextSaved);
-      setDraft(nextSaved);
-      // The settings page keeps its own copy of some of these values.
-      setPrintState?.((prev) => ({ ...prev, ...settingsStorage.getSettings(firmId) }));
-      showNotification('Print settings saved. Every preview, print, PDF and email now uses them.');
+      const inherited = serverBundle?.inheritedRegular || serverBundle?.inheritedThermal
+        ? { regular: serverBundle.inheritedRegular, thermal: serverBundle.inheritedThermal }
+        : null;
+      const res = await savePrintConfigurationBulk(saved, draft, firmId, {
+        roleScope,
+        targetFirmId: selectedOwnerFirmId || null,
+        inherited,
+      });
+      const updatedBundle = res?.serverRes?.bundle
+        ? getCachedPrintBundle(effectiveScope, activeTargetFirmId) || serverBundle
+        : getCachedPrintBundle(effectiveScope, activeTargetFirmId);
+      if (updatedBundle?.regular) {
+        applyBundleSnapshot(updatedBundle, firmId);
+      } else {
+        const snap = snapshotFromBundle(null, firmId);
+        setSaved(snap);
+        setDraft(snap);
+      }
+      if (roleScope === 'OWNER') {
+        api.printSettings?.owner?.getFirms?.().then((list) => Array.isArray(list) && setOwnerFirms(list)).catch(() => {});
+      }
+      showNotification(
+        roleScope === 'PLATFORM'
+          ? 'Platform default print settings saved. New firms and accounts inherit these defaults.'
+          : roleScope === 'OWNER'
+          ? 'Firm default print settings saved. All authorized users in scope inherit them.'
+          : 'Your personal print customization has been saved. Every preview, print, and PDF now uses it.'
+      );
     } catch (err) {
       setErrors([err?.message || 'The print settings could not be saved.']);
     } finally {
@@ -201,8 +349,99 @@ export default function PrintSettingsTab({
   const activeDocLabel = ALL_PRINTABLE_DOCUMENTS.find((d) => d.key === selectedDocType)?.label || selectedDocType;
   const activeSectionLabel = PRINT_SETTINGS_SECTIONS.find((s) => s.id === activeSection)?.short;
 
+  const scopeMeta = useMemo(() => {
+    if (roleScope === 'PLATFORM') {
+      return {
+        title: 'Platform Default (Developer)',
+        subtitle: 'Initial defaults inherited by all Owners, new firms, and accounts.',
+        resetLabel: 'Reset Platform Default',
+        badgeClass: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+      };
+    }
+    if (roleScope === 'OWNER') {
+      return {
+        title: selectedOwnerFirmId ? 'Firm Default (Owner)' : 'Owner Default (All My Firms)',
+        subtitle: selectedOwnerFirmId
+          ? 'Customizes defaults for the selected firm only; inherits Developer & Owner defaults.'
+          : 'Inherits Developer platform defaults; applies to all firms under your ownership.',
+        resetLabel: 'Reset Firm Default',
+        badgeClass: 'border-purple-200 bg-purple-50 text-[#753C8D]',
+      };
+    }
+    return {
+      title: 'My Print Customization',
+      subtitle: 'Inherits Owner / Firm default. Your changes apply only to your account.',
+      resetLabel: 'Reset My Customization',
+      badgeClass: 'border-sky-200 bg-sky-50 text-sky-800',
+    };
+  }, [roleScope, selectedOwnerFirmId]);
+
+  const activeSourceLabel = useMemo(() => {
+    const src = serverBundle?.sources?.[configMode === 'GLOBAL' ? 'global' : selectedDocType] || serverBundle?.sources?.global;
+    if (!src) return null;
+    if (src === 'USER') return 'Source: Your Customization';
+    if (src === 'FIRM') return 'Source: Firm Default';
+    if (src === 'OWNER') return 'Source: Owner Default';
+    if (src === 'PLATFORM') return 'Source: Developer Platform Default';
+    return 'Source: System Default';
+  }, [serverBundle, configMode, selectedDocType]);
+
   return (
-    <div className="@container/print flex flex-col gap-4">
+    <div className="@container/print flex flex-col gap-4 text-slate-900">
+      {/* ─── Role Scope & Inheritance Banner ─────────────────────────────── */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${scopeMeta.badgeClass}`}>
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{scopeMeta.title}</span>
+          </span>
+          {activeSourceLabel && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+              <Layers className="h-3 w-3" aria-hidden="true" />
+              <span>{activeSourceLabel}</span>
+            </span>
+          )}
+          <span className="text-xs text-slate-500">{scopeMeta.subtitle}</span>
+          {isLoadingBundle && <span className="text-[11px] font-medium text-slate-400">Syncing…</span>}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {roleScope === 'OWNER' && (
+            <div className="flex items-center gap-1.5">
+              <Building2 className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+              <SettingsSelect
+                aria-label="Target firm scope"
+                value={selectedOwnerFirmId}
+                onChange={(e) => {
+                  if (isDirty && !window.confirm('Discard unsaved print changes and switch target firm?')) return;
+                  dirtyRef.current = false;
+                  setSelectedOwnerFirmId(e.target.value);
+                }}
+                className="max-w-[16rem]"
+              >
+                <option value="">Owner Default (All My Firms)</option>
+                {ownerFirms.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}{f.organizationName ? ` (${f.organizationName})` : ''}{f.hasFirmOverride ? ' • Customized' : ''}
+                  </option>
+                ))}
+              </SettingsSelect>
+            </div>
+          )}
+
+          <SettingsButton
+            size="sm"
+            variant="danger"
+            icon={RotateCcw}
+            onClick={handleResetScopeToDefault}
+            disabled={isResetting || isSaving}
+            title={scopeMeta.resetLabel}
+          >
+            {isResetting ? 'Resetting...' : scopeMeta.resetLabel}
+          </SettingsButton>
+        </div>
+      </div>
+
       {/* ─── Control card: printer type, editing scope, save ─────────────── */}
       <SettingsSectionCard className="no-print" bodyClassName="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -331,7 +570,7 @@ export default function PrintSettingsTab({
             <div className="tz-form tz-scroll @container/editor min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
               {activeSection === 'general' && <GeneralPrintSection config={currentEditingConfig} onChange={handleConfigChange} />}
               {activeSection === 'page_setup' && <PageSetupSection config={currentEditingConfig} onChange={handleConfigChange} />}
-              {activeSection === 'layout' && <DocumentLayoutSection config={currentEditingConfig} onChange={handleConfigChange} />}
+              {activeSection === 'layout' && <DocumentLayoutSection config={currentEditingConfig} onChange={handleConfigChange} templatesList={templatesList} />}
               {activeSection === 'columns' && (
                 <ColumnCustomizationSection config={currentEditingConfig} onChange={handleConfigChange} onRestoreDefaults={handleRestoreDefaultColumns} />
               )}
@@ -347,8 +586,14 @@ export default function PrintSettingsTab({
           </section>
 
           {/* Live document preview */}
-          <div className="min-w-0 @4xl/print:max-h-[82vh]">
-            <PrintDocumentPreview draft={draft.regular} selectedDocType={selectedDocType} onSelectDocType={setSelectedDocType} showNotification={showNotification} />
+          <div className="min-w-0 @4xl/print:h-[82vh] @4xl/print:max-h-[82vh]">
+            <PrintDocumentPreview
+              draft={draft.regular}
+              selectedDocType={selectedDocType}
+              onSelectDocType={setSelectedDocType}
+              showNotification={showNotification}
+              useSampleOnly={roleScope !== 'USER'}
+            />
           </div>
         </div>
       )}

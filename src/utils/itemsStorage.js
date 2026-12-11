@@ -6,9 +6,11 @@
  */
 
 import api, { authStore } from '../services/api';
+import { getBootstrapSyncPromise, waitForBootstrapSync } from '../services/bootstrapSyncCoordinator';
 import { isDateInRange } from './dateUtils';
 import { fetchAllPages } from './paginationUtils';
 import { formatGstinInput } from './validationUtils';
+import { warnUnlessExpected } from './logger';
 
 // --- IN-MEMORY DEFAULT DATA (STRICTLY EMPTY INITIAL STATE) ---
 
@@ -335,13 +337,15 @@ export function mapFrontendItemToBackend(p) {
 }
 
 let lastItemsSyncTime = 0;
+let hasBootstrappedItems = false;
 
 export function invalidateItemsCache() {
   lastItemsSyncTime = 0;
+  hasBootstrappedItems = false;
 }
 
-function emitItemsUpdate(key, data) {
-  if (key !== 'all') {
+function emitItemsUpdate(key, data, { preserveCache = false } = {}) {
+  if (key !== 'all' && !preserveCache) {
     lastItemsSyncTime = 0;
   }
   if (typeof window !== 'undefined') {
@@ -400,7 +404,7 @@ export const itemsStorage = {
         inMemoryGodowns = deduplicateGodowns(data.godowns);
       }
     }
-    if (Array.isArray(items) && items.length > 0) {
+    if (Array.isArray(items)) {
       const catById = new Map(inMemoryCategories.filter((c) => c?.id != null).map((c) => [String(c.id), c.name]));
       const unitById = new Map(inMemoryUnits.filter((u) => u?.id != null).map((u) => [String(u.id), u.shortName || u.fullName]));
       const enrichBootstrapItem = (item) => {
@@ -417,11 +421,12 @@ export const itemsStorage = {
       inMemoryProducts = items.filter((i) => i.type !== 'SERVICE').map(enrichBootstrapItem).map(mapBackendItemToFrontend);
       inMemoryServices = items.filter((i) => i.type === 'SERVICE').map(enrichBootstrapItem).map(mapBackendItemToFrontend);
     }
+    hasBootstrappedItems = true;
     lastItemsSyncTime = Date.now();
-    this.emitUpdate();
+    this.emitUpdate(true);
   },
 
-  emitUpdate() {
+  emitUpdate(preserveCache = false) {
     emitItemsUpdate('all', {
       products: inMemoryProducts,
       services: inMemoryServices,
@@ -430,16 +435,19 @@ export const itemsStorage = {
       godowns: inMemoryGodowns,
       godownTransfers: inMemoryGodownTransfers,
       transactions: inMemoryTransactions,
-    });
-    emitItemsUpdate('products', inMemoryProducts);
-    emitItemsUpdate('services', inMemoryServices);
+    }, { preserveCache });
+    emitItemsUpdate('products', inMemoryProducts, { preserveCache });
+    emitItemsUpdate('services', inMemoryServices, { preserveCache });
   },
 
   /**
    * Syncs all items, categories, units, godowns, and transfers from the backend API into reactive memory.
    */
   async syncFromBackend() {
-    if (Date.now() - lastItemsSyncTime < 10000 && (inMemoryProducts.length > 0 || inMemoryServices.length > 0)) {
+    if (getBootstrapSyncPromise()) {
+      await waitForBootstrapSync();
+    }
+    if (Date.now() - lastItemsSyncTime < 10000 && (hasBootstrappedItems || inMemoryProducts.length > 0 || inMemoryServices.length > 0)) {
       return {
         products: inMemoryProducts,
         services: inMemoryServices,
@@ -559,7 +567,7 @@ export const itemsStorage = {
             inMemoryGodowns = [...DEFAULT_GODOWNS];
           }
         } else {
-          console.warn('[itemsStorage] Failed to sync godowns:', godownResult.reason?.message || godownResult.reason);
+          warnUnlessExpected('[itemsStorage] Failed to sync godowns:', godownResult.reason?.message || godownResult.reason);
           if (!inMemoryGodowns || inMemoryGodowns.length === 0) {
             inMemoryGodowns = [...DEFAULT_GODOWNS];
           }
@@ -572,7 +580,7 @@ export const itemsStorage = {
             inMemoryGodownTransfers = transfers;
           }
         } else {
-          console.warn('[itemsStorage] Failed to sync stock transfers:', transferResult.reason?.message || transferResult.reason);
+          warnUnlessExpected('[itemsStorage] Failed to sync stock transfers:', transferResult.reason?.message || transferResult.reason);
         }
 
         lastItemsSyncTime = Date.now();
@@ -587,7 +595,7 @@ export const itemsStorage = {
           godownTransfers: inMemoryGodownTransfers,
           transactions: inMemoryTransactions,
         });
-        emitItemsUpdate('godowns', inMemoryGodowns);
+        emitItemsUpdate('godowns', inMemoryGodowns, { preserveCache: true });
       } catch (err) {
         if (err?.data?.code === 'FIRM_NOT_ALLOWED' || err?.message?.includes('Firm does not belong')) {
           authStore.setBusinessId(null);
@@ -959,7 +967,7 @@ export const itemsStorage = {
         return merged;
       }
     } catch (err) {
-      console.warn('[itemsStorage] Failed to fetch stock history:', err);
+      warnUnlessExpected('[itemsStorage] Failed to fetch stock history:', err);
     }
     return inMemoryTransactions[productId] || [];
   },
@@ -1566,7 +1574,7 @@ export const itemsStorage = {
         if (res?.id) {
           updatedGodown.id = res.id;
           inMemoryGodowns = deduplicateGodowns(inMemoryGodowns);
-          emitItemsUpdate('godowns', inMemoryGodowns);
+          emitItemsUpdate('godowns', inMemoryGodowns, { preserveCache: true });
         }
       } catch (err) {
         console.warn('[itemsStorage] Async godown create failed:', err);
@@ -1878,6 +1886,7 @@ if (typeof window !== 'undefined') {
     itemsFirmEpoch += 1;
     itemsSyncInFlight = null;
     lastItemsSyncTime = 0;
+    hasBootstrappedItems = false;
     inMemoryProducts = [];
     inMemoryServices = [];
     inMemoryCategories = [];
@@ -1889,13 +1898,6 @@ if (typeof window !== 'undefined') {
     itemsStorage.emitUpdate();
     itemsStorage.syncFromBackend().catch(() => {});
   });
-
-  // Auto-sync items and godowns on load in browser environment if authenticated
-  setTimeout(() => {
-    if (authStore?.getToken?.() && !authStore?.shouldSkipFirmSync?.()) {
-      itemsStorage.syncFromBackend().catch(() => {});
-    }
-  }, 100);
 }
 
 export default itemsStorage;

@@ -99,15 +99,16 @@ export default function TablePrintOptionsModal({
     if (totalAmount !== undefined && totalAmount !== null) {
       return Number(totalAmount);
     }
+    if (!isOpen) return 0; // nothing is shown while closed; a busy list has 13k+ rows
     return records.reduce((sum, row) => {
       const val = row.total ?? row.totalAmount ?? row.amount ?? 0;
       return sum + Number(val || 0);
     }, 0);
-  }, [records, totalAmount]);
+  }, [records, totalAmount, isOpen]);
 
   // Compute visual trend points from real records
   const trendPrediction = useMemo(() => {
-    if (!records || records.length === 0) return null;
+    if (!isOpen || !records || records.length === 0) return null;
     const valid = records
       .map((r, i) => {
         let label = r.date ? String(r.date).split(',')[0].trim() : `Inv #${i + 1}`;
@@ -140,7 +141,7 @@ export default function TablePrintOptionsModal({
       avg,
       maxAmt,
     };
-  }, [records]);
+  }, [records, isOpen]);
 
   // Clean SVG vector chart generator for print & PDF
   const generateTrendChartSvg = (trend, width = 640, height = 170) => {
@@ -260,8 +261,9 @@ export default function TablePrintOptionsModal({
   };
 
   /** The list as a report document: printed, previewed and saved with the firm's print settings. */
+  // Built only while the dialog is open: closed, it is mounted under every list page (13k+ rows on a busy firm).
   const reportDoc = useMemo(
-    () => ({
+    () => (!isOpen ? null : {
       ...tableDocument({
         title: reportTitle,
         columns: visibleColumns.map(({ label, align }) => ({ label, align })),
@@ -271,7 +273,7 @@ export default function TablePrintOptionsModal({
       }),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [reportTitle, visibleColumns, records, totalSaleAmount, showTrendChart, trendPrediction, pageOrientation],
+    [isOpen, reportTitle, visibleColumns, records, totalSaleAmount, showTrendChart, trendPrediction, pageOrientation],
   );
   const printing = useMemo(() => ({ orientation: pageOrientation === 'landscape' ? 'Landscape' : 'Portrait' }), [pageOrientation]);
   const [layout, setLayout] = useState(null);

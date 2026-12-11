@@ -41,7 +41,7 @@ export default function BillWiseProfitReportView() {
   };
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
-  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+  const [, setIsDatePickerOpen] = useState(false);
   const datePickerRef = useRef(null);
 
   // Database & live storage states
@@ -97,7 +97,7 @@ export default function BillWiseProfitReportView() {
         if (active) {
           setDbInvoices(list.map(mapBackendTransactionToFrontend).filter(Boolean));
         }
-      } catch (e) {
+      } catch  {
         // Fallback gracefully to live local storage
       } finally {
         if (active) setIsLoading(false);

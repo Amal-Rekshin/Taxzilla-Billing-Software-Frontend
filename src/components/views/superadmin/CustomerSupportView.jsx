@@ -24,6 +24,7 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
 import api from '../../../services/api';
 import PageSectionHeader from '../../common/PageSectionHeader';
+import { warnUnlessExpected } from '../../../utils/logger';
 
 const CATEGORIES = [
   { value: 'LOGIN', label: 'Login & Authentication' },
@@ -164,7 +165,7 @@ export default function CustomerSupportView() {
   const [selectedTicketId, setSelectedTicketId] = useState(null);
   const [ticketDetail, setTicketDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState(null);
+  const [, setDetailError] = useState(null);
 
   // Message composer
   const [composerBody, setComposerBody] = useState('');
@@ -188,7 +189,7 @@ export default function CustomerSupportView() {
           setSuperAdminsList(res?.content || []);
         })
         .catch((err) => {
-          console.warn('[CustomerSupportView] Failed to fetch super admins for assignment:', err);
+          warnUnlessExpected('[CustomerSupportView] Failed to fetch super admins for assignment:', err);
         });
     }
   }, [isOwner]);
@@ -375,17 +376,6 @@ export default function CustomerSupportView() {
     }
   };
 
-  const handleAssignMe = async () => {
-    if (!selectedTicketId) return;
-    try {
-      await api.super.tickets.assignMe(selectedTicketId);
-      await loadDetail(selectedTicketId);
-      await fetchStats();
-      await fetchTickets();
-    } catch (err) {
-      alert('Failed to assign ticket: ' + (err?.message || 'Error'));
-    }
-  };
 
   const handleDownloadAttachment = async (attachment) => {
     if (!selectedTicketId) return;

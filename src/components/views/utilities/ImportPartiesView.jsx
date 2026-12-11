@@ -79,7 +79,7 @@ export default function ImportPartiesView({ onNavigateBack }) {
       return result;
     };
 
-    const headerLine = parseCSVLine(lines[0]);
+    const _headerLine = parseCSVLine(lines[0]);
     
     // Map column names to keys
     const dataRows = [];
@@ -124,7 +124,7 @@ export default function ImportPartiesView({ onNavigateBack }) {
         }
         setParsedParties(parsed);
         setCurrentStep('preview');
-      } catch (err) {
+      } catch  {
         // Fallback for mock demo if binary xlsx is uploaded
         const mockRows = [
           {
@@ -279,7 +279,7 @@ export default function ImportPartiesView({ onNavigateBack }) {
   };
 
   return (
-    <div className="min-h-screen bg-white flex flex-col font-sans text-slate-800 selection:bg-[#753c8d] selection:text-white">
+    <div className="min-h-full bg-white flex flex-col font-sans text-slate-800 selection:bg-[#753c8d] selection:text-white">
       {/* Top Bar Header */}
       <div className="px-3 sm:px-6 pt-3 shrink-0">
       <PageSectionHeader
@@ -291,7 +291,7 @@ export default function ImportPartiesView({ onNavigateBack }) {
 
       {/* Main Content Body */}
       {currentStep === 'upload' && (
-        <div className="flex-1 max-w-6xl mx-auto w-full p-8 flex flex-col justify-center">
+        <div className="flex-1 w-full p-8 flex flex-col justify-center">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-10 items-stretch min-h-[460px]">
             
             {/* Left Side - Download Template */}

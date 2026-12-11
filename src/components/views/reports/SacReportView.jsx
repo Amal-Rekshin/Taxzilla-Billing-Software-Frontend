@@ -33,7 +33,7 @@ export default function SacReportView() {
 
   // Database & live sync states
   const [dbInvoices, setDbInvoices] = useState([]);
-  const [dbProducts, setDbProducts] = useState([]);
+  const [, setDbProducts] = useState([]);
   const [storageTick, setStorageTick] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -121,7 +121,7 @@ export default function SacReportView() {
       const invoiceType = inv.invoiceType || (inv.gstin ? 'B2B Invoice' : 'Sales Invoice');
       const rows = inv.items || inv.rows || [];
 
-      rows.forEach((r, idx) => {
+      rows.forEach((r) => {
         // SAC is identified by starting with '99' or explicit sac field or service item
         const rawCode = String(r.sac || r.hsnSac || r.hsn || '').trim();
         const isExplicitSac = rawCode.startsWith('99') || r.sac || r.isService;

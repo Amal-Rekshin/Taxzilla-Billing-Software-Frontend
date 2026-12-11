@@ -275,9 +275,18 @@ const metaBlock = (model) => (model.meta.length
 
 const partyBlock = (model, config) => (model.parties.length
   ? `<div class="pt${config.billingShippingLayout === 'stacked' ? ' stacked' : ''}">${model.parties.map((p) =>
-      `<div><p class="lbl">${esc(p.label)}</p>${p.name ? `<p class="nm">${esc(p.name)}</p>` : ''}${p.address ? `<p class="muted">${escapeLines(p.address)}</p>` : ''}${p.lines.map((l) => `<p class="muted">${esc(l)}</p>`).join('')}</div>`).join('')}</div>` : '');
+      `<div><p class="lbl">${esc(p.label)}</p>${p.name ? `<p class="nm">${esc(p.name)}</p>` : ''}${p.address ? `<p class="muted">${escapeLines(p.address)}</p>` : ''}${p.lines.map(partyLineHtml).join('')}</div>`).join('')}</div>` : '');
 
 const TOTAL_SWITCH = { taxable: 'showTaxable', discount: 'showDiscount', cgst: 'showCgst', sgst: 'showSgst', igst: 'showIgst', roundOff: 'showRoundOff', total: 'showGrandTotal', received: 'showReceived', balance: 'showBalance' };
+const SUPPLY_PREFIX = 'Place of supply: ';
+/** A party line; the place of supply carries a test hook on its value (the printed text is unchanged). */
+function partyLineHtml(l) {
+  if (typeof l === 'string' && l.startsWith(SUPPLY_PREFIX)) {
+    return `<p class="muted">${esc(SUPPLY_PREFIX)}<span data-testid="place-of-supply">${esc(l.slice(SUPPLY_PREFIX.length))}</span></p>`;
+  }
+  return `<p class="muted">${esc(l)}</p>`;
+}
+
 /** Totals the configuration shows. CGST and SGST share one switch in Settings → Print. */
 export function visibleTotals(model, config) {
   return model.totals.filter((t) => {
@@ -300,7 +309,7 @@ function hsnBlock(model, config) {
 function summaryBlock(model, config) {
   const totals = visibleTotals(model, config);
   const rows = totals.map((t) =>
-    `<div class="row${t.id === 'total' ? ' gt' : t.strong ? ' due' : ''}" data-total="${t.id}"><span>${esc(t.label)}</span><span>${t.id === 'discount' && model.kind === 'items' ? '- ' : ''}${money(t.value, config)}</span></div>`).join('');
+    `<div class="row${t.id === 'total' ? ' gt' : t.strong ? ' due' : ''}" data-total="${t.id}" data-testid="summary-${t.id}"><span>${esc(t.label)}</span><span>${t.id === 'discount' && model.kind === 'items' ? '- ' : ''}${money(t.value, config)}</span></div>`).join('');
   const left = [
     hsnBlock(model, config),
     model.gstWarning ? `<p class="warn" data-testid="gst-warning">${esc(model.gstWarning)}</p>` : '',
@@ -323,7 +332,7 @@ function bankBlock(model, config) {
 
 function signatureBlock(model, config) {
   const parts = [];
-  if (config.showReceiverSignature || model.receiver) {
+  if (config.showReceiverSignature === true || (config.showReceiverSignature !== false && model.receiver)) {
     parts.push(`<div><div class="sp"></div><p class="ln">${esc(config.receiverSignatureLabel || 'Receiver Signature')}</p></div>`);
   }
   if (config.showAuthorizedSignature !== false) {

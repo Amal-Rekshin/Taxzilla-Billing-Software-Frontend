@@ -1,9 +1,9 @@
-import { Maximize2, Minimize2, Printer, ZoomIn, ZoomOut } from 'lucide-react';
+import { Download, Maximize2, Minimize2, Printer, ZoomIn, ZoomOut } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import DocumentPages from '../../../../documents/DocumentPages';
-import { layoutLoaded, layoutReport, loadDocument, printLayout, quickReport } from '../../../../documents/documentService';
+import { downloadDocumentPdf, downloadReportPdf, layoutCopies, layoutReport, loadDocument, printLayout, quickReport } from '../../../../documents/documentService';
 import { documentTypeOf } from '../../../../documents/documentTypes';
-import { ALL_PRINTABLE_DOCUMENTS } from '../../../../utils/printConfigurationResolver';
+import { ALL_PRINTABLE_DOCUMENTS, resolveEffectivePrintConfig } from '../../../../utils/printConfigurationResolver';
 import { getActiveFirmId } from '../../../../utils/settingsStorage';
 import { latestRecord, sampleRecord, sampleReport } from './previewRecords';
 
@@ -11,7 +11,7 @@ import { latestRecord, sampleRecord, sampleReport } from './previewRecords';
  * The designer's preview: the same pages Print and PDF produce, drawn with the settings being edited (`draft`).
  * Without a draft the saved settings are shown. `config` overrides both with one ready configuration.
  */
-export default function PrintDocumentPreview({ draft = null, config = null, selectedDocType = 'sale', onSelectDocType, showNotification }) {
+export default function PrintDocumentPreview({ draft = null, config = null, selectedDocType = 'sale', onSelectDocType, showNotification, useSampleOnly = false }) {
   const [zoom, setZoom] = useState(100);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [loaded, setLoaded] = useState({});
@@ -21,8 +21,14 @@ export default function PrintDocumentPreview({ draft = null, config = null, sele
 
   const meta = ALL_PRINTABLE_DOCUMENTS.find((d) => d.key === selectedDocType) || ALL_PRINTABLE_DOCUMENTS[0];
   const isReport = documentTypeOf(selectedDocType).kind === 'report';
+  const effectiveConfig = useMemo(
+    () => config || resolveEffectivePrintConfig(selectedDocType, firmId, draft),
+    [config, selectedDocType, firmId, draft]
+  );
+  const isDownloadDefault = !isReport && effectiveConfig?.defaultAction === 'download';
+  const copyCount = isReport ? 1 : Math.min(10, Math.max(1, Number(effectiveConfig?.printCopies) || 1));
 
-  const row = useMemo(() => (isReport ? null : latestRecord(selectedDocType)), [isReport, selectedDocType, firmId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const row = useMemo(() => (isReport || useSampleOnly ? null : latestRecord(selectedDocType)), [isReport, useSampleOnly, selectedDocType, firmId]); // eslint-disable-line react-hooks/exhaustive-deps
   const sample = useMemo(() => (isReport ? null : sampleRecord(selectedDocType)), [isReport, selectedDocType]);
 
   useEffect(() => {
@@ -56,9 +62,28 @@ export default function PrintDocumentPreview({ draft = null, config = null, sele
   }, [reportDoc, quick, draft, config]);
   const reportLayout = reportPages.quick === quick ? reportPages.layout : quick;
 
-  const handlePrint = async () => {
+  const handleDownloadPdf = async () => {
     try {
-      const job = isReport ? await layoutReport(reportDoc, { draft, config }) : await layoutLoaded(record, selectedDocType, { printer: 'regular', draft, config });
+      if (isReport) {
+        await downloadReportPdf(reportDoc, { draft, config });
+      } else {
+        await downloadDocumentPdf(record, selectedDocType, { printer: 'regular', draft, config });
+      }
+      showNotification?.('PDF downloaded using current print settings');
+    } catch (err) {
+      showNotification?.(`The PDF could not be generated: ${err?.message || 'unknown error'}`);
+    }
+  };
+
+  const handlePrint = async () => {
+    if (isDownloadDefault) {
+      await handleDownloadPdf();
+      return;
+    }
+    try {
+      const job = isReport
+        ? await layoutReport(reportDoc, { draft, config })
+        : await layoutCopies(record, selectedDocType, { printer: 'regular', draft, config });
       await printLayout(job.layout);
       showNotification?.('Sent document to printer dialog');
     } catch (err) {
@@ -87,6 +112,7 @@ export default function PrintDocumentPreview({ draft = null, config = null, sele
           <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${isReport || isSample ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'}`}>
             {isReport || isSample ? 'Sample data' : 'Your latest document'}
           </span>
+          {copyCount > 1 && <span className="text-[10px] text-slate-300">{copyCount} copies</span>}
           {pageCount > 1 && <span className="text-[10px] text-slate-300">{pageCount} pages</span>}
         </div>
 
@@ -97,9 +123,18 @@ export default function PrintDocumentPreview({ draft = null, config = null, sele
             <button type="button" onClick={() => changeZoom(10)} className="p-1 text-slate-300 hover:text-white cursor-pointer" title="Zoom In"><ZoomIn className="w-3.5 h-3.5" /></button>
             <button type="button" onClick={() => setZoom(100)} className="text-[10px] text-slate-400 hover:text-white ml-1 border-l border-slate-600 pl-1 cursor-pointer">Reset</button>
           </div>
-          <button type="button" onClick={handlePrint} className="flex items-center gap-1.5 bg-theme-purple hover:bg-theme-purple-light text-white px-2.5 py-1 rounded text-xs font-bold cursor-pointer">
+          <button type="button" onClick={handleDownloadPdf} className="flex items-center gap-1.5 bg-slate-700 hover:bg-slate-600 text-white border border-slate-500 px-2.5 py-1 rounded text-xs font-bold cursor-pointer" title="Download PDF with current print settings">
+            <Download className="w-3.5 h-3.5" />
+            <span>Download PDF</span>
+          </button>
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="flex items-center gap-1.5 bg-theme-purple hover:bg-theme-purple-light text-white px-2.5 py-1 rounded text-xs font-bold cursor-pointer"
+            title={isDownloadDefault ? 'Directly Download PDF (Default Print Action)' : 'Open Browser Print Dialog'}
+          >
             <Printer className="w-3.5 h-3.5" />
-            <span>Test Print</span>
+            <span>{isDownloadDefault ? 'Test Print (PDF)' : 'Test Print'}</span>
           </button>
           <button type="button" onClick={() => setIsFullscreen(!isFullscreen)} className="p-1.5 hover:bg-slate-700 rounded text-slate-300 hover:text-white cursor-pointer" title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Preview'}>
             {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -111,7 +146,7 @@ export default function PrintDocumentPreview({ draft = null, config = null, sele
         <div style={{ width: `${zoom}%`, margin: '0 auto' }}>
           {isReport
             ? <DocumentPages layout={reportLayout} onLayout={setLayout} />
-            : <DocumentPages record={record} type={selectedDocType} printer="regular" draft={draft} config={config} onLayout={setLayout} />}
+            : <DocumentPages record={record} type={selectedDocType} printer="regular" draft={draft} config={config} showCopies={true} onLayout={setLayout} />}
         </div>
       </div>
     </div>

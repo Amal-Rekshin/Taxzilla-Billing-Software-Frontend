@@ -257,5 +257,50 @@ describe('Phase 4: Developer Monitoring Views', () => {
     await act(async () => { root.unmount(); });
     container.remove();
   });
+
+  it('downsamples large telemetry payloads to prevent chart freeze and omits dense point dots', async () => {
+    vi.spyOn(api.dev.system, 'health').mockResolvedValue({
+      overallStatus: 'UP',
+      checkedAt: '2026-12-10T10:00:00Z',
+    });
+
+    const denseSeries = Array.from({ length: 600 }, (_, i) => ({
+      createdAt: new Date(Date.UTC(2026, 11, 3, 0, i * 5)).toISOString(),
+      requestsPerMinute: 4.5,
+      p95LatencyMs: i === 250 ? 240 : 12,
+      jvmMemoryUsedMb: 185,
+      errorRate: i === 250 ? 96.4 : 0.2,
+    }));
+
+    vi.spyOn(api.dev, 'metrics').mockResolvedValue({
+      range: '7d',
+      bucketSeconds: 3600,
+      summary: { uptime: '4h 10m', p95LatencyMs: 12, errorRate: 0.2, requestsPerMinute: 4.5, usersOnline: 1 },
+      series: denseSeries,
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <DeveloperHealthView />
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+
+    expect(container.textContent).toContain('(150 pts)');
+    expect(container.textContent).toContain('Peak errors preserved');
+    expect(container.querySelectorAll('.recharts-area-dots circle').length).toBe(0);
+
+    await act(async () => { root.unmount(); });
+    container.remove();
+  });
 });
 

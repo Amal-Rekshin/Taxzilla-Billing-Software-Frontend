@@ -19,6 +19,7 @@ const CODE_TO_MESSAGE = {
   FOREIGN_KEY_CONFLICT: "This record is being used elsewhere and cannot be deleted.",
   VALIDATION_FAILED: "Please check the highlighted fields.",
   INVALID_CREDENTIALS: "Invalid email or password. Please verify your credentials and try again.",
+  IP_NOT_ALLOWED: "Access denied from your IP address. Your current IP is not in the allowed IP list.",
   INSUFFICIENT_STOCK: "Not enough stock available for this sale.",
   SUBSCRIPTION_EXPIRED: "Your plan has expired. Renew your plan to continue.",
   ORG_EXPIRED_READ_ONLY: "Your current plan does not allow editing. Please choose a plan to continue using all features.",
@@ -123,6 +124,13 @@ export function getUserFriendlyErrorMessage(err, fallback = "Something went wron
 
   // 1. Check for structured code in backend error response DTO
   const code = err.data?.code || err.response?.data?.code || err.code;
+  if (code === 'IP_NOT_ALLOWED') {
+    const detailedMsg = err.data?.message || err.response?.data?.message || err.message;
+    if (detailedMsg && typeof detailedMsg === 'string' && !isTechnicalString(detailedMsg)) {
+      return detailedMsg;
+    }
+    return CODE_TO_MESSAGE.IP_NOT_ALLOWED;
+  }
   if (code && CODE_TO_MESSAGE[code]) {
     return CODE_TO_MESSAGE[code];
   }

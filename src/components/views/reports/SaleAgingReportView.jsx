@@ -144,13 +144,6 @@ export default function SaleAgingReportView() {
   }, [agingData, colFilters, sortItems]);
 
   // Aging Legend & Categories dynamically calculated from filtered data
-  const agingCategories = useMemo(() => [
-    { label: 'Current', count: filteredData.filter((r) => r.current > 0).length, color: '#84cc16' },
-    { label: '1-30 Days', count: filteredData.filter((r) => r.days1_30 > 0).length, color: '#eab308' },
-    { label: '31-45 Days', count: filteredData.filter((r) => r.days31_45 > 0).length, color: '#0284c7' },
-    { label: '46-60 Days', count: filteredData.filter((r) => r.days46_60 > 0).length, color: '#c084fc' },
-    { label: 'Over 60 Days', count: filteredData.filter((r) => r.over60 > 0).length, color: '#fb923c' },
-  ], [filteredData]);
 
   // Totals
   const totals = useMemo(() => {

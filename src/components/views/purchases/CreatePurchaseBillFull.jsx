@@ -241,7 +241,6 @@ function CreatePurchaseBillFull({ onClose, onSave, editData = null }) {
     billDiscountAmount = '',
     taxType = 'None',
     roundOff = true,
-    roundOffValue = '',
     terms = '',
     showTermsInput = false,
     showDescriptionInput = false,
@@ -255,7 +254,6 @@ function CreatePurchaseBillFull({ onClose, onSave, editData = null }) {
   } = currentTab;
 
   // Setters routing to current active tab
-  const setPartyName = (val) => updateCurrentTab({ partyName: val });
   const setPhoneNo = (val) => updateCurrentTab({ phoneNo: val });
   const setBillingAddress = (val) => updateCurrentTab({ billingAddress: val });
   const setShippingAddress = (val) => updateCurrentTab({ shippingAddress: val });
@@ -296,7 +294,6 @@ function CreatePurchaseBillFull({ onClose, onSave, editData = null }) {
   const setTaxType = (val) => updateCurrentTab({ taxType: val });
   const setRoundOff = (val) =>
     updateCurrentTab({ roundOff: typeof val === 'function' ? val(roundOff) : val });
-  const setRoundOffValue = (val) => updateCurrentTab({ roundOffValue: val });
   const setTerms = (val) => updateCurrentTab({ terms: val });
   const setShowTermsInput = (val) =>
     updateCurrentTab({ showTermsInput: typeof val === 'function' ? val(showTermsInput) : val });
@@ -349,22 +346,12 @@ function CreatePurchaseBillFull({ onClose, onSave, editData = null }) {
   });
 
   const [showCalculator, setShowCalculator] = useState(false);
-  const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
-  const [pendingNewItemRowId, setPendingNewItemRowId] = useState(null);
-  const [pendingNewItemName, setPendingNewItemName] = useState('');
 
   // Column Customization Dropdown State 
   const [showColumnDropdown, setShowColumnDropdown] = useState(false);
-  const [columnDropdownRect, setColumnDropdownRect] = useState(null);
+  const [, setColumnDropdownRect] = useState(null);
   const columnDropdownRef = useRef(null);
   const columnButtonRef = useRef(null);
-  const [visibleColumns, setVisibleColumns] = useState({
-    itemCategory: true,
-    itemCode: false,
-    hsnSac: true,
-    description: false,
-    discount: true,
-  });
 
   // Auto-close column customization dropdown or update position on scroll/resize
   useEffect(() => {
@@ -396,8 +383,6 @@ function CreatePurchaseBillFull({ onClose, onSave, editData = null }) {
   }, [showColumnDropdown]);
 
   // Fast Lightning Entry row state
-  const [fastEntryItem, setFastEntryItem] = useState('');
-  const [fastEntryCategory, setFastEntryCategory] = useState('ALL');
   const fastEntryInputRef = useRef(null);
 
   // Active item dropdown state for floating portal (prevents clipping by table overflow)
@@ -447,271 +432,10 @@ function CreatePurchaseBillFull({ onClose, onSave, editData = null }) {
   }, [activeItemDropdown]);
 
   // Row Management Handlers
-  const handleAddRow = () => {
-    const newRow = {
-      id: Date.now(),
-      category: 'ALL',
-      item: '',
-      itemCode: '',
-      hsn: '',
-      serialNo: '',
-      description: '',
-      count: '',
-      batchNo: '',
-      modelNo: '',
-      expDate: '',
-      mfgDate: '',
-      mrp: '',
-      size: '',
-      qty: '',
-      freeQty: '',
-      unit: 'NOS',
-      pricePerUnit: '',
-      priceWithoutTax: true,
-      discountPercent: '',
-      discountAmount: '',
-      taxPercent: 'Select',
-      taxAmount: '',
-      amount: ''
-    };
-    setRows([...rows, newRow]);
-  };
 
-  const handleRemoveRow = (id) => {
-    if (rows.length > 1) {
-      setRows(rows.filter(r => r.id !== id));
-    }
-  };
 
-  const handleSelectFastEntryItem = (itm) => {
-    setActiveItemDropdown(null);
-    setFastEntryItem('');
-    setRows((prev) => {
-      const updatedList = [...prev];
-      const emptyIndex = updatedList.findIndex((r) => !r.item || !r.item.trim());
 
-      const qty = 1;
-      const price = parseFloat(itm.purchasePrice) || 0;
-      const taxRate = getTaxRateNumber(itm.taxPercent);
-      const subtotal = qty * price;
-      const tax = (subtotal * taxRate) / 100;
-      const amt = (subtotal + tax).toFixed(2);
 
-      const populatedRow = {
-        category: itm.category || fastEntryCategory || 'ALL',
-        item: itm.name,
-        itemCode: itm.code || '',
-        hsn: itm.hsn || '',
-        serialNo: itm.code || '',
-        description: itm.description || itm.name || '',
-        count: (itm.count && itm.count !== '0') ? itm.count : (itm.stock !== undefined ? String(itm.stock) : ''),
-        batchNo: itm.batchNo || '',
-        modelNo: itm.modelNo || '',
-        expDate: itm.expDate || '',
-        mfgDate: itm.mfgDate || '',
-        mrp: itm.mrp ? String(itm.mrp) : '',
-        size: itm.size || '',
-        qty: qty,
-        freeQty: '',
-        unit: itm.unit || 'NOS',
-        pricePerUnit: String(itm.purchasePrice || '0'),
-        priceWithoutTax: true,
-        discountPercent: '',
-        discountAmount: '',
-        taxPercent: itm.taxPercent ? `GST@${itm.taxPercent}%` : 'Select',
-        taxAmount: tax ? tax.toFixed(2) : '0',
-        amount: amt,
-      };
-
-      const createBlankRow = (id) => ({
-        id,
-        category: 'ALL',
-        item: '',
-        itemCode: '',
-        hsn: '',
-        serialNo: '',
-        description: '',
-        count: '',
-        batchNo: '',
-        modelNo: '',
-        expDate: '',
-        mfgDate: '',
-        mrp: '',
-        size: '',
-        qty: '',
-        freeQty: '',
-        unit: 'NOS',
-        pricePerUnit: '',
-        priceWithoutTax: true,
-        discountPercent: '',
-        discountAmount: '',
-        taxPercent: 'Select',
-        taxAmount: '',
-        amount: '',
-      });
-
-      if (emptyIndex !== -1) {
-        updatedList[emptyIndex] = {
-          ...updatedList[emptyIndex],
-          ...populatedRow,
-        };
-        if (emptyIndex === updatedList.length - 1) {
-          const nextId = Math.max(...updatedList.map((r) => r.id), 0) + 1;
-          updatedList.push(createBlankRow(nextId));
-        }
-      } else {
-        const nextId = Math.max(...updatedList.map((r) => r.id), 0) + 1;
-        updatedList.push({
-          ...populatedRow,
-          id: nextId,
-        });
-        updatedList.push(createBlankRow(nextId + 1));
-      }
-
-      return updatedList;
-    });
-  };
-
-  const handleSelectItem = (rowId, itm) => {
-    setActiveItemDropdown(null);
-    setRows((prev) => {
-      const updatedList = prev.map((r) => {
-        if (r.id !== rowId) return r;
-        const qty = parseFloat(r.qty) || 1;
-        const rawPrice = (itm.purchasePrice && Number(itm.purchasePrice) > 0)
-          ? itm.purchasePrice
-          : (itm.salePrice || itm.salesPrice || itm.price || itm.purchasePrice || 0);
-        const price = parseFloat(rawPrice) || 0;
-        const discPct = parseFloat(r.discountPercent) || 0;
-        const disc = discPct ? (qty * price * discPct) / 100 : 0;
-        const taxRate = getTaxRateNumber(itm.taxPercent);
-        const subtotal = Math.max(0, qty * price - disc);
-        const tax = (subtotal * taxRate) / 100;
-        const amt = (subtotal + tax).toFixed(2);
-
-        const cat = itm.category || itm.itemCategory || r.itemCategory || r.category || 'General';
-        const hsnVal = itm.hsnSac || itm.sac || itm.hsn || r.hsnSac || r.hsn || '';
-        const discOnMrpVal = String(itm.discOnMrp ?? itm.discMrpSale ?? itm.discOnMrpSale ?? r.discOnMrp ?? '');
-        const countVal = (itm.count !== undefined && itm.count !== null && String(itm.count) !== '0') ? String(itm.count) : (r.count || '');
-        const mrpVal = itm.mrp !== undefined && itm.mrp !== null && String(itm.mrp) !== '' ? String(itm.mrp) : (r.mrp || '');
-        const isItemService = Boolean(itm.isService || itm.type === 'Service');
-
-        return {
-          ...r,
-          item: itm.name,
-          category: cat,
-          itemCategory: cat,
-          itemCode: itm.code || itm.itemCode || r.itemCode || '',
-          hsn: hsnVal,
-          hsnSac: hsnVal,
-          serialNo: itm.serialNo || '',
-          description: itm.description || itm.name || '',
-          count: countVal,
-          batchNo: itm.batchNo || '',
-          modelNo: itm.modelNo || '',
-          expDate: itm.expDate || '',
-          mfgDate: itm.mfgDate || '',
-          mrp: mrpVal,
-          discOnMrp: discOnMrpVal,
-          size: itm.size || '',
-          qty: qty,
-          unit: itm.unit || 'NOS',
-          pricePerUnit: String(price || '0'),
-          taxPercent: itm.taxPercent ? `GST@${itm.taxPercent}%` : 'Select',
-          taxAmount: tax ? tax.toFixed(2) : '0',
-          amount: amt,
-          isService: isItemService,
-        };
-      });
-
-      const currentIndex = updatedList.findIndex((r) => r.id === rowId);
-      const isLastRow = currentIndex === updatedList.length - 1;
-      const nextRow = !isLastRow ? updatedList[currentIndex + 1] : null;
-
-      if (isLastRow || (nextRow && nextRow.item.trim() !== '')) {
-        const nextId = Math.max(...updatedList.map((r) => r.id), 0) + 1;
-        updatedList.push({
-          id: nextId,
-          category: 'ALL',
-          item: '',
-          itemCode: '',
-          hsn: '',
-          serialNo: '',
-          description: '',
-          count: '',
-          batchNo: '',
-          modelNo: '',
-          expDate: '',
-          mfgDate: '',
-          mrp: '',
-          size: '',
-          qty: '',
-          freeQty: '',
-          unit: 'NOS',
-          pricePerUnit: '',
-          priceWithoutTax: true,
-          discountPercent: '',
-          discountAmount: '',
-          taxPercent: 'Select',
-          taxAmount: '',
-          amount: '',
-        });
-      }
-
-      return updatedList;
-    });
-  };
-
-  const handleRowChange = (id, field, value) => {
-    setRows(rows.map(r => {
-      if (String(r.id) !== String(id)) return r;
-      const updated = { ...r, [field]: value };
-      
-      const q = parseFloat(field === 'qty' ? value : updated.qty) || 0;
-      const p = parseFloat(field === 'pricePerUnit' ? value : updated.pricePerUnit) || 0;
-      const gross = q * p;
-
-      if (field === 'discountPercent') {
-        const dp = parseFloat(value);
-        if (!isNaN(dp) && dp > 0 && gross > 0) {
-          updated.discountAmount = ((gross * dp) / 100).toFixed(2);
-        } else if (value === '' || dp === 0) {
-          updated.discountAmount = '';
-        }
-      } else if (field === 'discountAmount') {
-        const da = parseFloat(value);
-        if (!isNaN(da) && da > 0 && gross > 0) {
-          updated.discountPercent = ((da / gross) * 100).toFixed(2);
-        } else if (value === '' || da === 0) {
-          updated.discountPercent = '';
-        }
-      }
-
-      let discAmt = 0;
-      if (field === 'discountAmount') {
-        discAmt = parseFloat(value) || 0;
-      } else if (field === 'discountPercent') {
-        discAmt = gross > 0 ? (gross * (parseFloat(value) || 0)) / 100 : 0;
-      } else if (updated.discountAmount) {
-        discAmt = parseFloat(updated.discountAmount) || 0;
-      } else if (updated.discountPercent) {
-        discAmt = gross > 0 ? (gross * (parseFloat(updated.discountPercent) || 0)) / 100 : 0;
-      }
-
-      const subtotal = Math.max(0, gross - discAmt);
-      const taxRate = getTaxRateNumber(updated.taxPercent);
-      const taxAmt = taxRate > 0 ? (subtotal * taxRate) / 100 : 0;
-
-      if (field !== 'taxAmount') {
-        updated.taxAmount = taxAmt > 0 ? taxAmt.toFixed(2) : '';
-      }
-      const finalAmt = subtotal + taxAmt;
-      if (field !== 'amount') {
-        updated.amount = finalAmt > 0 ? finalAmt.toFixed(2) : '';
-      }
-      return updated;
-    }));
-  };
 
   // Calculations
   const subTotal = rows.reduce((sum, r) => sum + (parseFloat(r.amount) || 0), 0);
@@ -817,6 +541,9 @@ function CreatePurchaseBillFull({ onClose, onSave, editData = null }) {
       attachedImages,
       attachedDocs,
       rows,
+      // Made from a purchase order: the server links the bill and marks the order converted (once).
+      ...(currentTab.isConversion && currentTab.sourceDocType === 'purchase-order' && currentTab.sourceDocId
+        ? { conversionSourceId: currentTab.sourceDocId } : {}),
     };
 
     savingRef.current = true;

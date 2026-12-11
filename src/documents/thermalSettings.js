@@ -1,4 +1,5 @@
 import { businessProfileService } from '../utils/businessProfile';
+import { getResolvedServerThermal } from '../utils/printConfigurationResolver';
 import settingsStorage, { getActiveFirmId } from '../utils/settingsStorage';
 
 // Thermal settings are stored per firm in the server-side 'thermal' namespace.
@@ -68,9 +69,10 @@ export const DEFAULT_THERMAL_SETTINGS = {
   termsText: 'Goods once sold cannot be returned without original receipt. Disputes subject to local jurisdiction.',
 };
 
-/** Effective thermal settings for a firm: defaults, then what the firm saved. */
+/** Effective thermal settings for a firm: defaults, then what the firm/user saved. */
 export function getThermalSettings(firmId = getActiveFirmId()) {
-  const saved = settingsStorage.getNamespace('thermal', null, firmId);
+  const serverSaved = getResolvedServerThermal(firmId);
+  const saved = serverSaved || settingsStorage.getNamespace('thermal', null, firmId);
   // The profile in memory is the active firm's; another firm's receipt is never filled from it.
   const profile = firmId === getActiveFirmId() ? businessProfileService.getProfile() || {} : {};
   const base = {

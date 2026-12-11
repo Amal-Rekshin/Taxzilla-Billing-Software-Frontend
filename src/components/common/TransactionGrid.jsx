@@ -9,8 +9,8 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { getCatalogItemsForGodown, getLiveCatalogItems, SHARED_CATALOG_ITEMS } from '../../data/catalogItems';
-import { COMMON_GST_RATES, useActiveGstRates } from '../../data/taxRates';
+import { getLiveCatalogItems, SHARED_CATALOG_ITEMS } from '../../data/catalogItems';
+import { useActiveGstRates } from '../../data/taxRates';
 import { getAvailableUnits, normalizeUnit } from '../../data/units';
 import { calculateRowValues, calculateVoucherTotals, createEmptyRow } from '../../hooks/useVoucherRows';
 import itemsStorage from '../../utils/itemsStorage';
@@ -24,6 +24,9 @@ import { ItemSelectPopup } from './MasterSelectPopup';
  * Reusable TransactionGrid Component
  * Supports Sale Invoice, Sale Order, Delivery Challan, Estimate, Proforma, and Purchase Bills
  */
+/** Item 11: the item picker lists at most this many matches; typing narrows the list. */
+const ITEM_PICKER_LIMIT = 200;
+
 export default function TransactionGrid(props) {
   // If voucherRows is passed, extract properties from it; otherwise use props directly
   const vr = props.voucherRows || {};
@@ -236,7 +239,6 @@ export default function TransactionGrid(props) {
               (itm) => (itm.code || itm.itemCode || '').trim().toLowerCase() === cleanCode
             );
             if (matched) {
-              const currentGodown = (target.godown || godown || 'Main Godown').replace(/^Godown:\s*/i, '').trim();
               const avail = matched.stockInGodown !== undefined ? matched.stockInGodown : (matched.stock !== undefined ? matched.stock : null);
               const wsNum = parseFloat(matched.wholesalePrice);
               const hasWs = !isNaN(wsNum) && wsNum > 0;
@@ -281,115 +283,7 @@ export default function TransactionGrid(props) {
   );
   const handleRowChange = props.handleRowChange || vr.handleRowChange || defaultHandleRowChange;
 
-  const getLiveRowStock = useCallback(
-    (row, rowIndex = -1) => {
-      if (!row || (!row.item && !row.itemCode)) {
-        return {
-          baseStock: null,
-          availableBeforeRow: null,
-          currentRowQty: 0,
-          remainingStock: null,
-          totalGridQty: 0,
-        };
-      }
 
-      const currentGodown = (row.godown || godown || 'Main Godown').replace(/^Godown:\s*/i, '').trim();
-      const catalog = getCatalogItemsForGodown(currentGodown, { onlyInStock: false });
-      const rowItemName = (row.item || '').trim().toLowerCase();
-      const rowItemCode = (row.itemCode || '').trim().toLowerCase();
-
-      const found = catalog.find((itm) => {
-        const itmName = (itm.name || '').trim().toLowerCase();
-        const itmCode = (itm.code || '').trim().toLowerCase();
-        return (
-          (rowItemCode && itmCode === rowItemCode) ||
-          (rowItemName && itmName === rowItemName) ||
-          (rowItemName && itmName && (itmName.startsWith(rowItemName) || rowItemName.startsWith(itmName)))
-        );
-      });
-
-      let baseStock = null;
-      if (found) {
-        const gStock = itemsStorage.getProductStock(found, currentGodown);
-        if (gStock !== null && gStock !== undefined && !isNaN(gStock)) {
-          baseStock = Number(gStock);
-        }
-      }
-      if (baseStock === null && props.getRowAvailableStock) {
-        const pVal = props.getRowAvailableStock(row);
-        if (pVal !== null && pVal !== undefined && !isNaN(pVal)) baseStock = Number(pVal);
-      }
-      if (baseStock === null && vr.getRowAvailableStock) {
-        const vVal = vr.getRowAvailableStock(row);
-        if (vVal !== null && vVal !== undefined && !isNaN(vVal)) baseStock = Number(vVal);
-      }
-      if (baseStock === null && row.availableStock !== undefined && row.availableStock !== null && !isNaN(row.availableStock)) {
-        baseStock = Number(row.availableStock);
-      }
-
-      if (baseStock === null) {
-        return {
-          baseStock: null,
-          availableBeforeRow: null,
-          currentRowQty: 0,
-          remainingStock: null,
-          totalGridQty: 0,
-        };
-      }
-
-      const currentRowQty = (parseFloat(row.qty) || 0) + (parseFloat(row.freeQty) || 0);
-      let priorQty = 0;
-      let totalGridQty = 0;
-      let foundCurrent = false;
-
-      rows.forEach((r, idx) => {
-        if (!r || (!r.item && !r.itemCode)) return;
-        const rName = (r.item || '').trim().toLowerCase();
-        const rCode = (r.itemCode || '').trim().toLowerCase();
-        const isSame =
-          (rowItemCode && rCode === rowItemCode) ||
-          (rowItemName && rName === rowItemName) ||
-          (rowItemName && rName && (rName.startsWith(rowItemName) || rowItemName.startsWith(rName)));
-
-        if (isSame) {
-          const q = (parseFloat(r.qty) || 0) + (parseFloat(r.freeQty) || 0);
-          totalGridQty += q;
-          const isThisRow = (rowIndex >= 0 && idx === rowIndex) ||
-            (row.id !== undefined && row.id !== null && String(r.id) === String(row.id));
-          if (isThisRow) {
-            foundCurrent = true;
-          } else if (!foundCurrent) {
-            priorQty += q;
-          }
-        }
-      });
-
-      const sign = isPurchase ? +1 : -1;
-      const availableBeforeRow = baseStock + (sign * priorQty);
-      const remainingStock = availableBeforeRow + (sign * currentRowQty);
-
-      return {
-        baseStock,
-        availableBeforeRow,
-        currentRowQty,
-        remainingStock,
-        totalGridQty,
-      };
-    },
-    [rows, godown, isPurchase, catalogVersion, props.getRowAvailableStock, vr.getRowAvailableStock]
-  );
-
-  const defaultGetRowAvailableStock = useCallback(
-    (row) => {
-      const info = getLiveRowStock(row);
-      if (info.baseStock !== null) {
-        return info.remainingStock;
-      }
-      return null;
-    },
-    [getLiveRowStock]
-  );
-  const getRowAvailableStock = defaultGetRowAvailableStock;
 
   const defaultAddRow = useCallback(() => {
     setRows((prev) => [...prev, createEmptyRow(Date.now(), priceTaxType)]);
@@ -429,7 +323,6 @@ export default function TransactionGrid(props) {
       setRows((prev) => {
         const updatedList = prev.map((r) => {
           if (String(r.id) !== String(rowId)) return r;
-          const currentGodown = (r.godown || godown || 'Main Godown').replace(/^Godown:\s*/i, '').trim();
           const avail = itm.stockInGodown !== undefined ? itm.stockInGodown : (itm.stock !== undefined ? itm.stock : null);
           let q = parseFloat(r.qty) || 1;
           let fq = parseFloat(r.freeQty) || 0;
@@ -802,7 +695,7 @@ export default function TransactionGrid(props) {
                       placeholder="Enter item name..."
                       onChange={(e) => handleRowChange?.(row.id, 'item', e.target.value)}
                       onFocus={(e) => {
-                        try { e.target.select(); } catch (_) {}
+                        try { e.target.select(); } catch  {}
                         const rect = e.target.getBoundingClientRect();
                         setActiveItemDropdown?.({ rowId: row.id, rect });
                       }}
@@ -863,11 +756,6 @@ export default function TransactionGrid(props) {
                 {gridSettings.countText && (
                   <td className="py-1 px-1 border-r border-slate-100 text-center min-w-[65px]">
                     {(() => {
-                      const c = parseFloat(row.count);
-                      const q = parseFloat(row.qty);
-                      const hasCount = !isNaN(c) && c > 0;
-                      const hasQty = !isNaN(q) && q > 0;
-                      const totalPieces = hasCount && hasQty ? (c * q) : (hasQty ? q : 0);
                       return (
                         <div className="flex flex-col items-center justify-center">
                           <input
@@ -1395,7 +1283,8 @@ export default function TransactionGrid(props) {
 
             const liveCatalog = itemsStorage.getLiveCatalogItems?.() || [];
             const sourceItems = combinedCatalogItems && combinedCatalogItems.length > 0 ? combinedCatalogItems : (liveCatalog.length > 0 ? liveCatalog : []);
-            const itemsWithGodownStock = sourceItems.map((itm) => {
+            // Item 11: stock is worked out only for the rows shown, not for the whole catalogue on every keystroke.
+            const withGodownStock = (itm) => {
               const rawStock = itemsStorage.getProductStock(itm, currentGodown);
               const baseStock = (rawStock !== null && rawStock !== undefined && !isNaN(rawStock))
                 ? Number(rawStock)
@@ -1436,15 +1325,15 @@ export default function TransactionGrid(props) {
                 stockInGodown: liveRemaining,
                 stockColor: liveRemaining > 0 ? 'text-emerald-600' : 'text-rose-500',
               };
-            });
+            };
 
             const selectedCat = (activeRow.itemCategory || activeRow.category || 'ALL').trim();
             const hasCategoryFilter = selectedCat && selectedCat.toUpperCase() !== 'ALL';
 
             // Filter by selected category first if specified (not 'ALL')
-            let categoryFilteredItems = itemsWithGodownStock;
+            let categoryFilteredItems = sourceItems;
             if (hasCategoryFilter) {
-              categoryFilteredItems = itemsWithGodownStock.filter((itm) => {
+              categoryFilteredItems = sourceItems.filter((itm) => {
                 const itmCat = (itm.category || itm.itemCategory || '').trim().toLowerCase();
                 return itmCat === selectedCat.toLowerCase();
               });
@@ -1465,6 +1354,8 @@ export default function TransactionGrid(props) {
                 (itm.modelNo && itm.modelNo.toLowerCase().includes(q))
               );
             }
+
+            const shownItems = filteredItems.slice(0, ITEM_PICKER_LIMIT).map(withGodownStock);
 
             return (
               <div
@@ -1513,9 +1404,9 @@ export default function TransactionGrid(props) {
                         }}
                         className="text-[11px] font-bold text-sky-700 bg-transparent outline-none cursor-pointer"
                       >
-                        <option value="ALL">ALL ({itemsWithGodownStock.length})</option>
+                        <option value="ALL">ALL ({sourceItems.length})</option>
                         {(availableCategories || []).map((c) => {
-                          const count = itemsWithGodownStock.filter(
+                          const count = sourceItems.filter(
                             (itm) => (itm.category || itm.itemCategory || '').trim().toLowerCase() === c.name.trim().toLowerCase()
                           ).length;
                           return (
@@ -1541,7 +1432,7 @@ export default function TransactionGrid(props) {
                         }}
                         className="text-[11px] font-semibold text-sky-600 hover:text-sky-700 cursor-pointer bg-sky-50 hover:bg-sky-100 border border-sky-200 px-2.5 py-0.5 rounded transition whitespace-nowrap"
                       >
-                        Show All ({itemsWithGodownStock.length})
+                        Show All ({sourceItems.length})
                       </button>
                     )}
                     <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded whitespace-nowrap">
@@ -1582,9 +1473,9 @@ export default function TransactionGrid(props) {
                 </div>
 
                 <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
-                  {filteredItems.map((itm, idx) => (
+                  {shownItems.map((itm, idx) => (
                     <div
-                      key={idx}
+                      key={itm.id ?? `${itm.name}-${idx}`}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => handleSelectItem?.(activeRow.id, itm)}
                       style={{
@@ -1665,6 +1556,11 @@ export default function TransactionGrid(props) {
                       </div>
                     </div>
                   ))}
+                  {filteredItems.length > shownItems.length && (
+                    <div className="py-2 text-center text-[11px] text-slate-500" data-testid="item-picker-more">
+                      Showing the first {shownItems.length} of {filteredItems.length} items. Type a name, code or HSN to narrow the list.
+                    </div>
+                  )}
                   {filteredItems.length === 0 && (
                     <div className="py-4 text-center text-slate-400 font-medium">
                       <div>
@@ -1683,7 +1579,7 @@ export default function TransactionGrid(props) {
                             }}
                             className="px-2.5 py-1 rounded-md bg-sky-50 text-sky-700 hover:bg-sky-100 font-bold text-xs cursor-pointer transition border border-sky-200"
                           >
-                            View All Categories ({itemsWithGodownStock.length})
+                            View All Categories ({sourceItems.length})
                           </button>
                         )}
                         {itemQuery && (

@@ -25,6 +25,7 @@ import {
   Trash2,
   Truck,
 } from 'lucide-react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { printReport, tableDocument } from '../../../documents/documentService';
 import { useAuth } from '../../../context/AuthContext';
@@ -33,6 +34,11 @@ import { getLiveDatePresets, isDateInRange } from '../../../utils/dateUtils';
 import itemsStorage, { cleanNumber } from '../../../utils/itemsStorage';
 import salesStorage, { filterEntriesForCurrentUser } from '../../../utils/salesStorage';
 import settingsStorage from '../../../utils/settingsStorage';
+
+/** Item 11: above this many items only the rows in view are mounted (small lists render exactly as before). */
+const ITEM_VIRTUALIZE_FROM = 300;
+/** Fixed row height in the virtual list, so nothing is measured and nothing shifts. */
+const ITEM_ROW_HEIGHT = 60;
 
 function getItemThumbnail(item) {
   if (item?.image && typeof item.image === 'string' && item.image.trim()) {
@@ -43,7 +49,6 @@ function getItemThumbnail(item) {
 
 export default function ProductsTabSection({
   products,
-  setProducts,
   selectedProductId,
   setSelectedProductId,
   transactions,
@@ -54,7 +59,6 @@ export default function ProductsTabSection({
   dropdownOpenId,
   setDropdownOpenId,
   selectedGodown: propSelectedGodown,
-  setSelectedGodown: propSetSelectedGodown,
   categories = [],
   onNavigateToCreateSale,
   onNavigateToCreatePurchase,
@@ -86,13 +90,12 @@ export default function ProductsTabSection({
   const [isMoreActionsOpen, setIsMoreActionsOpen] = useState(false);
 
   // Column table filters
-  const [colFilters, setColFilters] = useState({});
+  const [colFilters] = useState({});
   const [activeFilterCol, setActiveFilterCol] = useState(null);
 
   // Godown Filter state
-  const [internalSelectedGodown, setInternalSelectedGodown] = useState('All Godowns');
+  const [internalSelectedGodown] = useState('All Godowns');
   const selectedGodown = propSelectedGodown !== undefined ? propSelectedGodown : internalSelectedGodown;
-  const setSelectedGodown = propSetSelectedGodown !== undefined ? propSetSelectedGodown : setInternalSelectedGodown;
 
   const { godownNames } = useGodowns();
   const availableGodowns = ['All Godowns', ...godownNames];
@@ -514,7 +517,7 @@ export default function ProductsTabSection({
   const stockValueNum = currentStockQty * salePriceNum;
 
   // Selected Product Thumbnail
-  const heroProductImg = getItemThumbnail(selectedProduct);
+  const _heroProductImg = getItemThumbnail(selectedProduct);
 
   const handleDatePresetSelect = (preset) => {
     setDateFilterPreset(preset);
@@ -527,6 +530,101 @@ export default function ProductsTabSection({
       setFromDate('');
       setToDate('');
     }
+  };
+
+  const itemListRef = useRef(null);
+  const virtualizeItems = filteredProducts.length > ITEM_VIRTUALIZE_FROM;
+  const itemVirtualizer = useVirtualizer({
+    count: virtualizeItems ? filteredProducts.length : 0,
+    getScrollElement: () => itemListRef.current,
+    estimateSize: () => ITEM_ROW_HEIGHT,
+    overscan: 10,
+    getItemKey: (i) => filteredProducts[i]?.id ?? i,
+  });
+  const renderProductRow = (item, rowProps = {}) => {
+    const isSelected = String(item.id) === String(selectedProductId);
+    const itemGodownQty =
+      isSelected && filteredTransactions.length > 0
+        ? transactionStockSummary.netStock
+        : itemsStorage.getProductStock(item, selectedGodown) || item.qty || 0;
+    const thumb = getItemThumbnail(item);
+
+    return (
+      <div
+        key={item.id}
+        {...rowProps}
+        style={rowProps.style ? { ...rowProps.style, zIndex: dropdownOpenId === item.id ? 2 : undefined } : undefined}
+        onClick={() => {
+          setSelectedProductId(item.id);
+          setMobileView('detail');
+        }}
+        className={`w-full flex items-center justify-between px-3.5 sm:px-4 py-2.5 sm:py-3 text-xs font-semibold text-left transition cursor-pointer relative ${
+          isSelected
+            ? 'bg-[#f5effb] text-slate-900 border-l-4 border-[#753c8d]'
+            : 'hover:bg-slate-50/80 text-slate-700'
+        }`}
+      >
+        {/* Thumbnail & Item Name */}
+        <div className="flex items-center gap-2.5 sm:gap-3 truncate pr-2">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg overflow-hidden bg-slate-100 border border-slate-200/80 shrink-0 flex items-center justify-center shadow-2xs">
+            {thumb ? (
+              <img src={thumb} alt={item.name} className="w-full h-full object-cover" />
+            ) : (
+              <Package className="w-4 h-4 text-purple-600" />
+            )}
+          </div>
+          <div className="truncate">
+            <div className="font-bold text-xs text-slate-900 uppercase truncate">{item.name}</div>
+          </div>
+        </div>
+
+        {/* Stock & Three-dots Menu */}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <span className={`text-xs font-bold ${itemGodownQty <= 0 ? 'text-rose-600' : 'text-slate-700'}`}>
+            {itemGodownQty}
+          </span>
+          <div className="relative dropdown-container">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setDropdownOpenId(dropdownOpenId === item.id ? null : item.id);
+              }}
+              className="p-1 hover:bg-slate-200/60 rounded-md cursor-pointer transition text-slate-400 hover:text-slate-700"
+            >
+              <MoreVertical className="w-3.5 h-3.5" />
+            </button>
+
+            {dropdownOpenId === item.id && (
+              <div className="absolute right-0 top-7 w-32 bg-white border border-slate-200 rounded-xl shadow-xl z-30 py-1.5 text-left text-xs animate-in fade-in duration-100">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleOpenEditProduct(item);
+                    setDropdownOpenId(null);
+                  }}
+                  className="w-full px-3 py-1.5 hover:bg-purple-50 flex items-center gap-2 text-slate-700 font-medium cursor-pointer"
+                >
+                  <Edit2 className="w-3.5 h-3.5 text-purple-700" /> Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDeleteProduct(item.id);
+                    setDropdownOpenId(null);
+                  }}
+                  className="w-full px-3 py-1.5 hover:bg-rose-50 flex items-center gap-2 text-rose-600 font-medium cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-rose-600" /> Delete
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -633,7 +731,7 @@ export default function ProductsTabSection({
         </div>
 
         {/* Item List Rows */}
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 min-h-0">
+        <div ref={itemListRef} className="flex-1 overflow-y-auto divide-y divide-slate-100 min-h-0">
           {filteredProducts.length === 0 ? (
             <div className="p-8 text-center text-slate-400 flex flex-col items-center justify-center h-48">
               <Package className="w-8 h-8 text-slate-300 stroke-[1.5] mb-2" />
@@ -641,89 +739,16 @@ export default function ProductsTabSection({
               <p className="text-[11px] text-slate-400 mt-0.5">Click + Add Item to create one</p>
             </div>
           ) : (
-            filteredProducts.map((item) => {
-              const isSelected = String(item.id) === String(selectedProductId);
-            const itemGodownQty =
-              isSelected && filteredTransactions.length > 0
-                ? transactionStockSummary.netStock
-                : itemsStorage.getProductStock(item, selectedGodown) || item.qty || 0;
-            const thumb = getItemThumbnail(item);
-
-            return (
-              <div
-                key={item.id}
-                onClick={() => {
-                  setSelectedProductId(item.id);
-                  setMobileView('detail');
-                }}
-                className={`w-full flex items-center justify-between px-3.5 sm:px-4 py-2.5 sm:py-3 text-xs font-semibold text-left transition cursor-pointer relative ${
-                  isSelected
-                    ? 'bg-[#f5effb] text-slate-900 border-l-4 border-[#753c8d]'
-                    : 'hover:bg-slate-50/80 text-slate-700'
-                }`}
-              >
-                {/* Thumbnail & Item Name */}
-                <div className="flex items-center gap-2.5 sm:gap-3 truncate pr-2">
-                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg overflow-hidden bg-slate-100 border border-slate-200/80 shrink-0 flex items-center justify-center shadow-2xs">
-                    {thumb ? (
-                      <img src={thumb} alt={item.name} className="w-full h-full object-cover" />
-                    ) : (
-                      <Package className="w-4 h-4 text-purple-600" />
-                    )}
-                  </div>
-                  <div className="truncate">
-                    <div className="font-bold text-xs text-slate-900 uppercase truncate">{item.name}</div>
-                  </div>
-                </div>
-
-                {/* Stock & Three-dots Menu */}
-                <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-                  <span className={`text-xs font-bold ${itemGodownQty <= 0 ? 'text-rose-600' : 'text-slate-700'}`}>
-                    {itemGodownQty}
-                  </span>
-                  <div className="relative dropdown-container">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDropdownOpenId(dropdownOpenId === item.id ? null : item.id);
-                      }}
-                      className="p-1 hover:bg-slate-200/60 rounded-md cursor-pointer transition text-slate-400 hover:text-slate-700"
-                    >
-                      <MoreVertical className="w-3.5 h-3.5" />
-                    </button>
-
-                    {dropdownOpenId === item.id && (
-                      <div className="absolute right-0 top-7 w-32 bg-white border border-slate-200 rounded-xl shadow-xl z-30 py-1.5 text-left text-xs animate-in fade-in duration-100">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenEditProduct(item);
-                            setDropdownOpenId(null);
-                          }}
-                          className="w-full px-3 py-1.5 hover:bg-purple-50 flex items-center gap-2 text-slate-700 font-medium cursor-pointer"
-                        >
-                          <Edit2 className="w-3.5 h-3.5 text-purple-700" /> Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteProduct(item.id);
-                            setDropdownOpenId(null);
-                          }}
-                          className="w-full px-3 py-1.5 hover:bg-rose-50 flex items-center gap-2 text-rose-600 font-medium cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 text-rose-600" /> Delete
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
+            virtualizeItems ? (
+              <div style={{ height: itemVirtualizer.getTotalSize(), position: 'relative' }} data-testid="item-list-virtual">
+                {itemVirtualizer.getVirtualItems().map((v) =>
+                  renderProductRow(filteredProducts[v.index], {
+                    'data-index': v.index,
+                    style: { position: 'absolute', top: 0, left: 0, width: '100%', height: ITEM_ROW_HEIGHT, transform: `translateY(${v.start}px)` },
+                  }))}
               </div>
-            );
-          }))}
+            ) : filteredProducts.map((item) => renderProductRow(item))
+          )}
         </div>
 
         {/* Sidebar Footer */}

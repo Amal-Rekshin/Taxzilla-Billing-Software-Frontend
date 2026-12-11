@@ -8,7 +8,6 @@ import {
   ChevronDown,
   Filter,
   MoreVertical,
-  Search,
   ShoppingBag,
   Trash2,
   X,
@@ -16,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCurrencySymbol } from '../../../hooks/useFirmSettings';
+import useIsMobile from '../../../hooks/useIsMobile';
 import accountsStorage from '../../../utils/accountsStorage';
 import { formatDateDisplay } from '../../../utils/dateUtils';
 import CommonTableColumnFilter from '../../common/CommonTableColumnFilter';
@@ -45,8 +45,8 @@ export default function ChequesView({
   onNavigateToSettings
 }) {
   const currencySymbol = useCurrencySymbol();
+  const isMobile = useIsMobile();
   const [searchTerm, setSearchTerm] = useState('');
-  const [showSearchInput, setShowSearchInput] = useState(false);
   const [cheques, setCheques] = useState([]);
   const [bankAccounts, setBankAccounts] = useState(() => accountsStorage.getBankAccounts?.() || []);
   const [loadState, setLoadState] = useState({ loading: true, error: null });
@@ -114,6 +114,17 @@ export default function ChequesView({
 
   // Active Action Menu Dropdown State
   const [activeMenuId, setActiveMenuId] = useState(null);
+
+  useEffect(() => {
+    if (activeMenuId == null) return undefined;
+    const handleOutside = (e) => {
+      if (!e.target?.closest?.('[data-cheque-row-menu]')) {
+        setActiveMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [activeMenuId]);
 
   // Sorting State
   const [sortConfig, setSortConfig] = useState({ key: 'date', direction: 'desc' });
@@ -303,83 +314,186 @@ export default function ChequesView({
     });
   }, [filteredCheques, sortConfig]);
 
+  const hasActiveFilters = Boolean(searchTerm.trim() || Object.keys(colFilters).length > 0);
+
+  const renderStatusBadge = (status) => (
+    <span
+      className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold ${
+        status === 'Open'
+          ? 'bg-slate-100 text-slate-700 border border-slate-200'
+          : status === 'Deposited'
+          ? 'bg-amber-50 text-amber-700 border border-amber-200'
+          : status === 'Bounced'
+          ? 'bg-rose-50 text-rose-700 border border-rose-200'
+          : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+      }`}
+    >
+      {status}
+    </span>
+  );
+
+  const renderRowActions = (row) => (
+    <div className="flex items-center justify-between gap-3">
+      {row.status === 'Open' ? (
+        <button
+          type="button"
+          onClick={() => openDepositModal(row)}
+          className="text-[#753c8d] hover:text-[#632d78] font-bold text-xs hover:underline cursor-pointer"
+        >
+          Deposit
+        </button>
+      ) : (
+        <span className="text-slate-400 text-xs font-medium truncate">
+          {row.bank ? `${row.status} · ${row.bank}` : row.status}
+        </span>
+      )}
+
+      <div className="relative shrink-0" data-cheque-row-menu>
+        <button
+          type="button"
+          onClick={() => setActiveMenuId(activeMenuId === row.id ? null : row.id)}
+          className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+          title="More Actions"
+        >
+          <MoreVertical className="w-3.5 h-3.5" />
+        </button>
+
+        {activeMenuId === row.id && (
+          <div className="absolute right-0 top-full mt-1 w-44 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-30 font-medium text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveMenuId(null);
+                handleOpenPos(row);
+              }}
+              className="w-full text-left px-3 py-2 text-sky-600 hover:bg-sky-50 flex items-center gap-2 cursor-pointer font-bold"
+            >
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>Open POS Page</span>
+            </button>
+
+            {row.status === 'Open' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveMenuId(null);
+                  openDepositModal(row);
+                }}
+                className="w-full text-left px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+              >
+                <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Deposit Cheque</span>
+              </button>
+            )}
+
+            {row.status !== 'Cleared' && (
+              <button
+                type="button"
+                onClick={() => handleMarkAsCleared(row)}
+                className="w-full text-left px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+              >
+                <CheckCircle className="w-3.5 h-3.5 text-blue-600" />
+                <span>Mark as Cleared</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => handleDelete(row)}
+              className="w-full text-left px-3 py-2 text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer border-t border-slate-100"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   return (
-    <div className="flex-1 bg-white flex flex-col font-sans overflow-hidden select-none">
+    <div className="flex-1 bg-slate-50 flex flex-col font-sans min-h-[calc(100vh-3.5rem)] md:h-[calc(100vh-3.5rem)] md:overflow-hidden select-none">
       {/* 1. TOP NAVBAR */}
       <TopNavbar
         searchValue={searchTerm}
         onSearchChange={(e) => setSearchTerm(e.target.value)}
-        searchPlaceholder="Search Transactions"
+        searchPlaceholder="Search cheques by party, ref no, or amount..."
         onNavigateToSale={onNavigateToCreateSale}
         onNavigateToPurchase={onNavigateToCreatePurchase}
         onNavigateToSettings={onNavigateToSettings}
       />
 
-      {/* 2. CHEQUE DETAILS HEADER  */}
-      <div className="px-3 sm:px-6 pt-3 shrink-0">
+      {/* 2. CHEQUES HEADER */}
+      <div className="px-3 sm:px-6 py-3 shrink-0">
       <PageSectionHeader
         icon={Banknote}
-        title="Cheque Details"
+        title="Cheques"
         description="Track open and closed cheques you have received or issued."
-        actions={<>
-        <button
-          type="button"
-          onClick={() => triggerToast('Cheque Options')}
-          className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
-        >
-          <MoreVertical className="w-4 h-4" />
-        </button>
-        </>}
+        actions={
+          hasActiveFilters ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchTerm('');
+                setColFilters({});
+                setActiveFilterCol(null);
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-bold transition cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Clear Filters</span>
+            </button>
+          ) : null
+        }
         className="shrink-0"
       />
       </div>
 
       {/* 3. TRANSACTIONS SUB-HEADER */}
-      <div className="px-6 py-2.5 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between shrink-0">
+      <div className="px-3 sm:px-6 py-2.5 bg-slate-50/70 border-y border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2">
           <span className="text-xs font-bold text-slate-700">Transactions</span>
-          <span className="text-[10px] font-bold text-slate-400 bg-slate-200/60 px-1.5 py-0.5 rounded">
+          <span className="text-[10px] font-bold text-slate-500 bg-slate-200/70 px-1.5 py-0.5 rounded-full">
             {sortedCheques.length}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          {showSearchInput ? (
-            <div className="relative flex items-center animate-in fade-in duration-150">
-              <input
-                type="text"
-                autoFocus
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Filter transactions..."
-                className="w-48 bg-white border border-slate-300 rounded-md pl-2 pr-6 py-1 text-xs outline-none focus:border-sky-500 font-medium"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchTerm('');
-                  setShowSearchInput(false);
-                }}
-                className="absolute right-1.5 text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setShowSearchInput(true)}
-              className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-200/50 rounded transition cursor-pointer"
-              title="Search transactions"
-            >
-              <Search className="w-3.5 h-3.5" />
-            </button>
-          )}
+        <div className="hidden sm:flex items-center gap-2 text-[11px] text-slate-400 font-medium">
+          Double-click a row to open POS
         </div>
       </div>
 
-      {/* 4. MAIN TRANSACTIONS TABLE */}
-      <div className="flex-1 overflow-auto bg-white">
+      {/* 4. MAIN TRANSACTIONS LIST / TABLE */}
+      <div className="flex-1 md:overflow-auto bg-white">
+        {isMobile ? (
+          <div className="divide-y divide-slate-100">
+            {sortedCheques.map((row, idx) => (
+              <div
+                key={`${row.id != null ? row.id : 'chq'}-${idx}`}
+                className="p-3.5 space-y-2"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-bold text-slate-600">{row.type}</span>
+                      {renderStatusBadge(row.status)}
+                    </div>
+                    <div className="text-xs font-bold text-slate-900 mt-1 break-words">{row.name}</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
+                      {row.refNo} <span className="font-sans">• {row.date}</span>
+                    </div>
+                  </div>
+                  <div className="text-right font-black text-xs text-slate-900 tabular-nums shrink-0">
+                    {currencySymbol} {Number(row.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+                <div className="pt-1.5 border-t border-slate-50" onClick={(e) => e.stopPropagation()}>
+                  {renderRowActions(row)}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
         <table className="w-full text-left text-xs border-collapse">
           <thead>
             <tr className="bg-slate-50/70 border-b border-slate-200 text-slate-600 font-semibold text-[11px] select-none">
@@ -614,7 +728,7 @@ export default function ChequesView({
               </th>
 
               {/* Action */}
-              <th className="py-2.5 px-4 font-semibold text-slate-600 w-28 text-left">
+              <th className="py-2.5 px-4 font-semibold text-slate-600 min-w-[150px] text-left">
                 Action
               </th>
             </tr>
@@ -656,108 +770,21 @@ export default function ChequesView({
 
                 {/* Status */}
                 <td className="py-3 px-4 whitespace-nowrap">
-                  <span
-                    className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold ${
-                      row.status === 'Open'
-                        ? 'text-slate-700 font-semibold'
-                        : row.status === 'Deposited'
-                        ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                        : row.status === 'Bounced'
-                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    }`}
-                  >
-                    {row.status}
-                  </span>
+                  {renderStatusBadge(row.status)}
                 </td>
 
                 {/* Action Column */}
                 <td className="py-3 px-4 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                  <div className="flex items-center gap-3">
-                    {row.status === 'Open' ? (
-                      <button
-                        type="button"
-                        onClick={() => openDepositModal(row)}
-                        className="text-sky-600 hover:text-sky-800 font-semibold text-xs hover:underline cursor-pointer"
-                      >
-                        Deposit
-                      </button>
-                    ) : (
-                      <span className="text-slate-400 text-xs font-medium">
-                        {row.bank ? `${row.status} · ${row.bank}` : row.status}
-                      </span>
-                    )}
-
-                    <div className="relative">
-                      <button
-                        type="button"
-                        onClick={() => setActiveMenuId(activeMenuId === row.id ? null : row.id)}
-                        className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-                        title="More Actions"
-                      >
-                        <MoreVertical className="w-3.5 h-3.5" />
-                      </button>
-
-                      {/* Dropdown Menu */}
-                      {activeMenuId === row.id && (
-                        <div className="absolute right-0 top-full mt-1 w-44 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-30 font-medium text-xs">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveMenuId(null);
-                              handleOpenPos(row);
-                            }}
-                            className="w-full text-left px-3 py-2 text-sky-600 hover:bg-sky-50 flex items-center gap-2 cursor-pointer font-bold"
-                          >
-                            <ShoppingBag className="w-3.5 h-3.5" />
-                            <span>Open POS Page</span>
-                          </button>
-
-                          {row.status === 'Open' && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveMenuId(null);
-                                openDepositModal(row);
-                              }}
-                              className="w-full text-left px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                            >
-                              <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
-                              <span>Deposit Cheque</span>
-                            </button>
-                          )}
-
-                          {row.status !== 'Cleared' && (
-                            <button
-                              type="button"
-                              onClick={() => handleMarkAsCleared(row)}
-                              className="w-full text-left px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                            >
-                              <CheckCircle className="w-3.5 h-3.5 text-blue-600" />
-                              <span>Mark as Cleared</span>
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(row)}
-                            className="w-full text-left px-3 py-2 text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer border-t border-slate-100"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Delete</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                  {renderRowActions(row)}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        )}
 
         {loadState.error && (
-          <div role="alert" className="mx-6 mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 flex items-center justify-between">
+          <div role="alert" className="mx-3 sm:mx-6 mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 flex flex-wrap items-center justify-between gap-2">
             <span>Could not load cheques: {loadState.error}</span>
             <button type="button" onClick={loadCheques} className="font-bold underline cursor-pointer">Retry</button>
           </div>
@@ -776,8 +803,8 @@ export default function ChequesView({
 
       {/* 5. DEPOSIT CHEQUE MODAL */}
       {depositModalRow && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm overflow-hidden border border-slate-200 animate-in fade-in duration-100">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm overflow-hidden border border-slate-200 animate-in fade-in duration-100 my-auto">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-800">Deposit Cheque</h3>
               <button
@@ -864,7 +891,7 @@ export default function ChequesView({
 
       {/* TOAST NOTIFICATION */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-lg shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-bottom duration-200">
+        <div className="fixed bottom-6 right-6 z-[10000] bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-lg shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-bottom duration-200">
           <CheckCircle className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>

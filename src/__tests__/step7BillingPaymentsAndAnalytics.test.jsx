@@ -290,4 +290,82 @@ describe('Step 7: Billing, Payments and Analytics', () => {
     root.unmount();
     container.remove();
   });
+
+  it('PlatformAnalyticsView exposes Plan Revenue and MRR & ARR tabs, hides duplicate header when embedded, and passes granularity to invoices-and-sales', async () => {
+    vi.spyOn(api.owner.analytics, 'bySuperAdmin').mockResolvedValue([]);
+    vi.spyOn(api.super.analytics, 'getSummary').mockResolvedValue({
+      totalAdmins: 1,
+      activeAdmins: 1,
+      expiringIn14Days: 0,
+      inactive30Days: 0,
+      totalUsers: 2,
+      totalFirms: 1,
+      invoicesIn30Days: 23,
+    });
+    const getReportSpy = vi.spyOn(api.super.analytics, 'getReport').mockImplementation(async (report) => {
+      if (report === 'invoices-and-sales') {
+        return {
+          report: 'invoices-and-sales',
+          granularity: 'day',
+          summary: { totalSalesInPeriod: 2892, totalInvoicesInPeriod: 23 },
+          series: [
+            { date: '2026-12-02', value: 1400, breakdown: { invoices: 10, sales: 1400 } },
+            { date: '2026-12-03', value: 350, breakdown: { invoices: 13, sales: 1492 } },
+          ],
+        };
+      }
+      return { report, granularity: 'day', summary: {}, series: [] };
+    });
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter>
+            <OwnerAnalyticsView />
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+    });
+    await act(flushPromises);
+
+    expect(container.textContent).toContain('Business Analytics');
+    expect(container.textContent).not.toContain('Platform Analytics');
+    expect(container.textContent).toContain('Plan Revenue');
+    expect(container.textContent).toContain('MRR & ARR');
+
+    const invoicesBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Invoices & Sales')
+    );
+    expect(invoicesBtn).toBeTruthy();
+
+    await act(async () => {
+      invoicesBtn.click();
+    });
+    await act(flushPromises);
+
+    expect(container.textContent).toContain('Tenant Sales in Period:');
+    expect(container.textContent).toContain('2,892.00');
+    expect(container.textContent).toContain('Tenant Invoices in Period:');
+    expect(container.textContent).toContain('23');
+
+    const granSelect = container.querySelector('select');
+    expect(granSelect).toBeTruthy();
+    await act(async () => {
+      granSelect.value = 'week';
+      granSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await act(flushPromises);
+
+    expect(getReportSpy).toHaveBeenCalledWith(
+      'invoices-and-sales',
+      expect.objectContaining({ granularity: 'week' })
+    );
+
+    root.unmount();
+    container.remove();
+  });
 });

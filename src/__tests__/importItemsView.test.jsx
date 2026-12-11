@@ -43,7 +43,7 @@ describe('ImportItemsView Component', () => {
 
   it('saves items through itemsStorage with proper mapping and category registration', async () => {
     const saveSpy = vi.spyOn(itemsStorage, 'saveProduct').mockResolvedValue([]);
-    const saveCatSpy = vi.spyOn(itemsStorage, 'saveCategory').mockReturnValue([]);
+    const _saveCatSpy = vi.spyOn(itemsStorage, 'saveCategory').mockReturnValue([]);
 
     const testItem = {
       name: 'Testing Barcode Product',

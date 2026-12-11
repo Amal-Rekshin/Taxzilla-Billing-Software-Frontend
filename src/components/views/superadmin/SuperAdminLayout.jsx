@@ -1,11 +1,12 @@
-import { Activity, AlertTriangle, ArrowRight, Crown, Eye, ShieldAlert, X } from 'lucide-react';
-import React, { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, ArrowRight, Eye, ShieldAlert, X } from 'lucide-react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { Navigate, Outlet, useNavigate } from 'react-router-dom';
+import PageErrorBoundary from '../../common/PageErrorBoundary';
+import TaxzillaLoader from '../../loading/TaxzillaLoader';
 import { useAuth } from '../../../context/AuthContext';
 import api, { authStore } from '../../../services/api';
 import { isSubDayExpiry, parseExpiryTargetMs } from '../../../utils/expiryCountdown';
 import LiveExpiryCountdown from '../../common/LiveExpiryCountdown';
-import SuperAdminBreadcrumbs from './SuperAdminBreadcrumbs';
 
 export default function SuperAdminLayout() {
   const auth = useAuth();
@@ -13,9 +14,9 @@ export default function SuperAdminLayout() {
   const navigate = useNavigate();
   const [viewAsSession, setViewAsSession] = useState(null);
   // Platform mode from GET /api/system/status; null until it answers, UNKNOWN if it fails (never assumed UP).
-  const [healthStatus, setHealthStatus] = useState(null);
+  const [, setHealthStatus] = useState(null);
   const [subscription, setSubscription] = useState(null);
-  const [subLoading, setSubLoading] = useState(true);
+  const [, setSubLoading] = useState(true);
 
   const loadSubscription = useCallback(async (isMountedCheck = () => typeof window !== 'undefined') => {
     if (!isSuperAdmin || !authStore.getToken()) return;
@@ -54,7 +55,7 @@ export default function SuperAdminLayout() {
         if (mounted) {
           setHealthStatus(!health ? 'UNKNOWN' : health.maintenance ? 'MAINTENANCE' : health.readOnly ? 'READ-ONLY' : 'UP');
         }
-      } catch (_) {
+      } catch  {
         if (mounted) setHealthStatus('UNKNOWN');
       }
     };
@@ -197,7 +198,7 @@ export default function SuperAdminLayout() {
           <button
             type="button"
             onClick={() => navigate('/super-admin/plans')}
-            className="px-3 py-1 rounded-lg bg-[#753C8D] hover:bg-[#602e75] text-white font-bold text-xs shadow-xs transition cursor-pointer shrink-0 inline-flex items-center gap-1"
+            className="px-3 py-1 rounded-lg bg-theme-purple hover:bg-theme-purple-dark text-white font-bold text-xs shadow-xs transition cursor-pointer shrink-0 inline-flex items-center gap-1"
           >
             <span>Renew Plan</span>
             <ArrowRight className="w-3 h-3" />
@@ -266,8 +267,18 @@ export default function SuperAdminLayout() {
       )}
 
       {/* Nested Workspace Container */}
-      <main className="flex-1 w-full mx-auto p-3.5 sm:p-4 lg:p-6 flex flex-col min-h-0 overflow-y-auto">
-        <Outlet />
+      <main className="flex-1 w-full min-w-0 mx-auto p-3.5 sm:p-4 lg:p-6 flex flex-col min-h-0 overflow-y-auto">
+        <PageErrorBoundary homePath="/super-admin">
+          <Suspense
+            fallback={
+              <div className="flex-1 w-full h-full min-h-[300px] flex items-center justify-center p-6">
+                <TaxzillaLoader message="Loading view..." fullScreen={false} />
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
+        </PageErrorBoundary>
       </main>
     </div>
   );

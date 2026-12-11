@@ -20,7 +20,7 @@ import {
 import salesStorage from '../../../utils/salesStorage';
 import useFirmScopedCollection from '../../../hooks/useFirmScopedCollection';
 import useOtherFirmGuard from '../../../hooks/useOtherFirmGuard';
-import FirmFilter, { FirmFilterStatus } from '../../common/FirmFilter';
+import { FirmFilterStatus } from '../../common/FirmFilter';
 import CommonTableRowActions from '../../common/CommonTableRowActions';
 import DataPagination from '../../common/DataPagination';
 import TopNavbar from '../../common/TopNavbar';
@@ -33,7 +33,7 @@ export default function ProformaInvoiceView({
   transactions = []
 }) {
   // Firm filter: the active firm (default) reads salesStorage; All Firms / another firm loads that scope from the server.
-  const [localProformas, setLocalProformas, isLoadingProformas, proformasError, firmFilter] = useFirmScopedCollection(
+  const [localProformas, setLocalProformas, isLoadingProformas, proformasError] = useFirmScopedCollection(
     () => salesStorage.getProformas(),
     [salesStorage.KEYS.PROFORMAS],
     null,
@@ -81,7 +81,7 @@ export default function ProformaInvoiceView({
   const [pageSize, setPageSize] = useState(10);
 
   const [isPeriodDropdownOpen, setIsPeriodDropdownOpen] = useState(false);
-  const [isFirmDropdownOpen, setIsFirmDropdownOpen] = useState(false);
+  const [isFirmDropdownOpen] = useState(false);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
   // Close dropdowns/calendar when clicking outside

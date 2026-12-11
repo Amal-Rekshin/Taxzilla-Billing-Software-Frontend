@@ -3,7 +3,6 @@ import {
   calculateLineValues,
   calculateDocumentTotals,
   isUnionTerritoryWithoutLegislature,
-  roundTo,
 } from '../utils/taxCalculationService.js';
 
 describe('Frontend GST Comprehensive Audit Test Suite', () => {

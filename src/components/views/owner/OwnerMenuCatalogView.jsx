@@ -43,7 +43,7 @@ export default function OwnerMenuCatalogView() {
   });
 
   // 1. Fetch menu catalog
-  const { data: catalog = [], isLoading, refetch } = useQuery({
+  const { data: catalog = [], isLoading } = useQuery({
     queryKey: ['owner-menu-catalog'],
     queryFn: async () => {
       const res = await api.owner.menuCatalog.list();

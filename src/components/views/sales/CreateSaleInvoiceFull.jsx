@@ -10,7 +10,6 @@ import {
   Plus,
   Settings,
   TrendingUp,
-  Truck,
   X,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -32,6 +31,7 @@ import salesStorage, { cleanNumber, cleanNumberStr, isMockDraftRow, sanitizeDraf
 import settingsStorage from '../../../utils/settingsStorage';
 import { computeDueDate } from '../../../utils/dueDate';
 import { defaultStateForParty, evaluateSupply } from '../../../utils/supplyCheck';
+import { splitLineGst } from '../../../utils/taxCalculationService';
 import { ensureUniqueTabNumbers, getNextUniqueTabNumber } from '../../../utils/tabUtils';
 import QuickCalculatorModal from '../../common/QuickCalculatorModal';
 import AddItemModalDialog from '../items/AddItemModalDialog';
@@ -76,9 +76,7 @@ const createInitialInvoiceData = (id, number = null) => {
 
   const isCashDefault = settingsStorage.getSetting('cashSaleByDefault', false);
   const defTerm = settingsStorage.getSetting('defaultPaymentTerm', 'Due on Receipt');
-  const stdTerms = settingsStorage.getSetting('termsAndConditions', true)
-    ? settingsStorage.getSetting('termsAndConditionsText', '')
-    : '';
+  // Terms start empty: the printed document falls back to the Settings terms (documentModel).
   const defPriceTax = settingsStorage.getSetting('inclusiveExclusiveTaxRate', false) ? 'With Tax' : 'Without Tax';
 
   return {
@@ -102,7 +100,6 @@ const createInitialInvoiceData = (id, number = null) => {
     invoiceTime: timeStr,
     paymentTerms: defTerm,
     dueDate: todayStr,
-    terms: stdTerms,
     stateOfSupply: '',
     godown: 'Main Godown',
     paymentType: 'Cash',
@@ -245,7 +242,7 @@ const createInvoiceDataFromExisting = (row, id = 1) => {
         lookupState = matchedParty.state;
       }
     }
-  } catch (e) {}
+  } catch  {}
 
   let rows = [];
   if (Array.isArray(row.rows) && row.rows.length > 0) {
@@ -513,7 +510,6 @@ function CreateSaleInvoiceFull({ onClose, onSave, editInvoiceData = null }) {
 
   // Tab values unpacked for clean reactive usage
   const saleType = currentTab.saleType;
-  const setSaleType = (val) => updateCurrentTab({ saleType: val });
 
   const isWholesale = currentTab.isWholesale;
   const setIsWholesale = (val) => {
@@ -1137,14 +1133,17 @@ function CreateSaleInvoiceFull({ onClose, onSave, editInvoiceData = null }) {
 
     let taxable, taxAmt, totalAmt;
 
+    // Same rule as the server (GstCalculator): equal CGST/SGST halves per line for an intra-state supply.
+    const isInterState = supply?.type === 'INTER';
     if (taxMode === 'With Tax') {
       const discountedGross = Math.max(0, gross - discAmt);
-      taxable = taxRate > 0 ? (discountedGross * 100) / (100 + taxRate) : discountedGross;
-      taxAmt = discountedGross - taxable;
+      const g = splitLineGst({ rate: taxRate, isInterState, inclusiveNet: discountedGross });
+      taxable = g.taxable;
+      taxAmt = g.tax;
       totalAmt = discountedGross.toFixed(2);
     } else {
       taxable = Math.max(0, gross - discAmt);
-      taxAmt = taxRate > 0 ? (taxable * taxRate) / 100 : 0;
+      taxAmt = taxRate > 0 ? splitLineGst({ taxable, rate: taxRate, isInterState }).tax : 0;
       totalAmt = (taxable + taxAmt).toFixed(2);
     }
 
@@ -1163,6 +1162,15 @@ function CreateSaleInvoiceFull({ onClose, onSave, editInvoiceData = null }) {
 
     return res;
   };
+
+  // Intra <-> inter-state changes how a line's GST is rounded (equal halves vs IGST): refresh row tax once.
+  const supplyTypeRef = useRef(supply.type);
+  useEffect(() => {
+    if (supplyTypeRef.current === supply.type) return;
+    supplyTypeRef.current = supply.type;
+    setRows((prev) => prev.map((row) => (row.qty || row.pricePerUnit ? { ...row, ...calculateRowValues(row, priceTaxType) } : row)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supply.type]);
 
   // Handle Price Tax Type Switch ('Without Tax' | 'With Tax')
   const handlePriceTaxTypeChange = (newType) => {
@@ -1285,7 +1293,6 @@ function CreateSaleInvoiceFull({ onClose, onSave, editInvoiceData = null }) {
           ...r,
           availableStock: avail !== null && avail !== undefined && !isNaN(avail) ? Number(avail) : r.availableStock
         };
-        return r;
       })
     );
   };
@@ -1893,7 +1900,7 @@ function CreateSaleInvoiceFull({ onClose, onSave, editInvoiceData = null }) {
                     if (matched && matched.buyingPrice !== undefined && !isNaN(parseFloat(matched.buyingPrice)) && parseFloat(matched.buyingPrice) > 0) {
                       return parseFloat(matched.buyingPrice);
                     }
-                  } catch (e) {
+                  } catch  {
                     // ignore
                   }
                   const unitP = getRowUnitPrice(r);

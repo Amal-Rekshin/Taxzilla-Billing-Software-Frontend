@@ -5,7 +5,7 @@ import { itemsStorage } from '../../../utils/itemsStorage';
 import TopNavbar from '../../common/TopNavbar';
 import PageSectionHeader from '../../common/PageSectionHeader';
 
-export default function ExportItemsView({ onNavigateBack, onNavigateToCreateSale, onNavigateToCreatePurchase }) {
+export default function ExportItemsView({ onNavigateToCreateSale, onNavigateToCreatePurchase }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [stockFilter, setStockFilter] = useState('ALL');

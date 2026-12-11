@@ -19,6 +19,7 @@ import {
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
+  Printer,
   Receipt,
   Settings,
   Shield,
@@ -29,8 +30,10 @@ import {
   Users,
   X
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import PageErrorBoundary from '../../common/PageErrorBoundary';
+import TaxzillaLoader from '../../loading/TaxzillaLoader';
 import useSchedulerPendingCount from '../scheduler/useSchedulerPendingCount';
 import { useAuth } from '../../../context/AuthContext';
 import { authStore } from '../../../services/api';
@@ -92,7 +95,6 @@ const OWNER_NAV_GROUPS = [
     group: 'Settings',
     items: [
       { to: '/owner/settings', label: 'Platform Settings', icon: Settings },
-      // { to: '/owner/account', label: 'My Account & Security', icon: UserCheck },
     ],
   },
 ];
@@ -109,7 +111,7 @@ export default function OwnerLayout() {
   const [isCollapsed, setIsCollapsed] = useState(() => {
     try {
       return localStorage.getItem('taxzilla_owner_sidebar_collapsed') === 'true';
-    } catch (_) {
+    } catch  {
       return false;
     }
   });
@@ -122,7 +124,7 @@ export default function OwnerLayout() {
       const next = !prev;
       try {
         localStorage.setItem('taxzilla_owner_sidebar_collapsed', String(next));
-      } catch (_) {}
+      } catch  {}
       return next;
     });
   };
@@ -195,7 +197,7 @@ export default function OwnerLayout() {
   const initial = userDisplayName.charAt(0).toUpperCase();
 
   return (
-    <div className="h-full w-full min-h-screen bg-slate-50 text-slate-900 flex overflow-hidden relative">
+    <div className="h-screen w-full bg-slate-50 text-slate-900 flex overflow-hidden relative">
       {/* Mobile Drawer Backdrop Overlay */}
       {mobileOpen && (
         <div
@@ -425,8 +427,18 @@ export default function OwnerLayout() {
         </header>
 
         {/* Content Body */}
-        <main className="flex-1 p-6 overflow-y-auto min-h-0">
-          <Outlet />
+        <main className="flex-1 flex flex-col p-6 overflow-y-auto overflow-x-hidden min-w-0 min-h-0">
+          <PageErrorBoundary homePath="/owner">
+            <Suspense
+              fallback={
+                <div className="flex-1 w-full h-full min-h-[300px] flex items-center justify-center p-6">
+                  <TaxzillaLoader message="Loading view..." fullScreen={false} />
+                </div>
+              }
+            >
+              <Outlet />
+            </Suspense>
+          </PageErrorBoundary>
         </main>
       </div>
     </div>

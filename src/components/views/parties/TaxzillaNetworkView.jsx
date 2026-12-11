@@ -2,7 +2,7 @@ import { ArrowRight, Globe, Share2, ShieldCheck, Sparkles } from "lucide-react";
 import TopNavbar from "../../common/TopNavbar";
 import PageSectionHeader from '../../common/PageSectionHeader';
 
-export default function TaxzillaNetworkView({ onNavigateToSale, onNavigateToCreatePurchase }) {
+export default function TaxzillaNetworkView() {
   return (
     <div className="flex flex-col h-full bg-slate-50">
       <TopNavbar

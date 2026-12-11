@@ -398,8 +398,8 @@ function ApiExplorerViewBody({ isDark: propIsDark, location }) {
               Backend-Mediated (SSRF-Protected)
             </span>
         </>}
-        description="Live Spring Boot endpoint registry with interactive request runner, isolated in-memory Demo mode, immutable telemetry, and verified production safety."
-        tone="dark"
+        description="Live endpoint registry with interactive request runner, immutable telemetry, and verified production safety."
+        tone={isDark ? 'dark' : 'light'}
         actions={<>
           <button
             type="button"
@@ -473,7 +473,7 @@ function ApiExplorerViewBody({ isDark: propIsDark, location }) {
           </div>
 
           {/* Right Panel: Request Builder (Top) + Response Viewer (Bottom) (8 cols) */}
-          <div className="lg:col-span-8 space-y-4">
+          <div className="lg:col-span-8 min-w-0 space-y-4">
             <RequestBuilder
               environments={environments}
               selectedEnvId={effectiveEnvId}
@@ -503,7 +503,7 @@ function ApiExplorerViewBody({ isDark: propIsDark, location }) {
               isDark={isDark}
             />
 
-            <div className="h-[360px]">
+            <div className="h-[360px] min-w-0">
               <ResponseViewer response={lastResponse} isExecuting={isExecuting} isDark={isDark} />
             </div>
           </div>
@@ -523,7 +523,7 @@ function ApiExplorerViewBody({ isDark: propIsDark, location }) {
               isDark={isDark}
             />
           </div>
-          <div className="lg:col-span-8">
+          <div className="lg:col-span-8 min-w-0">
             <EndpointDocumentationTab
               documentation={effectiveDocumentation}
               isLoading={docLoading && !effectiveDocumentation}

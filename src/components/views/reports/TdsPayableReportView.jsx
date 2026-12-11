@@ -26,12 +26,11 @@ export default function TdsPayableReportView() {
   const [activeFilterCol, setActiveFilterCol] = useState(null);
   const [colFilters, setColFilters] = useState({});
   const [toastMessage, setToastMessage] = useState('');
-  const [isPeriodOpen, setIsPeriodOpen] = useState(false);
-  const [isFirmOpen, setIsFirmOpen] = useState(false);
+  const [, setIsPeriodOpen] = useState(false);
   const [selectedEntry, setSelectedEntry] = useState(null);
 
   // TDS Payable dataset - default empty 
-  const [tdsData, setTdsData] = useState([]);
+  const [tdsData] = useState([]);
 
 
   const showToast = (msg) => {

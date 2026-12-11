@@ -14,7 +14,6 @@ import {
 import React, { useEffect, useRef, useState } from 'react';
 import { getCatalogItemsForGodown } from '../../../data/catalogItems';
 import { useActiveGstRates, getTaxRateNumber, INDIAN_STATES } from '../../../data/taxRates';
-import { normalizeUnit } from '../../../data/units';
 import useDocumentNumberPreview from '../../../hooks/useDocumentNumberPreview';
 import useGodowns from '../../../hooks/useGodowns';
 import {
@@ -29,7 +28,7 @@ import withDraftScope, { useUnsavedTabs } from '../../common/withDraftScope';
 import salesStorage, { describeSaveError, isMockDraftRow, sanitizeDraftRows } from '../../../utils/salesStorage';
 import { isPartySelectionError, notifyPartyError, partyErrorMessage, requireParty } from '../../../utils/partyValidation';
 import { shareDocumentWithPdf } from '../../../utils/reportDocumentShare';
-import { ensureUniqueTabNumbers, getNextUniqueTabNumber } from '../../../utils/tabUtils';
+import { ensureUniqueTabNumbers } from '../../../utils/tabUtils';
 import { formatPhoneInput, getPhoneMaxLength } from '../../../utils/validationUtils';
 import AppDatePicker from '../../common/AppDatePicker';
 import AppTimePicker from '../../common/AppTimePicker';
@@ -173,7 +172,7 @@ const initialAddPartyState = {
 
 function CreateProformaInvoiceFull({ onClose, onSave, editData = null }) {
   const activeGstRates = useActiveGstRates();
-  const [availableCategories, setAvailableCategories] = useState(() =>
+  const [, setAvailableCategories] = useState(() =>
     itemsStorage.getCategories().filter((c) => c.id !== 'not_in_any')
   );
 
@@ -194,9 +193,6 @@ function CreateProformaInvoiceFull({ onClose, onSave, editData = null }) {
   });
   const [activeTabId, setActiveTabId] = useState(1);
   const [isSaving, setIsSaving] = useState(false);
-  const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
-  const [pendingNewItemRowId, setPendingNewItemRowId] = useState(null);
-  const [pendingNewItemName, setPendingNewItemName] = useState('');
   const [showAddPartyModal, setShowAddPartyModal] = useState(false);
   const [addPartyForm, setAddPartyForm] = useState(initialAddPartyState);
 
@@ -399,11 +395,8 @@ function CreateProformaInvoiceFull({ onClose, onSave, editData = null }) {
   const [showGodownDropdown, setShowGodownDropdown] = useState(false);
   const [showShareMenu, setShowShareMenu] = useState(false);
   const [showCalculator, setShowCalculator] = useState(false);
-  const [showColumnDropdown, setShowColumnDropdown] = useState(false);
 
   // Simple Calculator State
-  const [calcInput, setCalcInput] = useState('');
-  const [calcResult, setCalcResult] = useState('');
 
   // Floating Item Dropdown State
   const [activeItemDropdown, setActiveItemDropdown] = useState(null); // { rowId, rect }
@@ -471,44 +464,8 @@ function CreateProformaInvoiceFull({ onClose, onSave, editData = null }) {
   };
 
   // Row Manipulation
-  const handleAddRow = () => {
-    updateCurrentTab((tab) => {
-      const nonLightningRows = tab.rows.filter((r) => !r.isLightning);
-      const nextNum = nonLightningRows.length + 1;
-      const newRowId = Date.now();
-      const newRow = createDefaultRow(newRowId, false, '0.00');
-      return {
-        ...tab,
-        rows: [...tab.rows, newRow]
-      };
-    });
-  };
 
-  const handleRemoveRow = (rowId) => {
-    updateCurrentTab((tab) => {
-      const updatedRows = tab.rows.filter((r) => r.id !== rowId);
-      return { ...tab, rows: updatedRows };
-    });
-  };
 
-  const getRowAvailableStock = (r) => {
-    if (!r || !r.item) return null;
-    const currentGodown = (r.godown || currentTab?.selectedGodown || 'Main Godown').replace(/^Godown:\s*/i, '').trim();
-    const catalog = getCatalogItemsForGodown(currentGodown, { onlyInStock: false });
-    const found = catalog.find(
-      (itm) => (itm.name || '').toLowerCase() === (r.item || '').toLowerCase() || (itm.code && itm.code === r.itemCode)
-    );
-    if (found) {
-      const gStock = found.stockInGodown !== undefined ? found.stockInGodown : found.stock;
-      if (gStock !== null && gStock !== undefined && !isNaN(gStock)) {
-        return Number(gStock);
-      }
-    }
-    if (r.availableStock !== undefined && r.availableStock !== null && !isNaN(r.availableStock)) {
-      return Number(r.availableStock);
-    }
-    return null;
-  };
 
   const handleGodownChange = (val) => {
     const cleanG = (val || 'Main Godown').replace(/^Godown:\s*/i, '').trim();
@@ -522,129 +479,12 @@ function CreateProformaInvoiceFull({ onClose, onSave, editData = null }) {
         if (!found) return r;
         const avail = found.stockInGodown !== undefined ? found.stockInGodown : found.stock;
         return { ...r, availableStock: avail != null && !isNaN(avail) ? Number(avail) : r.availableStock };
-        return r;
       });
       return { ...tab, selectedGodown: val, rows: updatedRows };
     });
   };
 
-  const handleRowChange = (rowId, field, value) => {
-    updateCurrentTab((tab) => {
-      const updatedRows = tab.rows.map((r) => {
-        if (String(r.id) !== String(rowId)) return r;
 
-        let sanitizedValue = value;
-        if (field === 'qty' || field === 'freeQty') {
-          if (sanitizedValue !== '') {
-            const num = parseFloat(sanitizedValue);
-            if (!isNaN(num) && num < 0) {
-              sanitizedValue = '0';
-            }
-          }
-        }
-
-        const updated = { ...r, [field]: sanitizedValue };
-
-        // Real-time recalculation
-        const q = parseFloat(field === 'qty' ? sanitizedValue : updated.qty) || 0;
-        const p = parseFloat(field === 'pricePerUnit' ? sanitizedValue : updated.pricePerUnit) || 0;
-        const subtotal = q * p;
-
-        let discAmt = 0;
-        if (field === 'discountPercent') {
-          const discPct = parseFloat(value) || 0;
-          discAmt = discPct ? (subtotal * discPct) / 100 : 0;
-          updated.discountAmount = discAmt ? discAmt.toFixed(2) : '';
-        } else if (field === 'discountAmount') {
-          discAmt = parseFloat(value) || 0;
-          const discPct = subtotal > 0 ? (discAmt / subtotal) * 100 : 0;
-          updated.discountPercent = discPct ? discPct.toFixed(2) : '';
-        } else {
-          const discPct = parseFloat(updated.discountPercent) || 0;
-          discAmt = discPct
-            ? (subtotal * discPct) / 100
-            : parseFloat(updated.discountAmount) || 0;
-        }
-
-        const taxable = Math.max(0, subtotal - discAmt);
-        const taxRate = getTaxRateNumber(updated.taxPercent);
-
-        const taxAmt = taxRate > 0 ? (taxable * taxRate) / 100 : 0;
-        updated.taxAmount = taxAmt > 0 ? taxAmt.toFixed(2) : '0';
-
-        const finalRowAmt = taxable + taxAmt;
-        updated.amount = finalRowAmt > 0 ? finalRowAmt.toFixed(2) : '0';
-
-        return updated;
-      });
-
-      return { ...tab, rows: updatedRows };
-    });
-  };
-
-  const handleSelectItem = (rowId, itm) => {
-    setActiveItemDropdown(null);
-    updateCurrentTab((tab) => {
-      const updatedRows = tab.rows.map((r) => {
-        if (r.id !== rowId) return r;
-        const currentGodown = (r.godown || tab.selectedGodown || 'Main Godown').replace(/^Godown:\s*/i, '').trim();
-        const isItemService = Boolean(itm.isService || itm.type === 'Service');
-        const availableStock = isItemService
-          ? null
-          : (itm.stockInGodown !== undefined 
-              ? itm.stockInGodown 
-              : (itm.stock !== undefined ? itm.stock : null));
-
-        let qty = parseFloat(r.qty) || 1;
-        let freeQty = parseFloat(r.freeQty) || 0;
-
-        const rawPrice = itm.salePrice ?? itm.salesPrice ?? itm.price ?? 0;
-        const price = parseFloat(rawPrice) || 0;
-        const discPct = parseFloat(r.discountPercent) || 0;
-        const discAmt = discPct ? (qty * price * discPct) / 100 : 0;
-        const taxRate = getTaxRateNumber(itm.taxPercent);
-        const taxable = Math.max(0, qty * price - discAmt);
-        const tax = (taxable * taxRate) / 100;
-        const finalAmt = (taxable + tax).toFixed(2);
-
-        const cat = itm.category || itm.itemCategory || r.category || 'General';
-        const hsnVal = itm.hsnSac || itm.sac || itm.hsn || r.hsnSac || r.hsn || '';
-        const discOnMrpVal = String(itm.discOnMrp ?? itm.discMrpSale ?? itm.discOnMrpSale ?? r.discOnMrp ?? '');
-        const countVal = (itm.count !== undefined && itm.count !== null && String(itm.count) !== '0') ? String(itm.count) : (r.count || '');
-        const mrpVal = itm.mrp !== undefined && itm.mrp !== null && String(itm.mrp) !== '' ? String(itm.mrp) : (r.mrp || '');
-
-        return {
-          ...r,
-          availableStock: availableStock,
-          item: itm.name,
-          category: cat,
-          itemCategory: cat,
-          itemCode: itm.code || itm.itemCode || r.itemCode || '',
-          hsn: hsnVal,
-          hsnSac: hsnVal,
-          serialNo: itm.serialNo || '',
-          count: countVal,
-          batchNo: itm.batchNo || '',
-          modelNo: itm.modelNo || '',
-          expDate: itm.expDate || '',
-          mfgDate: itm.mfgDate || '',
-          mrp: mrpVal,
-          discOnMrp: discOnMrpVal,
-          size: itm.size || '',
-          qty: String(qty),
-          freeQty: String(freeQty),
-          unit: normalizeUnit(itm.unit || 'NOS'),
-          pricePerUnit: String(price || '0.00'),
-          taxPercent: itm.taxPercent ? `GST@${itm.taxPercent}%` : 'GST@0%',
-          taxAmount: tax > 0 ? tax.toFixed(2) : '0',
-          amount: finalAmt > 0 ? finalAmt : '0',
-          isService: isItemService,
-        };
-      });
-
-      return { ...tab, rows: updatedRows };
-    });
-  };
 
   // Calculations
   const totalCount = currentTab.rows.reduce((sum, r) => {
@@ -776,23 +616,6 @@ function CreateProformaInvoiceFull({ onClose, onSave, editData = null }) {
   };
 
   // Calculator Buttons
-  const handleCalcClick = (val) => {
-    if (val === 'C') {
-      setCalcInput('');
-      setCalcResult('');
-    } else if (val === '=') {
-      try {
-        // Safe evaluation of simple arithmetic
-        // eslint-disable-next-line no-eval
-        const res = Function(`'use strict'; return (${calcInput})`)();
-        setCalcResult(String(res));
-      } catch {
-        setCalcResult('Error');
-      }
-    } else {
-      setCalcInput((prev) => prev + val);
-    }
-  };
 
   const { openPartyPopup, partyPopup } = usePartySelectPopup({
     partyType: 'CUSTOMER',

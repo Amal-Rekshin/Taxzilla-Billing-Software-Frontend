@@ -43,7 +43,7 @@ export function useDashboardRange() {
   const customTo = urlTo || '';
   const hiddenWidgets = normalizeHiddenWidgets(preferences?.hiddenWidgets);
 
-  const prefMutation = useMutation({
+  const _prefMutation = useMutation({
     mutationFn: (payload) => dashboardApi.updatePreferences(payload),
     onSuccess: (data) => {
       // A widget toggle may still be on its way to the server: keep it instead of the list this response carries.
@@ -207,6 +207,28 @@ export function useDashboardRange() {
     hiddenWidgets,
     toggleWidget,
     flushHiddenWidgets,
+    resetWidgets: useCallback(() => {
+      pendingHiddenRef.current = [];
+      queryClient.setQueryData(['dashboard', 'preferences'], (old) => ({
+        ...(old || {}),
+        hiddenWidgets: [],
+      }));
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+        abortControllerRef.current = null;
+      }
+      dashboardApi
+        .updatePreferences({ hiddenWidgets: [] })
+        .then((res) => {
+          pendingHiddenRef.current = null;
+          queryClient.setQueryData(['dashboard', 'preferences'], res);
+        })
+        .catch((err) => console.warn('Failed to reset dashboard preferences:', err));
+    }, [queryClient]),
     preferences,
   };
 }

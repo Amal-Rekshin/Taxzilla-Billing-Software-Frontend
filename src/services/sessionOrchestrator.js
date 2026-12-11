@@ -1,4 +1,5 @@
 import { authStore, api } from './api';
+import { setBootstrapSyncPromise } from './bootstrapSyncCoordinator';
 import { accountsStorage } from '../utils/accountsStorage';
 import { itemsStorage } from '../utils/itemsStorage';
 import { partiesStorage } from '../utils/partiesStorage';
@@ -79,6 +80,11 @@ export async function analyzeAndSyncAllPlacesFromSessionStorage() {
       // 5. Automatically trigger high-speed unified synchronization across all places
       let bootstrapSucceeded = false;
       if (!isAllFirms) {
+        let resolveBootstrapGate = null;
+        const bootstrapGate = new Promise((resolve) => {
+          resolveBootstrapGate = resolve;
+        });
+        setBootstrapSyncPromise(bootstrapGate);
         try {
           const bootstrap = await api.bootstrap.getAll();
           // Another firm was selected while this loaded: leave hydration to that switch's own sync.
@@ -107,16 +113,23 @@ export async function analyzeAndSyncAllPlacesFromSessionStorage() {
               businessProfileService.hydrateFromBootstrap?.(bootstrap.business, user);
             }
             bootstrapSucceeded = true;
-            // Hydrate payments (In/Out), expenses, and job work orders in background without refetching transactions
-            (typeof salesStorage.syncPaymentsAndExpenses === 'function'
-              ? salesStorage.syncPaymentsAndExpenses()
-              : salesStorage.syncFromBackend(false)
-            ).catch((err) => {
-              console.warn('[sessionOrchestrator] salesStorage payments sync notice:', err);
-            });
+            // Hydrate payments (In/Out), expenses, and job work orders after initial route settles so they
+            // do not compete with first-paint requests for the browser's connection pool.
+            setTimeout(() => {
+              if (String(authStore.getBusinessId() || '') !== String(firmId || '')) return;
+              (typeof salesStorage.syncPaymentsAndExpenses === 'function'
+                ? salesStorage.syncPaymentsAndExpenses()
+                : salesStorage.syncFromBackend(false)
+              ).catch((err) => {
+                console.warn('[sessionOrchestrator] salesStorage payments sync notice:', err);
+              });
+            }, 1500);
           }
         } catch (bootErr) {
           console.warn('[sessionOrchestrator] Bootstrap fast path notice:', bootErr?.message || bootErr);
+        } finally {
+          setBootstrapSyncPromise(null);
+          resolveBootstrapGate?.();
         }
       }
 

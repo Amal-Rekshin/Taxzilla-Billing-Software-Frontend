@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
 const MUTATION_BUTTON_RE =
-  /\b(add|create|new|save|update|edit|delete|remove|import|upload|adjust|collect|record|convert|bulk|apply|submit|activate|deactivate|suspend|unsuspend|reset|assign|unassign|revoke|extend|enable|disable|toggle|lock|unlock|duplicate|clone|restore|recover|sync|backup|archive|unarchive|merge|split|purge|wipe|generate|issue|post|pay|settle|refund|transfer|reconcile|approve|reject|verify|send|invite|resend|reply|resolve|escalate|reopen|publish|broadcast|retry|trigger|configure|void|mark\s+paid|cancel\s+(?:invoice|e-?invoice|bill|order|voucher|payment|return|challan|subscription|job|plan))\b/i;
+  /\b(add|create|new|save|update|edit|delete|remove|import|upload|replace|adjust|collect|record|deposit|withdraw|repay|reverse|convert|bulk|apply|submit|activate|deactivate|suspend|unsuspend|reset|assign|unassign|revoke|extend|enable|disable|toggle|lock|unlock|duplicate|clone|restore|recover|sync|backup|archive|unarchive|merge|split|purge|wipe|generate|issue|post|pay|settle|refund|transfer|reconcile|approve|reject|verify|send|invite|resend|reply|resolve|escalate|reopen|publish|broadcast|retry|trigger|configure|void|mark\s+paid|cancel\s+(?:invoice|e-?invoice|bill|order|voucher|payment|return|challan|subscription|job|plan))\b/i;
 
 const EXPLICIT_SAFE_RE =
   /\b((?:clear|reset)\s+(?:all\s+)?filters?|sign\s+out|log\s+out|logout|upgrade|choose\s+plan|renew\s+plan)\b/i;
@@ -53,7 +53,7 @@ function isPortalOverlayRoot(node, guardEl) {
  * - Keeps search, filters, pagination, views, and downloads active.
  * - Intercepts and disables create/edit/delete/bulk/import/settings-save/state-change actions and shows an upgrade prompt.
  */
-export default function ReadOnlyPageGuard({ children, isReadOnlyOverride }) {
+export default function ReadOnlyPageGuard({ children, isReadOnlyOverride, customReadOnlyMessage }) {
   const { isReadOnlyMode, isSuperAdmin, accountType } = useAuth();
   const readOnly = isReadOnlyOverride !== undefined ? Boolean(isReadOnlyOverride) : Boolean(isReadOnlyMode);
   const containerRef = useRef(null);
@@ -121,7 +121,7 @@ export default function ReadOnlyPageGuard({ children, isReadOnlyOverride }) {
       ) {
         e.preventDefault();
         e.stopPropagation();
-        setUpgradePrompt('Your free trial has expired. Your existing data is safe. Purchase a plan to restore full access.');
+        setUpgradePrompt(customReadOnlyMessage || 'Your plan has expired. Your existing data is safe. Purchase a plan to restore full access.');
       }
     };
 
@@ -134,7 +134,7 @@ export default function ReadOnlyPageGuard({ children, isReadOnlyOverride }) {
       }
       e.preventDefault();
       e.stopPropagation();
-      setUpgradePrompt('Your account is in Read-Only Mode. Purchase a subscription plan to save changes.');
+      setUpgradePrompt(customReadOnlyMessage || 'Your account is in Read-Only Mode. Purchase a subscription plan to save changes.');
     };
 
     document.addEventListener('click', handleClickCapture, true);
@@ -158,7 +158,7 @@ export default function ReadOnlyPageGuard({ children, isReadOnlyOverride }) {
         <div
           role="alert"
           data-testid="readonly-upgrade-toast"
-          className="fixed bottom-5 right-5 z-50 max-w-md bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700 flex items-center gap-3 text-xs"
+          className="fixed bottom-5 right-5 z-100 max-w-md bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700 flex items-center gap-3 text-xs"
         >
           <Lock className="w-4 h-4 text-amber-400 shrink-0" />
           <div className="flex-1">

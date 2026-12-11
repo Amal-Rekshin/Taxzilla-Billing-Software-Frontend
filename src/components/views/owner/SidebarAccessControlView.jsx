@@ -28,7 +28,7 @@ const ROLES = [
   { id: 'ADMIN', label: 'Admin', description: 'Business & Organization Administrators', icon: Users },
   { id: 'USER', label: 'User', description: 'Standard Staff & Operational Users', icon: Users },
 ];
-
+  
 export default function SidebarAccessControlView() {
   const queryClient = useQueryClient();
   const auth = useAuth();
